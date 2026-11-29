@@ -123,14 +123,20 @@ describe('BridgeTab workstation tabs & credential custody', () => {
     render(<BridgeTab />);
 
     expect(screen.getByText('settings.bridge.workstationPlatform: QQ')).toBeTruthy();
-    expect(screen.getByText('settings.bridge.targetAgent: Hana')).toBeTruthy();
+    expect(screen.getByText('settings.bridge.targetAgent')).toBeTruthy();
+    const hanaBtn = screen.getByRole('button', { name: 'Hana' }) as HTMLButtonElement;
+    expect(hanaBtn.disabled).toBe(true);
+    expect(hanaBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByRole('button', { name: 'Katsura' })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Personal QQ: settings.bridge.test' }));
     expect(testWorkstation).toHaveBeenCalledWith('ws_qq_1', { appID: 'qq-app' }, true);
 
     fireEvent.click(screen.getByRole('tab', { name: 'NAS Chat' }));
     expect(screen.getByText('settings.bridge.workstationPlatform: Synology Chat')).toBeTruthy();
-    expect(screen.getByText('settings.bridge.targetAgent: Katsura')).toBeTruthy();
+    const katsuraBtn = screen.getByRole('button', { name: 'Katsura' }) as HTMLButtonElement;
+    expect(katsuraBtn.disabled).toBe(true);
+    expect(katsuraBtn.getAttribute('aria-pressed')).toBe('true');
 
     fireEvent.click(screen.getByRole('button', { name: 'NAS Chat: settings.bridge.test' }));
     expect(testWorkstation).toHaveBeenCalledWith('ws_syno_1', { incomingUrl: 'https://nas.local/chat' }, true);
@@ -239,6 +245,9 @@ describe('BridgeTab workstation tabs & credential custody', () => {
     expect(deleteWorkstation).toHaveBeenCalledWith('ws_qq_1');
 
     fireEvent.click(screen.getByRole('button', { name: '+ settings.bridge.addWorkstation' }));
+    // Target agent picker uses circular avatar cards (without "+ Add Agent")
+    expect(screen.queryByLabelText('settings.agent.addAgent')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Katsura' }));
     fireEvent.change(screen.getByLabelText('settings.bridge.workstationName'), {
       target: { value: 'Work QQ' },
     });
@@ -246,7 +255,7 @@ describe('BridgeTab workstation tabs & credential custody', () => {
 
     expect(createWorkstation).toHaveBeenCalledWith({
       platform: 'qq',
-      agentId: 'hana',
+      agentId: 'katsura',
       name: 'Work QQ',
     });
   });

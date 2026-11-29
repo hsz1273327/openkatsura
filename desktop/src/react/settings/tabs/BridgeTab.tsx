@@ -8,6 +8,7 @@ import {
   type RegisteredBridgePlatform,
 } from './bridge/useBridgeState';
 import { BridgePermissionModeSelect, BridgeStatusDot, type BridgePermissionMode } from './bridge/BridgeWidgets';
+import { BridgeAgentRow } from './bridge/BridgeAgentRow';
 import { SettingsSection } from '../components/SettingsSection';
 import { SettingsRow } from '../components/SettingsRow';
 import { SelectWidget, Toggle } from '@/ui';
@@ -56,7 +57,6 @@ export function BridgeTab() {
 
   const snapshotBridge = useSettingsStore(s => s.settingsSnapshot.data?.preferences?.bridge);
   const agents = useSettingsStore(s => s.agents);
-  const agentOptions = agents.map((agent) => ({ value: agent.id, label: agent.name }));
 
   const registeredPlatforms: RegisteredBridgePlatform[] | null = Array.isArray(b.workstationPlatforms)
     ? b.workstationPlatforms
@@ -74,11 +74,11 @@ export function BridgeTab() {
   }, [newWsPlatform, registeredPlatforms]);
 
   useEffect(() => {
-    const fallbackAgentId = agentOptions[0]?.value || b.selectedAgentId || '';
-    if (fallbackAgentId && (!newWsAgentId || (agentOptions.length > 0 && !agentOptions.some((a) => a.value === newWsAgentId)))) {
+    const fallbackAgentId = agents[0]?.id || b.selectedAgentId || '';
+    if (fallbackAgentId && (!newWsAgentId || (agents.length > 0 && !agents.some((a) => a.id === newWsAgentId)))) {
       setNewWsAgentId(fallbackAgentId);
     }
-  }, [agentOptions, b.selectedAgentId, newWsAgentId]);
+  }, [agents, b.selectedAgentId, newWsAgentId]);
 
   useEffect(() => {
     if (!workstations || workstations.length === 0) return;
@@ -151,8 +151,6 @@ export function BridgeTab() {
     const descriptor = registeredPlatforms?.find((p) => p.id === ws.platform) || null;
     const schema = Array.isArray(descriptor?.configSchema) ? descriptor.configSchema : [];
     const wsDraft = draftsByWorkstation[ws.id] || {};
-    const boundAgent = agents.find((a) => a.id === ws.agentId);
-    const boundAgentName = boundAgent?.name || ws.agentId;
 
     const getFieldValue = (field: BridgeConfigFieldDescriptor) => {
       const draft = wsDraft[field.key];
@@ -218,14 +216,11 @@ export function BridgeTab() {
         title={ws.name || descriptor?.displayName || ws.platform}
         hideSectionHeader
         headerRows={
-          <SettingsRow
-            label={`${t('settings.bridge.workstationPlatform')}: ${descriptor?.displayName || ws.platform}`}
-            hint={t('settings.bridge.workstationBoundHint')}
-            control={
-              <div className={styles['bridge-workstation-actions']}>
-                <span className={styles['settings-section-hint']}>
-                  {`${t('settings.bridge.targetAgent')}: ${boundAgentName}`}
-                </span>
+          <>
+            <SettingsRow
+              label={`${t('settings.bridge.workstationPlatform')}: ${descriptor?.displayName || ws.platform}`}
+              hint={t('settings.bridge.workstationBoundHint')}
+              control={
                 <button
                   type="button"
                   className={styles['settings-btn-secondary']}
@@ -233,9 +228,22 @@ export function BridgeTab() {
                 >
                   {t('settings.bridge.deleteWorkstation')}
                 </button>
-              </div>
-            }
-          />
+              }
+            />
+            <SettingsRow
+              label={t('settings.bridge.targetAgent')}
+              layout="stacked"
+              control={
+                <BridgeAgentRow
+                  value={ws.agentId}
+                  onChange={() => {}}
+                  readOnly
+                  onlySelected
+                  compact
+                />
+              }
+            />
+          </>
         }
         status={{ status: ws.status, error: ws.error || undefined, enabled: ws.enabled }}
         credentialFields={credentialFields}
@@ -433,13 +441,17 @@ export function BridgeTab() {
               <SettingsRow
                 label={t('settings.bridge.targetAgent')}
                 hint={t('settings.bridge.targetAgentHint')}
+                layout="stacked"
                 control={
-                  <SelectWidget
-                    value={newWsAgentId}
-                    onChange={setNewWsAgentId}
-                    options={agentOptions}
-                    disabled={agentOptions.length === 0}
-                  />
+                  agents.length === 0 ? (
+                    <div className={styles['settings-section-hint']}>—</div>
+                  ) : (
+                    <BridgeAgentRow
+                      value={newWsAgentId}
+                      onChange={setNewWsAgentId}
+                      compact
+                    />
+                  )
                 }
               />
               <SettingsRow
