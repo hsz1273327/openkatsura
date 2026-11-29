@@ -107,6 +107,7 @@ export function BridgeTab() {
   };
 
   const setFieldDraft = (wsId: string, fieldKey: string, value: string) => {
+    b.setWorkstationTestResult?.(wsId, null);
     setDraftsByWorkstation((prev) => ({
       ...prev,
       [wsId]: {
@@ -253,7 +254,9 @@ export function BridgeTab() {
         }}
         onTest={() => {
           if (!hasRequiredFields()) {
-            b.showToast(t('settings.bridge.noCredentials'), 'error');
+            const msg = t('settings.bridge.noCredentials');
+            b.setWorkstationTestResult?.(ws.id, { ok: false, message: msg });
+            b.showToast(msg, 'error');
             return;
           }
           void b.testWorkstation?.(ws.id, buildCredentials(), shouldUseSavedSecret());
@@ -265,6 +268,7 @@ export function BridgeTab() {
           clearWorkstationDrafts(ws.id);
         }}
         testing={b.testingWorkstationId === ws.id}
+        testResult={b.workstationTestResults?.[ws.id] ?? null}
         hint={descriptor?.description}
         ownerUsers={ws.knownUsers || []}
         currentOwner={ws.owner || undefined}

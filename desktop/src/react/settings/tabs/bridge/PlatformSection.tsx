@@ -32,6 +32,7 @@ interface PlatformSectionProps {
   onToggle: (enabled: boolean) => void;
   onTest: () => void;
   testing: boolean;
+  testResult?: { ok: boolean; message: string } | null;
   hint?: string;
   ownerUsers?: KnownUser[];
   currentOwner?: string;
@@ -49,6 +50,7 @@ export function PlatformSection({
   onToggle,
   onTest,
   testing,
+  testResult,
   hint,
   ownerUsers,
   currentOwner,
@@ -178,13 +180,31 @@ export function PlatformSection({
           />
         );
 
+        const testFeedback = isLast && (testing || testResult) ? (
+          <div
+            role="status"
+            data-bridge-test-result={testing ? 'pending' : (testResult?.ok ? 'ok' : 'error')}
+            className={`${styles['bridge-test-result']}${
+              !testing && testResult
+                ? ` ${testResult.ok ? styles['bridge-test-result-ok'] : styles['bridge-test-result-error']}`
+                : ''
+            }`}
+          >
+            {testing
+              ? t('common.loading')
+              : testResult
+                ? `${testResult.ok ? '✓ ' : '✕ '}${testResult.message}`
+                : null}
+          </div>
+        ) : null;
+
         return (
           <SettingsRow
             key={field.key}
             label={field.label}
             hint={!hideSectionHeader && isLast && hint ? hint : undefined}
             layout="stacked"
-            control={input}
+            control={testFeedback ? <>{input}{testFeedback}</> : input}
           />
         );
       })}

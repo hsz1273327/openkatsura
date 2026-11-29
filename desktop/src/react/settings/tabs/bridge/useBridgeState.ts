@@ -76,6 +76,12 @@ export interface BridgeWorkstation {
   [key: string]: unknown;
 }
 
+export interface WorkstationTestResult {
+  ok: boolean;
+  message: string;
+  botName?: string | null;
+}
+
 export interface BridgeStatus {
   agentId?: string | null;
   platforms?: RegisteredBridgePlatform[];
@@ -164,6 +170,7 @@ export function useBridgeState({ includeWorkstations = false }: { includeWorksta
   const [workstations, setWorkstations] = useState<BridgeWorkstation[] | null>(null);
   const [workstationPlatforms, setWorkstationPlatforms] = useState<RegisteredBridgePlatform[] | null>(null);
   const [testingWorkstationId, setTestingWorkstationId] = useState<string | null>(null);
+  const [workstationTestResults, setWorkstationTestResults] = useState<Record<string, WorkstationTestResult>>({});
   const [statusState, setStatusState] = useState<{
     ownerId: string | null;
     value: BridgeStatus | null;
@@ -425,26 +432,58 @@ export function useBridgeState({ includeWorkstations = false }: { includeWorksta
     }
   };
 
+  const setWorkstationTestResult = useCallback((id: string, result: WorkstationTestResult | null) => {
+    setWorkstationTestResults((prev) => {
+      if (!result) {
+        if (!prev[id]) return prev;
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      }
+      return { ...prev, [id]: result };
+    });
+  }, []);
+
   const testWorkstation = async (
     id: string,
     credentials: Record<string, string>,
     useSavedCredentials = false,
   ) => {
     setTestingWorkstationId(id);
+    setWorkstationTestResult(id, null);
     try {
       const res = await hanaFetch(`/api/bridge/workstations/${encodeURIComponent(id)}/test`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ credentials, useSavedCredentials }),
       });
-      const data = await res.json();
-      if (data.ok) {
-        showToast(t('settings.bridge.testOk'), 'success');
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.ok) {
+        const botName = typeof data?.info?.name === 'string' && data.info.name.trim()
+          ? data.info.name.trim()
+          : null;
+        const message = botName
+          ? `${t('settings.bridge.testOk')} (${botName})`
+          : t('settings.bridge.testOk');
+        setWorkstationTestResult(id, { ok: true, message, botName });
+        showToast(message, 'success');
       } else {
-        showToast(t('settings.bridge.testFail') + ': ' + (data.error || ''), 'error');
+        const reason = typeof data?.error === 'string' && data.error.trim()
+          ? data.error.trim()
+          : (!res.ok ? `HTTP ${res.status}` : '');
+        const message = reason
+          ? `${t('settings.bridge.testFail')}: ${reason}`
+          : t('settings.bridge.testFail');
+        setWorkstationTestResult(id, { ok: false, message });
+        showToast(message, 'error');
       }
     } catch (err: unknown) {
-      showToast(t('settings.bridge.testFail') + ': ' + (err instanceof Error ? err.message : String(err)), 'error');
+      const reason = err instanceof Error ? err.message : String(err);
+      const message = reason
+        ? `${t('settings.bridge.testFail')}: ${reason}`
+        : t('settings.bridge.testFail');
+      setWorkstationTestResult(id, { ok: false, message });
+      showToast(message, 'error');
     } finally {
       setTestingWorkstationId((prev) => (prev === id ? null : prev));
     }
@@ -606,7 +645,7 @@ export function useBridgeState({ includeWorkstations = false }: { includeWorksta
     qqAppSecretDraft: secretDrafts.qqAppSecret,
     setQqAppSecret,
     saveBridgeConfig, testPlatform, setOwner, saveGlobalSettings,
-    workstations, workstationPlatforms, testingWorkstationId,
-    loadWorkstations, createWorkstation, updateWorkstation, deleteWorkstation, testWorkstation,
+    workstations, workstationPlatforms, testingWorkstationId, workstationTestResults,
+    setWorkstationTestResult, loadWorkstations, createWorkstation, updateWorkstation, deleteWorkstation, testWorkstation,
   };
 }

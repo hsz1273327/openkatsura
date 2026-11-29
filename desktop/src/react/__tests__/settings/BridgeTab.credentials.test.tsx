@@ -250,4 +250,36 @@ describe('BridgeTab workstation tabs & credential custody', () => {
       name: 'Work QQ',
     });
   });
+
+  it('displays inline connectivity test feedback (ok and error) and clears stale results on input edit', () => {
+    const setWorkstationTestResult = vi.fn();
+    const okState = bridgeState({
+      setWorkstationTestResult,
+      workstationTestResults: {
+        ws_qq_1: { ok: true, message: 'settings.bridge.testOk (QQBot)', botName: 'QQBot' },
+      },
+    });
+    vi.mocked(useBridgeState).mockReturnValue(okState as never);
+
+    const { rerender } = render(<BridgeTab />);
+
+    const okFeedback = screen.getByRole('status');
+    expect(okFeedback.getAttribute('data-bridge-test-result')).toBe('ok');
+    expect(okFeedback.textContent).toContain('✓ settings.bridge.testOk (QQBot)');
+
+    fireEvent.change(screen.getByLabelText('AppID'), { target: { value: '999' } });
+    expect(setWorkstationTestResult).toHaveBeenCalledWith('ws_qq_1', null);
+
+    const errState = bridgeState({
+      workstationTestResults: {
+        ws_qq_1: { ok: false, message: 'settings.bridge.testFail: invalid secret' },
+      },
+    });
+    vi.mocked(useBridgeState).mockReturnValue(errState as never);
+    rerender(<BridgeTab />);
+
+    const errFeedback = screen.getByRole('status');
+    expect(errFeedback.getAttribute('data-bridge-test-result')).toBe('error');
+    expect(errFeedback.textContent).toContain('✕ settings.bridge.testFail: invalid secret');
+  });
 });

@@ -530,6 +530,21 @@
     padding: var(--space-8) var(--space-16);
 }
 
+.bridge-test-result {
+    margin-top: var(--space-8);
+    font-size: var(--fs-hint);
+    line-height: 1.4;
+    color: var(--text-muted);
+}
+
+.bridge-test-result-ok {
+    color: var(--accent);
+}
+
+.bridge-test-result-error {
+    color: var(--coral);
+}
+
 .shortcut-keycaps {
     display: inline-flex;
     align-items: center;
