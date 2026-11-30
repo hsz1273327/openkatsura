@@ -1446,6 +1446,12 @@ html[data-platform="linux"] .tb-toggle-right {
     padding: var(--space-8) 0;
 }
 
+.bridge-agent-row-scroller.compact {
+    width: 100%;
+    margin-bottom: 0;
+    padding: var(--space-4) 0;
+}
+
 .bridge-agent-row-scroller::-webkit-scrollbar {
     height: 4px;
 }
@@ -1476,6 +1482,31 @@ html[data-platform="linux"] .tb-toggle-right {
     font-family: inherit;
 }
 
+.bridge-agent-row-item.read-only:disabled {
+    opacity: 1;
+}
+
+.bridge-agent-row-card {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.bridge-agent-row-badge {
+    position: absolute;
+    bottom: calc(var(--space-4) * -1);
+    left: 50%;
+    transform: translateX(-50%);
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 1.5px solid var(--bg-card);
+    pointer-events: none;
+    z-index: 2;
+}
+
 /* 头像容器：≈ AgentCardStack avatar (62px) × 0.9 = 56px */
 .bridge-agent-row-avatar-wrap {
     width: 56px;
@@ -1494,7 +1525,7 @@ html[data-platform="linux"] .tb-toggle-right {
     transform: scale(1.06);
 }
 
-.bridge-agent-row-item:hover .bridge-agent-row-avatar-wrap {
+.bridge-agent-row-item:not(.read-only):hover .bridge-agent-row-avatar-wrap {
     box-shadow: 0 4px 16px var(--shadow);
     transform: scale(1.06);
 }
