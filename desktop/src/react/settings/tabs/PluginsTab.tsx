@@ -126,14 +126,12 @@ function RiskBadge({ risk }: { risk: PluginCapabilityItem['risk'] }) {
     risk === 'high' ? 'settings.plugins.permissionRiskHigh' :
     risk === 'medium' ? 'settings.plugins.permissionRiskMedium' :
     'settings.plugins.permissionRiskLow';
-  const style: React.CSSProperties =
-    risk === 'high'
-      ? { color: 'var(--danger, #b56b66)', background: 'rgba(var(--danger-rgb, 181, 107, 102), 0.1)' }
-      : risk === 'medium'
-      ? { color: 'var(--warning, var(--accent))', background: 'var(--overlay-light, rgba(0,0,0,0.06))' }
-      : { color: 'var(--text-muted)', background: 'var(--overlay-light, rgba(0,0,0,0.05))' };
+  const riskClass =
+    risk === 'high' ? styles['plugin-risk-high'] :
+    risk === 'medium' ? styles['plugin-risk-medium'] :
+    styles['plugin-risk-low'];
   return (
-    <span className={styles['oauth-status-badge']} style={style}>
+    <span className={`${styles['oauth-status-badge']} ${riskClass}`}>
       {t(labelKey)}
     </span>
   );
@@ -632,7 +630,7 @@ export function PluginsTab() {
                         <span className={styles['skills-list-name-hint']}>v{plugin.version}</span>
                       )}
                       {isProtocol11 && (
-                        <span className={styles['skills-source-badge']} style={{ marginRight: 0 }}>
+                        <span className={`${styles['skills-source-badge']} ${styles['plugin-perm-badge']}`}>
                           {t('settings.plugins.protocol11Badge')}
                         </span>
                       )}
@@ -845,8 +843,8 @@ export function PluginsTab() {
         <SettingsSection
           title={t('settings.plugins.permissionsTitle', { name: permPlugin.name })}
           context={
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span className={styles['skills-source-badge']} style={{ marginRight: 0 }}>
+            <div className={styles['plugin-perm-context']}>
+              <span className={`${styles['skills-source-badge']} ${styles['plugin-perm-badge']}`}>
                 {t('settings.plugins.permissionsSummary', {
                   granted: String(pluginPerms.capabilities.filter(c => c.granted).length),
                   total: String(pluginPerms.capabilities.length),
@@ -876,7 +874,7 @@ export function PluginsTab() {
                 <SettingsRow
                   key={item.capability}
                   label={
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                    <span className={styles['plugin-perm-label']}>
                       <code>{item.capability}</code>
                       <RiskBadge risk={item.risk} />
                     </span>

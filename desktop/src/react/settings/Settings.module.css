@@ -8116,3 +8116,35 @@ a.about-link:hover {
 .settings-toast {
     -webkit-app-region: no-drag;
 }
+
+.plugin-perm-context {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+}
+
+.plugin-perm-badge {
+    margin-right: 0;
+}
+
+.plugin-perm-label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-6);
+    flex-wrap: wrap;
+}
+
+.plugin-risk-high {
+    color: var(--danger);
+    background: var(--danger-soft, var(--overlay-light));
+}
+
+.plugin-risk-medium {
+    color: var(--warning, var(--accent));
+    background: var(--overlay-light);
+}
+
+.plugin-risk-low {
+    color: var(--text-muted);
+    background: var(--overlay-light);
+}

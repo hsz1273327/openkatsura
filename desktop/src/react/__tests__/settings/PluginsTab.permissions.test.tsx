@@ -135,8 +135,12 @@ describe('PluginsTab Protocol 1.1 per-plugin permissions UI (#10)', () => {
 
     // Find the toggle inside the capability row and click it to grant
     const capCode = screen.getByText('app/bridge.provide');
-    const row = capCode.closest('[class]')?.parentElement?.parentElement;
-    const toggleBtn = row?.querySelector('button') as HTMLButtonElement | null;
+    let ancestor: HTMLElement | null = capCode.parentElement;
+    let toggleBtn: HTMLButtonElement | null = null;
+    while (ancestor && !toggleBtn) {
+      toggleBtn = ancestor.querySelector('button.hana-toggle, button[role="switch"]') as HTMLButtonElement | null;
+      ancestor = ancestor.parentElement;
+    }
     expect(toggleBtn).toBeTruthy();
     fireEvent.click(toggleBtn!);
 
