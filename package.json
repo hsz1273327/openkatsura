@@ -58,6 +58,7 @@
     "rehearse:open": "node scripts/rehearse-open-export.mjs",
     "lint": "eslint .",
     "lint:boundary": "node scripts/lint-open-boundary.mjs",
+    "validate:plugin-manifest": "node scripts/validate-plugin-manifest.mjs",
     "test:watch": "node scripts/run-with-electron-node.mjs node_modules/vitest/vitest.mjs --exclude '**/.claude/**' --exclude '**/.cache/**' --exclude '**/dist/**' --exclude '**/dist-server/**' --exclude '**/dist-computer-use/**' --exclude '**/dist-sandbox/**'",
     "postinstall": "node scripts/patch-pi-sdk.cjs && electron-rebuild --only better-sqlite3"
   },
