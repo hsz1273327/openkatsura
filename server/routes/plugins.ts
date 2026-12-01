@@ -1173,8 +1173,15 @@ export function createPluginsRoute(engine: any) {
   const handleSetPermission = async (c: any, capabilityRaw: string, decisionRaw: unknown) => {
     const ledger = engine.pluginPermissionLedger;
     if (!ledger) return c.json({ error: "Plugin permission ledger not available" }, 500);
+    if (decisionRaw !== "allowed" && decisionRaw !== "denied") {
+      return c.json({
+        ok: false,
+        error: 'decision must be explicitly "allowed" or "denied"',
+        code: "INVALID_DECISION",
+      }, 400);
+    }
     const id = c.req.param("id");
-    const decision = decisionRaw === undefined ? "allowed" : decisionRaw;
+    const decision = decisionRaw;
     const { version, capabilities } = findDeclaredCapabilities(id);
     try {
       const record = ledger.setDecision(id, capabilityRaw, decision as any, {

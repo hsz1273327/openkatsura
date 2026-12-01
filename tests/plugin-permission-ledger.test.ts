@@ -120,6 +120,16 @@ describe("Plugin permission REST routes", () => {
       PLUGIN_CAPABILITY_1_1.NETWORK_FETCH,
     ]);
 
+    // Reject missing decision with 400 (never default-allow)
+    const missingDecisionRes = await app.request("/api/plugins/bridge-qq/permissions", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ capability: PLUGIN_CAPABILITY_1_1.BRIDGE_PROVIDE }),
+    });
+    expect(missingDecisionRes.status).toBe(400);
+    expect((await missingDecisionRes.json()).code).toBe("INVALID_DECISION");
+    expect(ledger.isGranted("bridge-qq", PLUGIN_CAPABILITY_1_1.BRIDGE_PROVIDE)).toBe(false);
+
     // Grant via JSON body
     const grantRes = await app.request("/api/plugins/bridge-qq/permissions", {
       method: "PUT",
