@@ -1,3 +1,4 @@
+/* global process, console */
 /**
  * Isolated plugin worker bootstrap for OpenKatsura Plugin Protocol 1.1.
  * Runs inside a Node 24 child process with `--permission` enabled.
