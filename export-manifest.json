@@ -105,6 +105,7 @@
     "core/plugin-dev-tools.ts",
     "core/plugin-iframe-ticket-service.ts",
     "core/plugin-manager.ts",
+    "core/plugin-permission-ledger.ts",
     "core/plugin-route-request-context.ts",
     "core/plugin-surface-session-service.ts",
     "core/preferences-manager.ts",

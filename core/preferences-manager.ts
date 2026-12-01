@@ -795,6 +795,24 @@ export class PreferencesManager {
     this.savePreferences(prefs);
   }
 
+  /** 读取插件协议 1.1 细粒度权限授权账本（plugin_permissions） */
+  getPluginPermissions() {
+    const raw = this._cache.plugin_permissions;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+    return JSON.parse(JSON.stringify(raw));
+  }
+
+  /** 保存插件协议 1.1 细粒度权限授权账本 */
+  savePluginPermissions(map) {
+    const prefs = this._mutableCopy();
+    const next = map && typeof map === "object" && !Array.isArray(map)
+      ? JSON.parse(JSON.stringify(map))
+      : {};
+    prefs.plugin_permissions = next;
+    this.savePreferences(prefs);
+    return this.getPluginPermissions();
+  }
+
   /** 读取插件 UI 偏好（hiddenWidgets / hiddenTabs / tabOrder） */
   getPluginUiPrefs() {
     const raw = this._cache.plugin_ui;

@@ -1139,12 +1139,100 @@ export function createPluginsRoute(engine: any) {
       const pluginDir = await pm.removePlugin(id, { source: "community" });
       await engine.syncPluginExtensions();
       removePluginInstallRecord(engine, id);
+      engine.pluginPermissionLedger?.clearPlugin?.(id, { actor: readAuthPrincipal(c) });
       if (pluginDir && fs.existsSync(pluginDir)) {
         fs.rmSync(pluginDir, { recursive: true, force: true });
       }
       return c.json({ ok: true });
     } catch (err) {
       return c.json({ error: err.message }, 404);
+    }
+  });
+
+  // ── Plugin Protocol 1.1 per-plugin capability permissions ──
+  const findDeclaredCapabilities = (pluginId: string): { version: string | null; capabilities: string[] } => {
+    const list = engine.pluginManager?.listPlugins?.() || [];
+    const match = list.find((item: any) => item?.id === pluginId);
+    const manifestCaps = Array.isArray(match?.capabilities) ? match.capabilities : [];
+    return {
+      version: typeof match?.version === "string" ? match.version : null,
+      capabilities: manifestCaps,
+    };
+  };
+
+  route.get("/plugins/:id/permissions", (c) => {
+    const ledger = engine.pluginPermissionLedger;
+    if (!ledger) return c.json({ error: "Plugin permission ledger not available" }, 500);
+    const id = c.req.param("id");
+    const { capabilities } = findDeclaredCapabilities(id);
+    const grantedKeys = Object.keys(ledger.getPluginPermissions(id).grants || {});
+    const mergedCaps = [...new Set([...capabilities, ...grantedKeys])];
+    return c.json(ledger.describePluginCapabilities(id, mergedCaps));
+  });
+
+  const handleSetPermission = async (c: any, capabilityRaw: string, decisionRaw: unknown) => {
+    const ledger = engine.pluginPermissionLedger;
+    if (!ledger) return c.json({ error: "Plugin permission ledger not available" }, 500);
+    const id = c.req.param("id");
+    const decision = decisionRaw === undefined ? "allowed" : decisionRaw;
+    const { version, capabilities } = findDeclaredCapabilities(id);
+    try {
+      const record = ledger.setDecision(id, capabilityRaw, decision as any, {
+        pluginVersion: version,
+        actor: readAuthPrincipal(c),
+      });
+      const grantedKeys = Object.keys(ledger.getPluginPermissions(id).grants || {});
+      const mergedCaps = [...new Set([...capabilities, ...grantedKeys])];
+      return c.json({
+        ok: true,
+        capability: capabilityRaw,
+        record,
+        permissions: ledger.describePluginCapabilities(id, mergedCaps),
+      });
+    } catch (err: any) {
+      return c.json({
+        ok: false,
+        error: err?.message || String(err),
+        ...(err?.code ? { code: err.code } : {}),
+      }, err?.status || 400);
+    }
+  };
+
+  route.put("/plugins/:id/permissions", async (c) => {
+    const body = await c.req.json().catch(() => ({}));
+    return handleSetPermission(c, String(body?.capability || ""), body?.decision);
+  });
+
+  route.put("/plugins/:id/permissions/:capability", async (c) => {
+    let capability = c.req.param("capability");
+    try { capability = decodeURIComponent(capability); } catch {}
+    const body = await c.req.json().catch(() => ({}));
+    return handleSetPermission(c, capability, body?.decision);
+  });
+
+  route.delete("/plugins/:id/permissions/:capability", (c) => {
+    const ledger = engine.pluginPermissionLedger;
+    if (!ledger) return c.json({ error: "Plugin permission ledger not available" }, 500);
+    const id = c.req.param("id");
+    let capability = c.req.param("capability");
+    try { capability = decodeURIComponent(capability); } catch {}
+    const { capabilities } = findDeclaredCapabilities(id);
+    try {
+      const revoked = ledger.revoke(id, capability, { actor: readAuthPrincipal(c) });
+      const grantedKeys = Object.keys(ledger.getPluginPermissions(id).grants || {});
+      const mergedCaps = [...new Set([...capabilities, ...grantedKeys])];
+      return c.json({
+        ok: true,
+        revoked,
+        capability,
+        permissions: ledger.describePluginCapabilities(id, mergedCaps),
+      });
+    } catch (err: any) {
+      return c.json({
+        ok: false,
+        error: err?.message || String(err),
+        ...(err?.code ? { code: err.code } : {}),
+      }, err?.status || 400);
     }
   });
 

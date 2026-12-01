@@ -604,7 +604,8 @@ function isPluginSettingsReadRoute(verb, routePath) {
     || routePath === "/api/plugins/marketplace"
     || /^\/api\/plugins\/marketplace\/[^/]+\/readme$/.test(routePath)
     || /^\/api\/plugins\/[^/]+\/config-schema$/.test(routePath)
-    || /^\/api\/plugins\/[^/]+\/config$/.test(routePath);
+    || /^\/api\/plugins\/[^/]+\/config$/.test(routePath)
+    || /^\/api\/plugins\/[^/]+\/permissions$/.test(routePath);
 }
 
 function isPluginSettingsWriteRoute(verb, routePath) {
@@ -612,9 +613,14 @@ function isPluginSettingsWriteRoute(verb, routePath) {
     routePath === "/api/plugins/settings"
     || /^\/api\/plugins\/[^/]+\/config$/.test(routePath)
     || /^\/api\/plugins\/[^/]+\/enabled$/.test(routePath)
+    || /^\/api\/plugins\/[^/]+\/permissions$/.test(routePath)
+    || /^\/api\/plugins\/[^/]+\/permissions\/[^/]+$/.test(routePath)
   ))
     || (verb === "POST" && /^\/api\/plugins\/marketplace\/[^/]+\/install$/.test(routePath))
-    || (verb === "DELETE" && /^\/api\/plugins\/[^/]+$/.test(routePath));
+    || (verb === "DELETE" && (
+      /^\/api\/plugins\/[^/]+$/.test(routePath)
+      || /^\/api\/plugins\/[^/]+\/permissions\/[^/]+$/.test(routePath)
+    ));
 }
 
 function isPluginUiReadRoute(verb, routePath) {
