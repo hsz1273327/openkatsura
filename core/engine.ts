@@ -40,6 +40,7 @@ import {
   resolveHanaPiSdkResourceLoaderCwd,
 } from "../shared/hana-runtime-paths.ts";
 import { PluginManager } from "./plugin-manager.ts";
+import { PluginPermissionLedger } from "./plugin-permission-ledger.ts";
 import { EnvChangeLedger } from "./env-change-ledger.ts";
 import { PluginDevService } from "./plugin-dev-service.ts";
 import { createPluginDevTools } from "./plugin-dev-tools.ts";
@@ -307,6 +308,7 @@ export class HanaEngine {
   declare _pluginDevService: any;
   declare _pluginInstallRecords: any;
   declare _pluginManager: any;
+  declare _pluginPermissionLedger: PluginPermissionLedger;
   declare _prefs: any;
   declare _resourceAccess: any;
   declare _resourceEventBus: any;
@@ -418,6 +420,10 @@ export class HanaEngine {
 
     // ── Core managers ──
     this._prefs = new PreferencesManager({ userDir: this.userDir, agentsDir: this.agentsDir });
+    this._pluginPermissionLedger = new PluginPermissionLedger({
+      preferencesManager: this._prefs,
+      hanakoHome: this.hanakoHome,
+    });
     this._inputDrafts = new InputDraftsStore({ hanakoHome: this.hanakoHome });
     this._models = new ModelManager({ hanakoHome });
     this._judgeClient = new JudgeClient({
@@ -1818,6 +1824,7 @@ export class HanaEngine {
   get modelRegistry() { return this._models.modelRegistry; }
   get providerRegistry() { return this._models.providerRegistry; }
   get preferences() { return this._prefs; }
+  get pluginPermissionLedger() { return this._pluginPermissionLedger; }
 
   /** 刷新可用模型列表（含 OAuth 自定义模型注入） */
   async refreshModels() { return this._models.refreshAvailable(); }

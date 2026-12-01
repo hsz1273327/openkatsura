@@ -657,7 +657,7 @@
     ],
     "version": 3
   },
-  "payloadFingerprint": "sha256:095a73c302e3a3f8e3c517c97e1f6f640ee7766ff2025019e044c88aaac09a3b",
+  "payloadFingerprint": "sha256:021bd82d303031bbe388dea98843833b778862700ab1f330cecfb1f499759a07",
   "registry": [
     {
       "affectedByEpochMigration": true,
@@ -3072,8 +3072,8 @@
   ],
   "review": {
     "classification": "compatible",
-    "compatibilityReason": "Add optional bridge.workstations array in PreferencesManager for multi-instance Bridge workstations",
-    "payloadFingerprint": "sha256:095a73c302e3a3f8e3c517c97e1f6f640ee7766ff2025019e044c88aaac09a3b"
+    "compatibilityReason": "Add optional plugin_permissions map in PreferencesManager and explicit decision validation on plugin permission routes",
+    "payloadFingerprint": "sha256:021bd82d303031bbe388dea98843833b778862700ab1f330cecfb1f499759a07"
   },
   "schemas": [
     {
@@ -3396,7 +3396,7 @@
       "contract": "verified plugin release ZIP naming by pluginId/version and expected sha256",
       "kind": "directory-contract",
       "module": "server/routes/plugins.ts",
-      "sourceHash": "sha256:7aca9bf305209962b8db0710cd36df12ff761c41715c85b0965b5088a6a97bac",
+      "sourceHash": "sha256:a9159e052b99f738b511fdf24bbd4345918724b80198c45f744c592ede5d761f",
       "storeId": "plugin-download-cache"
     },
     {
@@ -3641,7 +3641,7 @@
       "contract": "PreferencesManager defaults, coercion, and _dataVersion migration driver",
       "kind": "runtime-contract",
       "module": "core/preferences-manager.ts",
-      "sourceHash": "sha256:33c7815e99183a6b836f4a8d07cfa780f6485bed65d4a214c00e60be10c4b864",
+      "sourceHash": "sha256:85eaa55e795473538f8f763526b019a31c259281937b0297009f3d1fa93971b2",
       "storeId": "user-preferences"
     },
     {
