@@ -37,20 +37,36 @@ katsura-bridge-synology-chat/
     └── index.js
 ```
 
-### `manifest.json`
+### `manifest.json` (Plugin Protocol 1.1)
 
 ```json
 {
+  "manifestVersion": "1.1",
   "id": "bridge-synology-chat",
   "name": "群晖 Chat",
   "version": "1.0.0",
   "description": "Connect Synology Chat via Incoming/Outgoing Webhooks.",
-  "trust": "full-access",
-  "activationEvents": ["onStartup"]
+  "entry": "index.js",
+  "execution": "in-process",
+  "capabilities": [
+    "app/bridge.provide",
+    "app/network.fetch"
+  ],
+  "network": {
+    "allowedHosts": ["nas.example.com"],
+    "methods": ["POST"]
+  },
+  "activation": {
+    "mode": "on-startup"
+  }
 }
 ```
 
-> **Note**: Bridge plugins require `"trust": "full-access"` and `"activationEvents": ["onStartup"]` so they register their provider as soon as OpenKatsura starts.
+> **Note / 说明**：
+> - OpenKatsura **Plugin Protocol 1.1** ([`docs/PLUGIN_PROTOCOL_1_1.md`](./PLUGIN_PROTOCOL_1_1.md)) uses **Default Deny** per-plugin capability grants instead of the legacy v1 global `trust: "full-access"` switch.
+> - Bridge plugins declare `"app/bridge.provide"` (plus `"app/network.fetch"` with explicit `network.allowedHosts` if calling `ctx.network.fetch`) and `"activation": { "mode": "on-startup" }` so they register their provider on startup once the user grants `"app/bridge.provide"`.
+> - Validate your manifest before packaging with `npm run validate:plugin-manifest -- path/to/manifest.json`.
+> - Legacy v1 manifests (`"trust": "full-access"`) remain supported for backward compatibility, but new Bridge plugins should target `"manifestVersion": "1.1"`.
 
 ---
 
@@ -260,7 +276,7 @@ fs.copyFileSync("manifest.json", "dist/manifest.json");
    - Development: `~/.katsura-dev/plugins/<plugin-id>/`
    - Production: `~/.katsura/plugins/<plugin-id>/`
 2. Restart OpenKatsura.
-3. Open **Settings → Plugins (设置 → 插件)** and enable **Allow full-access community plugins (允许完全访问权限插件)**.
+3. Open **Settings → Plugins (设置 → 插件)**, click the **Permissions (权限)** shield button on your Protocol 1.1 plugin, and grant **`app/bridge.provide`** (and **`app/network.fetch`** if declared) — no need to enable the legacy v1 global full-access switch.
 4. Open **Settings → Social Platforms (设置 → 社交平台)**, click **+ New Workstation (+ 新建工位)**, pick your plugin platform and target Agent — the configuration form will automatically render from `configSchema`!
 
 ---
