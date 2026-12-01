@@ -21,6 +21,35 @@ const DEFAULT_BOOTSTRAP_PATH = path.join(CURRENT_DIR, "plugin-worker-bootstrap.m
 const DEFAULT_RPC_TIMEOUT_MS = 15_000;
 const DEFAULT_SHUTDOWN_TIMEOUT_MS = 3_000;
 
+function realpathBestEffort(targetPath: string): string {
+  const resolved = path.resolve(targetPath);
+  try {
+    return fs.realpathSync(resolved);
+  } catch {
+    // Walk up to the nearest existing ancestor so macOS /var -> /private/var
+    // symlinks are still resolved even when the leaf directory doesn't exist yet.
+    const tail: string[] = [];
+    let cur = resolved;
+    while (true) {
+      const parent = path.dirname(cur);
+      if (parent === cur) return resolved;
+      tail.unshift(path.basename(cur));
+      cur = parent;
+      try {
+        return path.join(fs.realpathSync(cur), ...tail);
+      } catch {
+        // continue walking up
+      }
+    }
+  }
+}
+
+function expandPermissionPaths(targetPath: string): string[] {
+  const resolved = path.resolve(targetPath);
+  const real = realpathBestEffort(resolved);
+  return resolved === real ? [resolved] : [resolved, real];
+}
+
 export interface PluginWorkerHostOptions {
   pluginId: string;
   pluginDir: string;
@@ -132,17 +161,23 @@ export class PluginWorkerHost {
   }
 
   buildSpawnArgs(): string[] {
-    const args = [
-      "--permission",
-      `--allow-fs-read=${this._bootstrapPath}`,
-      `--allow-fs-read=${this.pluginDir}`,
-      `--allow-fs-read=${this.dataDir}`,
-      `--allow-fs-write=${this.dataDir}`,
-    ];
+    const readPaths = new Set<string>([
+      ...expandPermissionPaths(this._bootstrapPath),
+      ...expandPermissionPaths(this.pluginDir),
+      ...expandPermissionPaths(this.dataDir),
+    ]);
+    const writePaths = new Set<string>(expandPermissionPaths(this.dataDir));
+    const args = ["--permission"];
+    for (const p of readPaths) {
+      args.push(`--allow-fs-read=${p}`);
+    }
+    for (const p of writePaths) {
+      args.push(`--allow-fs-write=${p}`);
+    }
     if (this._allowChildProcess()) {
       args.push("--allow-child-process");
     }
-    args.push(this._bootstrapPath);
+    args.push(realpathBestEffort(this._bootstrapPath));
     return args;
   }
 
@@ -156,14 +191,13 @@ export class PluginWorkerHost {
     }
 
     this._setState("starting");
-    fs.mkdirSync(this.dataDir, { recursive: true });
 
     const args = this.buildSpawnArgs();
     this._lastSpawnArgs = [...args];
 
     const run = async () => {
       const child = spawn(this._execPath, args, {
-        cwd: this.pluginDir,
+        cwd: realpathBestEffort(this.pluginDir),
         stdio: ["ignore", "pipe", "pipe", "ipc"],
         env: {
           ...process.env,
@@ -205,9 +239,9 @@ export class PluginWorkerHost {
       const initResult = await this._sendRpc(child, {
         type: "init",
         pluginId: this.pluginId,
-        pluginDir: this.pluginDir,
-        dataDir: this.dataDir,
-        entryPath: this.entryPath,
+        pluginDir: realpathBestEffort(this.pluginDir),
+        dataDir: realpathBestEffort(this.dataDir),
+        entryPath: realpathBestEffort(this.entryPath),
       });
 
       this._setState("running");

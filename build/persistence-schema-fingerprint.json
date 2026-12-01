@@ -657,7 +657,7 @@
     ],
     "version": 3
   },
-  "payloadFingerprint": "sha256:eb70bfc8577fd92bf614b128f09c3eef8a72deee93883930ae1c773de69657c3",
+  "payloadFingerprint": "sha256:dd37466dc694f0796180642416cdca80b5ead57d58ec21e3383538e56d3e8904",
   "registry": [
     {
       "affectedByEpochMigration": true,
@@ -3072,8 +3072,8 @@
   ],
   "review": {
     "classification": "compatible",
-    "compatibilityReason": "Additive read-only metadata fields (protocolVersion, execution, capabilities, validationErrors) in GET /api/plugins response; no persisted storage schema change.",
-    "payloadFingerprint": "sha256:eb70bfc8577fd92bf614b128f09c3eef8a72deee93883930ae1c773de69657c3"
+    "compatibilityReason": "Wired PluginWorkerHost into core/plugin-manager.ts for isolated-worker 1.1 plugins; no persisted storage schema change.",
+    "payloadFingerprint": "sha256:dd37466dc694f0796180642416cdca80b5ead57d58ec21e3383538e56d3e8904"
   },
   "schemas": [
     {
@@ -3333,7 +3333,7 @@
       "contract": "installed manifest, install receipt, backup, and source-package directory protocols",
       "kind": "directory-contract",
       "module": "core/plugin-manager.ts",
-      "sourceHash": "sha256:2167913c232e62def198073f3514954f88f989708da6ff9027ab01fc9e84f5ed",
+      "sourceHash": "sha256:244ae75aaa2826a3c28ef40277c1a7320d64cd693ac1f38686e194350ea65847",
       "storeId": "installed-plugins"
     },
     {
