@@ -51,10 +51,12 @@ function normalizePluginId(pluginId: unknown): string {
   return id;
 }
 
+type CodedHttpError = Error & { status?: number; code?: string };
+
 function assertKnownCapability(capability: unknown): PluginCapability11 {
   const cap = typeof capability === "string" ? capability.trim() : "";
   if (!cap || !PLUGIN_CAPABILITY_1_1_SET.has(cap)) {
-    const err: any = new Error(`Unknown Plugin Protocol 1.1 capability: "${cap}"`);
+    const err: CodedHttpError = new Error(`Unknown Plugin Protocol 1.1 capability: "${cap}"`);
     err.status = 400;
     err.code = "UNKNOWN_CAPABILITY";
     throw err;
@@ -119,7 +121,7 @@ export class PluginPermissionLedger {
     return cloneMap(this._memory);
   }
 
-  _audit(action: string, pluginId: string, metadata: Record<string, unknown>, actor?: any) {
+  _audit(action: string, pluginId: string, metadata: Record<string, unknown>, actor?: Record<string, unknown> | null) {
     if (!this._hanakoHome) return;
     try {
       appendSecurityAuditEvent(this._hanakoHome, {
@@ -167,12 +169,12 @@ export class PluginPermissionLedger {
     pluginId: string,
     capability: string,
     decision: PluginPermissionDecision,
-    opts: { pluginVersion?: string | null; actor?: any } = {},
+    opts: { pluginVersion?: string | null; actor?: Record<string, unknown> | null } = {},
   ): PluginPermissionRecord {
     const id = normalizePluginId(pluginId);
     const cap = assertKnownCapability(capability);
     if (decision !== "allowed" && decision !== "denied") {
-      const err: any = new Error(`Invalid permission decision: "${String(decision)}"`);
+      const err: CodedHttpError = new Error(`Invalid permission decision: "${String(decision)}"`);
       err.status = 400;
       err.code = "INVALID_DECISION";
       throw err;
@@ -204,7 +206,7 @@ export class PluginPermissionLedger {
   grant(
     pluginId: string,
     capability: string,
-    opts: { pluginVersion?: string | null; actor?: any } = {},
+    opts: { pluginVersion?: string | null; actor?: Record<string, unknown> | null } = {},
   ): PluginPermissionRecord {
     return this.setDecision(pluginId, capability, "allowed", opts);
   }
@@ -212,7 +214,7 @@ export class PluginPermissionLedger {
   deny(
     pluginId: string,
     capability: string,
-    opts: { pluginVersion?: string | null; actor?: any } = {},
+    opts: { pluginVersion?: string | null; actor?: Record<string, unknown> | null } = {},
   ): PluginPermissionRecord {
     return this.setDecision(pluginId, capability, "denied", opts);
   }
@@ -220,7 +222,7 @@ export class PluginPermissionLedger {
   revoke(
     pluginId: string,
     capability: string,
-    opts: { actor?: any } = {},
+    opts: { actor?: Record<string, unknown> | null } = {},
   ): boolean {
     const id = normalizePluginId(pluginId);
     const cap = assertKnownCapability(capability);
@@ -238,7 +240,7 @@ export class PluginPermissionLedger {
     return true;
   }
 
-  clearPlugin(pluginId: string, opts: { actor?: any } = {}): boolean {
+  clearPlugin(pluginId: string, opts: { actor?: Record<string, unknown> | null } = {}): boolean {
     const id = normalizePluginId(pluginId);
     const all = this._readAll();
     if (!all[id]) return false;

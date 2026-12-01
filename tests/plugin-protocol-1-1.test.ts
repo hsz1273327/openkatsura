@@ -278,13 +278,30 @@ describe("validate-plugin-manifest CLI", () => {
     let failedStdout = "";
     try {
       execFileSync(process.execPath, [CLI_SCRIPT, manifestPath, "--json"], { encoding: "utf-8" });
-    } catch (err: any) {
-      failedStatus = err.status;
-      failedStdout = String(err.stdout || "");
+    } catch (err: unknown) {
+      const execErr = err as { status?: number; stdout?: string | Buffer };
+      failedStatus = execErr.status ?? null;
+      failedStdout = String(execErr.stdout || "");
     }
     expect(failedStatus).toBe(1);
     const errParsed = JSON.parse(failedStdout);
     expect(errParsed.ok).toBe(false);
     expect(errParsed.errors[0].code).toBe("UNKNOWN_CAPABILITY");
+  });
+
+  it("rejects whitespace-padded and duplicate network.allowedHosts entries to stay parity with JSON Schema", () => {
+    const res = validatePluginManifest11({
+      manifestVersion: "1.1",
+      id: "net-strict",
+      name: "Strict Net",
+      version: "1.0.0",
+      capabilities: ["app/network.fetch"],
+      network: {
+        allowedHosts: [" api.example.com ", "api.example.com", "api.example.com"],
+      },
+    });
+    expect(res.ok).toBe(false);
+    expect(res.errors.some((e) => e.code === "INVALID_HOST_PATTERN" && e.path === "/network/allowedHosts/0")).toBe(true);
+    expect(res.errors.some((e) => e.code === "DUPLICATE_HOST_PATTERN" && e.path === "/network/allowedHosts/2")).toBe(true);
   });
 });

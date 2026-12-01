@@ -607,10 +607,13 @@ export class PluginManager {
 
   _resolvePluginEntryScript(pluginDir, manifest) {
     if (typeof manifest?.entry === "string" && manifest.entry.trim()) {
-      const resolved = path.resolve(pluginDir, manifest.entry.trim());
-      if (resolved.startsWith(path.resolve(pluginDir)) && fs.existsSync(resolved)) {
+      const root = path.resolve(pluginDir);
+      const resolved = path.resolve(root, manifest.entry.trim());
+      const rel = path.relative(root, resolved);
+      if (rel && !rel.startsWith("..") && !path.isAbsolute(rel) && fs.existsSync(resolved)) {
         return resolved;
       }
+      return null;
     }
     return resolvePluginEntry(pluginDir);
   }
@@ -862,22 +865,33 @@ export class PluginManager {
       network: entry.manifest?.network,
     });
 
-    // All plugins: declarative contributions
-    this._assertActiveLoad(entry, loadToken);
-    if (!isV11 || this._hasDeclaredCapability11(entry, PLUGIN_CAPABILITY_1_1.TOOLS_EXPOSE_TO_MODEL)) {
-      await this._runLoadStageIf(entry, this._hasContributionDir(entry, "tools"), "tools", () => this._loadTools(entry));
-    }
+    // Pure declarative, zero-code-execution contributions (safe for both in-process and isolated-worker)
     this._assertActiveLoad(entry, loadToken);
     await this._runLoadStageIf(entry, this._hasContributionDir(entry, "skills"), "skills", () => this._loadSkillPaths(entry));
-    this._assertActiveLoad(entry, loadToken);
-    await this._runLoadStageIf(entry, this._hasContributionDir(entry, "commands"), "commands", () => this._loadCommands(entry));
     this._assertActiveLoad(entry, loadToken);
     await this._runLoadStageIf(entry, this._hasContributionDir(entry, "agents"), "agent templates", () => this._loadAgentTemplates(entry));  // JSON declaration, no code execution
     this._assertActiveLoad(entry, loadToken);
     await this._runLoadStageIf(entry, !!entry.manifest?.contributes?.configuration, "configuration", () => this._loadConfiguration(entry));
 
+    if (isV11 && entry.execution === "isolated-worker") {
+      // Isolated-worker plugins NEVER execute JS/TS inside the host process:
+      // skip all host-side freshImport loaders (tools/commands/routes/extensions/providers)
+      // and delegate all code execution to the Node 24 Permission Model worker host.
+      this._assertActiveLoad(entry, loadToken);
+      await this._runLoadStage(entry, "isolated worker", () => this._setupIsolatedWorker(entry, loadToken));
+      return;
+    }
+
+    // Host-side code-loading contributions (v1 and in-process 1.1 plugins)
+    this._assertActiveLoad(entry, loadToken);
+    if (!isV11 || this._hasDeclaredCapability11(entry, PLUGIN_CAPABILITY_1_1.TOOLS_EXPOSE_TO_MODEL)) {
+      await this._runLoadStageIf(entry, this._hasContributionDir(entry, "tools"), "tools", () => this._loadTools(entry));
+    }
+    this._assertActiveLoad(entry, loadToken);
+    await this._runLoadStageIf(entry, this._hasContributionDir(entry, "commands"), "commands", () => this._loadCommands(entry));
+
     if (isV11) {
-      // Protocol 1.1: capability-gated extension points (dynamically enforced against PermissionLedger)
+      // Protocol 1.1 (in-process): capability-gated extension points (dynamically enforced against PermissionLedger)
       if (this._hasDeclaredCapability11(entry, PLUGIN_CAPABILITY_1_1.ROUTES_REGISTER)) {
         this._assertActiveLoad(entry, loadToken);
         await this._runLoadStageIf(entry, this._hasContributionDir(entry, "routes"), "routes", () => this._loadRoutes(entry));
@@ -893,12 +907,6 @@ export class PluginManager {
       if (this._hasDeclaredCapability11(entry, PLUGIN_CAPABILITY_1_1.PROVIDER_PROVIDE)) {
         this._assertActiveLoad(entry, loadToken);
         await this._runLoadStageIf(entry, this._hasContributionDir(entry, "providers"), "providers", () => this._loadProviders(entry));
-      }
-
-      if (entry.execution === "isolated-worker") {
-        this._assertActiveLoad(entry, loadToken);
-        await this._runLoadStage(entry, "isolated worker", () => this._setupIsolatedWorker(entry, loadToken));
-        return;
       }
 
       if (activationMatches(entry.activationEvents, { event: "onStartup" })) {
@@ -1377,12 +1385,18 @@ export class PluginManager {
     };
     app.use("*", async (c, next) => {
       if (this._isProtocol11(entry) && !this._hasCapability11(entry, PLUGIN_CAPABILITY_1_1.ROUTES_REGISTER)) {
+        const declared = this._hasDeclaredCapability11(entry, PLUGIN_CAPABILITY_1_1.ROUTES_REGISTER);
+        const errorCode = declared
+          ? PLUGIN_PROTOCOL_1_1_ERROR_CODE.CAPABILITY_NOT_GRANTED
+          : PLUGIN_PROTOCOL_1_1_ERROR_CODE.CAPABILITY_NOT_DECLARED;
         return c.json({
-          error: PLUGIN_PROTOCOL_1_1_ERROR_CODE.CAPABILITY_NOT_GRANTED,
-          detail: `Plugin "${entry.id}" is not granted "${PLUGIN_CAPABILITY_1_1.ROUTES_REGISTER}"`,
+          error: errorCode,
+          detail: declared
+            ? `Plugin "${entry.id}" is not granted "${PLUGIN_CAPABILITY_1_1.ROUTES_REGISTER}"`
+            : `Plugin "${entry.id}" did not declare "${PLUGIN_CAPABILITY_1_1.ROUTES_REGISTER}"`,
           capability: PLUGIN_CAPABILITY_1_1.ROUTES_REGISTER,
           pluginId: entry.id,
-          declared: this._hasDeclaredCapability11(entry, PLUGIN_CAPABILITY_1_1.ROUTES_REGISTER),
+          declared,
           granted: false,
         }, 403);
       }

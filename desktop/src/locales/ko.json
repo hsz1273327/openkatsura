@@ -2077,6 +2077,17 @@
       "permissionRiskHigh": "높은 위험",
       "permissionRestartHint": "변경 후 다시 로드 필요",
       "permissionsClose": "닫기",
+      "permissionGroup": {
+        "tools": "도구 및 명령",
+        "resources": "리소스 및 파일",
+        "network": "네트워크 액세스",
+        "sessions": "세션 및 에이전트",
+        "models": "모델 및 미디어",
+        "providers": "프로바이더 및 Bridge",
+        "extensions": "라우트 및 훅",
+        "runtime": "런타임 및 프로세스",
+        "ui": "UI 호스트 기능"
+      },
       "fullAccessToggle": "구버전 v1 전체 권한 플러그인 허용",
       "fullAccessDesc": "구버전 v1 full-access 플러그인에만 적용됩니다. 프로토콜 1.1 플러그인은 위의 플러그인별 권한을 사용합니다",
       "devToolsToggle": "Agent 플러그인 개발 도구 허용",

@@ -71,10 +71,34 @@ export interface PluginWorkerToolMetadata {
 }
 
 interface PendingRpc {
-  resolve: (value: any) => void;
+  resolve: (value: unknown) => void;
   reject: (err: Error) => void;
   timer: ReturnType<typeof setTimeout>;
 }
+
+interface SerializedWorkerError {
+  message?: string;
+  code?: string;
+  status?: number;
+  name?: string;
+}
+
+interface WorkerIpcResponse {
+  type: "response";
+  id: string;
+  ok: boolean;
+  result?: unknown;
+  error?: SerializedWorkerError;
+}
+
+interface WorkerHostBusRequest {
+  type: "host_bus_request";
+  id: string;
+  busType: string;
+  payload?: unknown;
+}
+
+type CodedError = Error & { code?: string; status?: number };
 
 export class PluginWorkerHost {
   declare readonly pluginId: string;
@@ -211,7 +235,7 @@ export class PluginWorkerHost {
         stderrTail = (stderrTail + String(chunk)).slice(-2048);
       });
 
-      child.on("message", (msg: any) => {
+      child.on("message", (msg: unknown) => {
         this._handleChildMessage(child, msg);
       });
 
@@ -236,13 +260,30 @@ export class PluginWorkerHost {
         this._rejectAllPending(err);
       });
 
-      const initResult = await this._sendRpc(child, {
-        type: "init",
-        pluginId: this.pluginId,
-        pluginDir: realpathBestEffort(this.pluginDir),
-        dataDir: realpathBestEffort(this.dataDir),
-        entryPath: realpathBestEffort(this.entryPath),
-      });
+      let initResult: { tools?: PluginWorkerToolMetadata[] } | null = null;
+      try {
+        initResult = (await this._sendRpc(child, {
+          type: "init",
+          pluginId: this.pluginId,
+          pluginDir: realpathBestEffort(this.pluginDir),
+          dataDir: realpathBestEffort(this.dataDir),
+          entryPath: realpathBestEffort(this.entryPath),
+        })) as { tools?: PluginWorkerToolMetadata[] } | null;
+      } catch (err) {
+        if (this._child === child) {
+          this._child = null;
+          this._clearIdleTimer();
+          this._setState("inactive");
+        }
+        if (child.exitCode === null && !child.killed) {
+          try {
+            child.kill("SIGKILL");
+          } catch {
+            // ignore kill errors during failed-init cleanup
+          }
+        }
+        throw err;
+      }
 
       this._setState("running");
       this._touchIdleTimer();
@@ -326,8 +367,9 @@ export class PluginWorkerHost {
     });
   }
 
-  _handleChildMessage(child: ChildProcess, msg: any) {
-    if (!msg || typeof msg !== "object") return;
+  _handleChildMessage(child: ChildProcess, rawMsg: unknown) {
+    if (!rawMsg || typeof rawMsg !== "object") return;
+    const msg = rawMsg as WorkerIpcResponse | WorkerHostBusRequest;
 
     if (msg.type === "response" && typeof msg.id === "string") {
       const pending = this._pending.get(msg.id);
@@ -337,7 +379,7 @@ export class PluginWorkerHost {
       if (msg.ok) {
         pending.resolve(msg.result);
       } else {
-        const err: any = new Error(msg.error?.message || "Worker RPC error");
+        const err: CodedError = new Error(msg.error?.message || "Worker RPC error");
         if (msg.error?.code) err.code = msg.error.code;
         if (msg.error?.status) err.status = msg.error.status;
         if (msg.error?.name) err.name = msg.error.name;
@@ -346,12 +388,12 @@ export class PluginWorkerHost {
       return;
     }
 
-    if (msg.type === "host_bus_request" && typeof msg.id === "string") {
+    if (msg.type === "host_bus_request" && typeof msg.id === "string" && typeof msg.busType === "string") {
       void this._handleHostBusRequest(child, msg);
     }
   }
 
-  async _handleHostBusRequest(child: ChildProcess, msg: any) {
+  async _handleHostBusRequest(child: ChildProcess, msg: WorkerHostBusRequest) {
     try {
       if (typeof this._onHostBusRequest !== "function") {
         throw new Error("Host bus bridge unavailable");
@@ -360,14 +402,15 @@ export class PluginWorkerHost {
       if (child.connected) {
         child.send({ type: "host_bus_response", id: msg.id, ok: true, result });
       }
-    } catch (err: any) {
+    } catch (rawErr: unknown) {
+      const err = rawErr as Partial<CodedError> | null;
       if (child.connected) {
         child.send({
           type: "host_bus_response",
           id: msg.id,
           ok: false,
           error: {
-            message: err?.message || String(err),
+            message: err?.message || String(rawErr),
             code: err?.code,
             status: err?.status,
           },
@@ -376,7 +419,7 @@ export class PluginWorkerHost {
     }
   }
 
-  _sendRpc(child: ChildProcess, payload: Record<string, unknown>): Promise<any> {
+  _sendRpc(child: ChildProcess, payload: Record<string, unknown>): Promise<unknown> {
     const id = `rpc-${++this._rpcSeq}`;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -388,10 +431,10 @@ export class PluginWorkerHost {
       this._pending.set(id, { resolve, reject, timer });
       try {
         child.send({ ...payload, id });
-      } catch (err: any) {
+      } catch (err: unknown) {
         clearTimeout(timer);
         this._pending.delete(id);
-        reject(err);
+        reject(err instanceof Error ? err : new Error(String(err)));
       }
     });
   }

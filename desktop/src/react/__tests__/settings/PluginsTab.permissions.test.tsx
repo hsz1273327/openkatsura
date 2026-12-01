@@ -32,6 +32,8 @@ vi.mock('../../settings/helpers', () => ({
     if (key === 'settings.plugins.permissionRiskMedium') return 'Medium';
     if (key === 'settings.plugins.permissionRiskLow') return 'Low';
     if (key === 'settings.plugins.permissionsClose') return 'Close';
+    if (key === 'settings.plugins.permissionGroup.providers') return 'Providers & Bridge';
+    if (key === 'settings.plugins.permissionGroup.network') return 'Network Access';
     return key;
   },
 }));
@@ -48,15 +50,16 @@ describe('PluginsTab Protocol 1.1 per-plugin permissions UI (#10)', () => {
       pluginDevToolsEnabled: false,
       pluginUserDir: '/tmp/plugins',
       showToast: showToastMock,
-    } as any);
+    } as Partial<ReturnType<typeof useSettingsStore.getState>>);
   });
 
   afterEach(() => {
     cleanup();
   });
 
-  it('renders Protocol 1.1 badge, loads plugin capabilities, and toggles explicit allowed/denied decisions', async () => {
+  it('renders grouped Protocol 1.1 capabilities, toggles decisions, and restores exact snapshot on PUT failure', async () => {
     let bridgeGranted = false;
+    let failNextPut = false;
 
     hanaFetchMock.mockImplementation(async (url: string, opts?: RequestInit) => {
       if (url === '/api/plugins?source=community') {
@@ -92,11 +95,25 @@ describe('PluginsTab Protocol 1.1 per-plugin permissions UI (#10)', () => {
               granted: bridgeGranted,
               updatedAt: null,
             },
+            {
+              capability: 'app/network.fetch',
+              group: 'network',
+              risk: 'medium',
+              requiresRestartOnChange: false,
+              summaryEn: 'Make outbound HTTP requests.',
+              summaryZh: '发起外部网络请求。',
+              decision: null,
+              granted: false,
+              updatedAt: null,
+            },
           ],
-          pendingCapabilities: bridgeGranted ? [] : ['app/bridge.provide'],
+          pendingCapabilities: bridgeGranted ? ['app/network.fetch'] : ['app/bridge.provide', 'app/network.fetch'],
         });
       }
       if (url === '/api/plugins/feishu-bridge/permissions' && opts?.method === 'PUT') {
+        if (failNextPut) {
+          return jsonResponse({ error: 'simulated failure' }, false, 500);
+        }
         const payload = JSON.parse(String(opts.body || '{}'));
         bridgeGranted = payload.decision === 'allowed';
         return jsonResponse({
@@ -114,8 +131,19 @@ describe('PluginsTab Protocol 1.1 per-plugin permissions UI (#10)', () => {
               granted: bridgeGranted,
               updatedAt: '2026-12-02T00:00:00.000Z',
             },
+            {
+              capability: 'app/network.fetch',
+              group: 'network',
+              risk: 'medium',
+              requiresRestartOnChange: false,
+              summaryEn: 'Make outbound HTTP requests.',
+              summaryZh: '发起外部网络请求。',
+              decision: null,
+              granted: false,
+              updatedAt: null,
+            },
           ],
-          pendingCapabilities: bridgeGranted ? [] : ['app/bridge.provide'],
+          pendingCapabilities: bridgeGranted ? ['app/network.fetch'] : ['app/bridge.provide', 'app/network.fetch'],
         });
       }
       return jsonResponse({});
@@ -130,19 +158,26 @@ describe('PluginsTab Protocol 1.1 per-plugin permissions UI (#10)', () => {
     fireEvent.click(manageBtn);
 
     expect(await screen.findByText('Feishu Bridge Capabilities')).toBeInTheDocument();
+    expect(screen.getByText('Providers & Bridge')).toBeInTheDocument();
+    expect(screen.getByText('Network Access')).toBeInTheDocument();
     expect(screen.getByText('app/bridge.provide')).toBeInTheDocument();
-    expect(screen.getByText('Granted 0/1')).toBeInTheDocument();
+    expect(screen.getByText('Granted 0/2')).toBeInTheDocument();
 
-    // Find the toggle inside the capability row and click it to grant
-    const capCode = screen.getByText('app/bridge.provide');
-    let ancestor: HTMLElement | null = capCode.parentElement;
-    let toggleBtn: HTMLButtonElement | null = null;
-    while (ancestor && !toggleBtn) {
-      toggleBtn = ancestor.querySelector('button.hana-toggle, button[role="switch"]') as HTMLButtonElement | null;
-      ancestor = ancestor.parentElement;
-    }
-    expect(toggleBtn).toBeTruthy();
-    fireEvent.click(toggleBtn!);
+    // Find the toggle inside the app/bridge.provide capability row and click it to grant
+    const findRowToggle = (capName: string) => {
+      const capCode = screen.getByText(capName);
+      let ancestor: HTMLElement | null = capCode.parentElement;
+      let toggleBtn: HTMLButtonElement | null = null;
+      while (ancestor && !toggleBtn) {
+        toggleBtn = ancestor.querySelector('button.hana-toggle, button[role="switch"]') as HTMLButtonElement | null;
+        ancestor = ancestor.parentElement;
+      }
+      return toggleBtn;
+    };
+
+    const bridgeToggle = findRowToggle('app/bridge.provide');
+    expect(bridgeToggle).toBeTruthy();
+    fireEvent.click(bridgeToggle!);
 
     await waitFor(() => {
       const putCall = hanaFetchMock.mock.calls.find(
@@ -155,6 +190,17 @@ describe('PluginsTab Protocol 1.1 per-plugin permissions UI (#10)', () => {
       });
     });
 
-    expect(await screen.findByText('Granted 1/1')).toBeInTheDocument();
+    expect(await screen.findByText('Granted 1/2')).toBeInTheDocument();
+
+    // Simulate failed PUT on app/network.fetch -> rolls back cleanly to Granted 1/2 and shows error toast
+    failNextPut = true;
+    const netToggle = findRowToggle('app/network.fetch');
+    expect(netToggle).toBeTruthy();
+    fireEvent.click(netToggle!);
+
+    await waitFor(() => {
+      expect(showToastMock).toHaveBeenCalledWith(expect.stringContaining('simulated failure'), 'error');
+    });
+    expect(screen.getByText('Granted 1/2')).toBeInTheDocument();
   });
 });

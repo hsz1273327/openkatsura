@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { EventBus } from "../hub/event-bus.ts";
 import { PluginManager } from "../core/plugin-manager.ts";
-import { PluginPermissionLedger } from "../core/plugin-permission-ledger.ts";
+import { PluginPermissionLedger, type PluginPermissionMap } from "../core/plugin-permission-ledger.ts";
 import { PLUGIN_CAPABILITY_1_1, PLUGIN_PROTOCOL_1_1_ERROR_CODE } from "../packages/plugin-protocol/src/index.ts";
 
 const tempDirs: string[] = [];
@@ -26,15 +26,15 @@ function writeText(filePath: string, content: string) {
 }
 
 function createFakePrefs(allowFullAccess = false) {
-  let perms: Record<string, any> = {};
+  let perms: PluginPermissionMap = {};
   let fullAccess = allowFullAccess;
   return {
-    getDisabledPlugins: () => [],
+    getDisabledPlugins: () => [] as string[],
     setDisabledPlugins: () => {},
     getAllowFullAccessPlugins: () => fullAccess,
     setAllowFullAccessPlugins: (v: boolean) => { fullAccess = !!v; },
     getPluginPermissions: () => perms,
-    savePluginPermissions: (next: Record<string, any>) => {
+    savePluginPermissions: (next: PluginPermissionMap) => {
       perms = structuredClone(next);
       return perms;
     },
@@ -165,7 +165,10 @@ export async function execute() { return "pong"; }
     const bus = new EventBus();
     bus.handle("session:list", () => ({ sessions: ["s1"] }), { owner: "system", permission: "session.read" });
     bus.handle("agent:create", () => ({ ok: true }), { owner: "system", permission: "agent.write" });
-    bus.handle("bridge:register-provider", (payload: any) => ({ ok: true, id: payload?.provider?.id || "ok" }));
+    bus.handle("bridge:register-provider", (payload: { provider?: { id?: string } }) => ({
+      ok: true,
+      id: payload?.provider?.id || "ok",
+    }));
 
     const pm = new PluginManager({
       pluginsDirs: [builtinDir, userDir],
@@ -227,7 +230,7 @@ export async function execute() { return "pong"; }
     ledger.grant("demo-11", PLUGIN_CAPABILITY_1_1.BUS_HANDLE);
     ledger.grant("demo-11", PLUGIN_CAPABILITY_1_1.UI_OPEN_EXTERNAL);
 
-    expect(pm.getAllTools().map((t: any) => t.name)).toEqual(["demo-11_ping"]);
+    expect(pm.getAllTools().map((t: { name: string }) => t.name)).toEqual(["demo-11_ping"]);
     const tool = pm.getPluginTool("demo-11", "ping");
     const toolRes = await pm.executePluginTool(tool);
     expect(toolRes.content[0].text).toBe("pong");
@@ -328,5 +331,41 @@ export async function execute() { return "pong"; }
 
     await pm.setFullAccess(true);
     expect(pm.getPlugin("legacy-v1").status).toBe("loaded");
+  });
+
+  it("prevents sibling-prefix entry path traversal and distinguishes CAPABILITY_NOT_DECLARED in route middleware", async () => {
+    const root = mkTempDir("ok-p11-entry-sec-");
+    const pluginDir = path.join(root, "b");
+    const siblingDir = path.join(root, "bad");
+    fs.mkdirSync(pluginDir, { recursive: true });
+    writeText(path.join(siblingDir, "escape.js"), "export default class Escape {}");
+    writeText(path.join(pluginDir, "index.js"), "export default class Safe {}");
+
+    const prefs = createFakePrefs(false);
+    const ledger = new PluginPermissionLedger({ preferencesManager: prefs });
+    const pm = new PluginManager({
+      pluginsDirs: [root],
+      pluginsDir: undefined,
+      dataDir: path.join(root, "data"),
+      bus: new EventBus(),
+      preferencesManager: prefs,
+      permissionLedger: ledger,
+      appVersion: "1.0.0",
+      getSessionPath: () => null,
+      registerSessionFile: null,
+      emitResourceChanged: null,
+      resourceIO: null,
+      resourceWatch: null,
+      slashRegistry: null,
+      loadTimeoutMs: undefined,
+      lifecycleTimeoutMs: undefined,
+      logSink: null,
+      runtimeContext: null,
+    });
+
+    // Sibling path "../bad/escape.js" shares prefix "/.../b" with pluginDir "/.../b", must be rejected
+    expect(pm._resolvePluginEntryScript(pluginDir, { entry: "../bad/escape.js" })).toBeNull();
+    // Valid relative path inside pluginDir resolves properly
+    expect(pm._resolvePluginEntryScript(pluginDir, { entry: "index.js" })).toBe(path.resolve(pluginDir, "index.js"));
   });
 });

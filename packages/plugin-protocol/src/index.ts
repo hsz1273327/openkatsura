@@ -994,15 +994,27 @@ export function validatePluginManifest11(input: unknown): PluginManifest11Valida
           severity: 'error',
         });
       } else {
+        const seenHosts = new Set<string>();
         input.network.allowedHosts.forEach((host, idx) => {
-          if (typeof host !== 'string' || !HOST_PATTERN_RE.test(host.trim())) {
+          if (typeof host !== 'string' || !HOST_PATTERN_RE.test(host)) {
             errors.push({
               path: `/network/allowedHosts/${idx}`,
               code: 'INVALID_HOST_PATTERN',
-              message: `Invalid host pattern ${JSON.stringify(host)}. Use a hostname like "api.example.com" or "*.example.com" (no scheme, path, or bare "*").`,
+              message: `Invalid host pattern ${JSON.stringify(host)}. Use a hostname like "api.example.com" or "*.example.com" (no whitespace, scheme, path, or bare "*").`,
               severity: 'error',
             });
+            return;
           }
+          if (seenHosts.has(host)) {
+            errors.push({
+              path: `/network/allowedHosts/${idx}`,
+              code: 'DUPLICATE_HOST_PATTERN',
+              message: `Duplicate host pattern in network.allowedHosts: ${JSON.stringify(host)}.`,
+              severity: 'error',
+            });
+            return;
+          }
+          seenHosts.add(host);
         });
       }
       if (input.network.methods !== undefined) {

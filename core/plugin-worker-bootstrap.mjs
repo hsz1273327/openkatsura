@@ -1,10 +1,11 @@
-/* global process, console */
+/* global process, console, setTimeout, clearTimeout */
 /**
  * Isolated plugin worker bootstrap for OpenKatsura Plugin Protocol 1.1.
  * Runs inside a Node 24 child process with `--permission` enabled.
  */
 import { pathToFileURL } from "node:url";
 
+const DEFAULT_HOST_BUS_TIMEOUT_MS = 15_000;
 const toolHandlers = new Map();
 const pendingHostRequests = new Map();
 let hostReqSeq = 0;
@@ -17,10 +18,28 @@ function sendIpc(message) {
   }
 }
 
-function requestHostBus(type, payload) {
+function requestHostBus(type, payload, options = {}) {
+  const timeoutMs = typeof options?.timeoutMs === "number" && options.timeoutMs > 0
+    ? options.timeoutMs
+    : DEFAULT_HOST_BUS_TIMEOUT_MS;
   return new Promise((resolve, reject) => {
     const id = `host-${++hostReqSeq}`;
-    pendingHostRequests.set(id, { resolve, reject });
+    const timer = setTimeout(() => {
+      pendingHostRequests.delete(id);
+      const err = new Error(`Host bus request "${type}" timed out after ${timeoutMs}ms`);
+      err.code = "HOST_BUS_TIMEOUT";
+      reject(err);
+    }, timeoutMs);
+    timer.unref?.();
+    pendingHostRequests.set(id, { resolve, reject, timer });
+    if (typeof process.send !== "function") {
+      clearTimeout(timer);
+      pendingHostRequests.delete(id);
+      const err = new Error("Worker IPC channel is unavailable");
+      err.code = "WORKER_IPC_UNAVAILABLE";
+      reject(err);
+      return;
+    }
     sendIpc({ type: "host_bus_request", id, busType: type, payload });
   });
 }
@@ -43,6 +62,7 @@ process.on("message", async (msg) => {
   if (msg.type === "host_bus_response") {
     const pending = pendingHostRequests.get(msg.id);
     if (!pending) return;
+    clearTimeout(pending.timer);
     pendingHostRequests.delete(msg.id);
     if (msg.ok) {
       pending.resolve(msg.result);

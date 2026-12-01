@@ -9,17 +9,36 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const scriptDir = path.dirname(fileURLToPath(import.meta.url));
-const distEntry = path.resolve(scriptDir, "../packages/plugin-protocol/dist/index.js");
-const srcEntry = path.resolve(scriptDir, "../packages/plugin-protocol/src/index.ts");
-const protocolModule = await import(
-  pathToFileURL(fs.existsSync(distEntry) ? distEntry : srcEntry).href
-);
-const { validatePluginManifest11 } = protocolModule;
-
 const args = process.argv.slice(2);
 const jsonMode = args.includes("--json");
 const targetArg = args.find((arg) => !arg.startsWith("-"));
+
+const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+const distEntry = path.resolve(scriptDir, "../packages/plugin-protocol/dist/index.js");
+const srcEntry = path.resolve(scriptDir, "../packages/plugin-protocol/src/index.ts");
+let validatePluginManifest11;
+try {
+  const protocolModule = await import(
+    pathToFileURL(fs.existsSync(distEntry) ? distEntry : srcEntry).href
+  );
+  if (typeof protocolModule?.validatePluginManifest11 !== "function") {
+    throw new Error("Loaded plugin-protocol module does not export validatePluginManifest11");
+  }
+  validatePluginManifest11 = protocolModule.validatePluginManifest11;
+} catch (err) {
+  const issue = {
+    path: "",
+    code: "VALIDATOR_LOAD_FAILED",
+    message: `Failed to load plugin-protocol validator: ${err instanceof Error ? err.message : String(err)}`,
+    severity: "error",
+  };
+  if (jsonMode) {
+    console.log(JSON.stringify({ ok: false, errors: [issue], warnings: [] }, null, 2));
+  } else {
+    console.error(`ERROR [VALIDATOR_LOAD_FAILED]: ${issue.message}`);
+  }
+  process.exit(1);
+}
 
 if (!targetArg) {
   const msg = "Usage: node scripts/validate-plugin-manifest.mjs <manifest.json | plugin-dir> [--json]";

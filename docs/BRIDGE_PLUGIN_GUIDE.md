@@ -277,6 +277,7 @@ fs.copyFileSync("manifest.json", "dist/manifest.json");
    - Production: `~/.katsura/plugins/<plugin-id>/`
 2. Restart OpenKatsura.
 3. Open **Settings → Plugins (设置 → 插件)**, click the **Permissions (权限)** shield button on your Protocol 1.1 plugin, and grant **`app/bridge.provide`** (and **`app/network.fetch`** if declared) — no need to enable the legacy v1 global full-access switch.
+   - **Important / 注意**：Because `activation.mode: "on-startup"` runs `onload()` during plugin startup, after granting `app/bridge.provide` for the first time you should toggle the plugin off/on (or restart OpenKatsura) so `onload()` re-runs and registers the Bridge provider.
 4. Open **Settings → Social Platforms (设置 → 社交平台)**, click **+ New Workstation (+ 新建工位)**, pick your plugin platform and target Agent — the configuration form will automatically render from `configSchema`!
 
 ---
