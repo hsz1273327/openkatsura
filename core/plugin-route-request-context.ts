@@ -23,6 +23,13 @@
  * 不得退化成 legacy 全放行。
  */
 
+import {
+  PLUGIN_CAPABILITY_1_1,
+  PLUGIN_PROTOCOL_1_1_ERROR_CODE,
+  PLUGIN_PROTOCOL_1_1_VERSION,
+  mapV1CapabilityTo11,
+} from "../packages/plugin-protocol/src/index.ts";
+
 export type PluginRouteAccessLevel = "full-access" | "restricted";
 
 export interface PluginRouteRequestPrincipal {
@@ -82,13 +89,17 @@ export function isPluginBusCapabilityError(err: unknown): err is PluginBusCapabi
 export function createPluginRouteRequestContext({
   pluginCtx,
   accessLevel,
+  protocolVersion = null,
+  permissionLedger = null,
   capabilities,
   sensitiveCapabilities,
   principal = null,
   agentId = null,
 }: {
-  pluginCtx: { pluginId?: string; bus?: any };
+  pluginCtx: { pluginId?: string; source?: string; bus?: any };
   accessLevel?: PluginRouteAccessLevel | string | null;
+  protocolVersion?: string | null;
+  permissionLedger?: { isGranted?: (pluginId: string, capability: string) => boolean } | null;
   capabilities?: string[] | null;
   sensitiveCapabilities?: string[] | null;
   principal?: PluginRouteRequestPrincipal | null;
@@ -104,18 +115,73 @@ export function createPluginRouteRequestContext({
   const pluginId = typeof pluginCtx.pluginId === "string" && pluginCtx.pluginId
     ? pluginCtx.pluginId
     : "unknown-plugin";
+  const isProtocol11 = protocolVersion === PLUGIN_PROTOCOL_1_1_VERSION;
+  const resolvedSource = typeof pluginCtx.source === "string" && pluginCtx.source
+    ? pluginCtx.source
+    : "community";
   const resolvedAccess: string = accessLevel === "full-access" ? "full-access" : "restricted";
   const declaredPermissions = normalizeDeclarations(capabilities, sensitiveCapabilities);
   // legacy 只对"两个列表都缺失（null / undefined）"成立。显式声明的空数组
   // 不是 legacy：声明集为空 + legacy 为假 → 所有系统敏感 capability 走
   // NOT_DECLARED 严格拒绝。
-  const legacyDeclaration = capabilities == null && sensitiveCapabilities == null;
+  const legacyDeclaration = !isProtocol11 && capabilities == null && sensitiveCapabilities == null;
 
   const getCapability = typeof pluginBus.getCapability === "function"
     ? pluginBus.getCapability.bind(pluginBus)
     : () => null;
 
+  function resolveBusCapability11(type: string): string | null {
+    if (type === "bridge:register-provider" || type === "bridge:unregister-provider") {
+      return PLUGIN_CAPABILITY_1_1.BRIDGE_PROVIDE;
+    }
+    if (type === "session:send") {
+      return PLUGIN_CAPABILITY_1_1.SESSION_START_TURN;
+    }
+    const capability = getCapability(type);
+    if (!capability || capability.owner !== "system") return null;
+    const permission = typeof capability.permission === "string" && capability.permission.trim()
+      ? capability.permission.trim()
+      : null;
+    if (!permission) return null;
+    return mapV1CapabilityTo11(permission);
+  }
+
   function assertCapabilityGrant(type: string) {
+    if (isProtocol11) {
+      const capability11 = resolveBusCapability11(type);
+      if (!capability11) return;
+      const declared = declaredPermissions.has(capability11);
+      const granted = resolvedSource === "builtin"
+        || permissionLedger?.isGranted?.(pluginId, capability11) === true;
+      if (!declared) {
+        throw new PluginBusCapabilityError(
+          `Plugin "${pluginId}" did not declare capability "${capability11}" required for bus request "${type}".`,
+          {
+            code: PLUGIN_PROTOCOL_1_1_ERROR_CODE.CAPABILITY_NOT_DECLARED,
+            capability: capability11,
+            permission: capability11,
+            pluginId,
+            declared: false,
+            granted,
+          },
+        );
+      }
+      if (!granted) {
+        throw new PluginBusCapabilityError(
+          `Plugin "${pluginId}" is not granted capability "${capability11}" required for bus request "${type}".`,
+          {
+            code: PLUGIN_PROTOCOL_1_1_ERROR_CODE.CAPABILITY_NOT_GRANTED,
+            capability: capability11,
+            permission: capability11,
+            pluginId,
+            declared: true,
+            granted: false,
+          },
+        );
+      }
+      return;
+    }
+
     const capability = getCapability(type);
     if (!capability || capability.owner !== "system") return;
     const permission = typeof capability.permission === "string" && capability.permission.trim()

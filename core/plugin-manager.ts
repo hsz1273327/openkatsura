@@ -11,6 +11,13 @@ import { semverGte } from "../lib/plugin-versioning.ts";
 import { detectIncompatiblePluginFormat } from "../lib/plugin-format-guard.ts";
 import { createModuleLogger } from "../lib/debug-log.ts";
 import { getToolSessionPath, normalizeToolRuntimeContext } from "../lib/tools/tool-session.ts";
+import {
+  PLUGIN_CAPABILITY_1_1,
+  PLUGIN_PROTOCOL_1_1_ERROR_CODE,
+  PLUGIN_PROTOCOL_1_1_VERSION,
+  isPluginManifest11,
+  validatePluginManifest11,
+} from "../packages/plugin-protocol/src/index.ts";
 
 const log = createModuleLogger("plugin-manager");
 
@@ -232,6 +239,7 @@ export class PluginManager {
   declare _pages: any;
   declare _plugins: any;
   declare _pluginsDirs: any;
+  declare _permissionLedger: any;
   declare _preferencesManager: any;
   declare _providerPlugins: any;
   declare _registerSessionFile: any;
@@ -258,6 +266,7 @@ export class PluginManager {
     dataDir,
     bus,
     preferencesManager,
+    permissionLedger,
     appVersion,
     getSessionPath,
     registerSessionFile,
@@ -274,6 +283,7 @@ export class PluginManager {
     this._dataDir = dataDir;
     this._bus = bus;
     this._preferencesManager = preferencesManager || null;
+    this._permissionLedger = permissionLedger || null;
     this._appVersion = appVersion || "0.0.0";
     this._getSessionPath = getSessionPath || (() => null);
     this._registerSessionFile = registerSessionFile || null;
@@ -522,6 +532,81 @@ export class PluginManager {
     return results;
   }
 
+  _isProtocol11(entryOrDesc) {
+    return entryOrDesc?.protocolVersion === PLUGIN_PROTOCOL_1_1_VERSION;
+  }
+
+  _hasDeclaredCapability11(entryOrDesc, capability) {
+    return Array.isArray(entryOrDesc?.capabilities) && entryOrDesc.capabilities.includes(capability);
+  }
+
+  _hasCapability11(entry, capability) {
+    if (!this._isProtocol11(entry)) return true;
+    if (!this._hasDeclaredCapability11(entry, capability)) return false;
+    if (entry.source === "builtin") return true;
+    return this._permissionLedger?.isGranted?.(entry.id, capability) === true;
+  }
+
+  _assertCapability11(entry, capability, actionLabel = "") {
+    if (!this._isProtocol11(entry)) return;
+    const declared = this._hasDeclaredCapability11(entry, capability);
+    const granted = entry.source === "builtin"
+      || this._permissionLedger?.isGranted?.(entry.id, capability) === true;
+    if (!declared) {
+      const err: any = new Error(
+        `Plugin "${entry.id}" did not declare Protocol 1.1 capability "${capability}"`
+        + (actionLabel ? ` required for ${actionLabel}` : ""),
+      );
+      err.code = PLUGIN_PROTOCOL_1_1_ERROR_CODE.CAPABILITY_NOT_DECLARED;
+      err.status = 403;
+      err.pluginId = entry.id;
+      err.capability = capability;
+      err.declared = false;
+      err.granted = granted;
+      throw err;
+    }
+    if (!granted) {
+      const err: any = new Error(
+        `Plugin "${entry.id}" is not granted Protocol 1.1 capability "${capability}"`
+        + (actionLabel ? ` required for ${actionLabel}` : ""),
+      );
+      err.code = PLUGIN_PROTOCOL_1_1_ERROR_CODE.CAPABILITY_NOT_GRANTED;
+      err.status = 403;
+      err.pluginId = entry.id;
+      err.capability = capability;
+      err.declared = true;
+      err.granted = false;
+      throw err;
+    }
+  }
+
+  _getEffectiveUiHostCapabilities(entry) {
+    if (!this._isProtocol11(entry)) {
+      return Array.isArray(entry.uiHostCapabilities) ? [...entry.uiHostCapabilities] : [];
+    }
+    const caps: string[] = [];
+    if (this._hasCapability11(entry, PLUGIN_CAPABILITY_1_1.UI_OPEN_EXTERNAL)) {
+      caps.push("external.open");
+    }
+    if (this._hasCapability11(entry, PLUGIN_CAPABILITY_1_1.UI_CLIPBOARD_WRITE)) {
+      caps.push("clipboard.writeText");
+    }
+    if (this._hasCapability11(entry, PLUGIN_CAPABILITY_1_1.UI_RESOURCES)) {
+      caps.push("sessionFile.open", "resource.open", "resource.pick", "resource.requestAccess");
+    }
+    return caps;
+  }
+
+  _resolvePluginEntryScript(pluginDir, manifest) {
+    if (typeof manifest?.entry === "string" && manifest.entry.trim()) {
+      const resolved = path.resolve(pluginDir, manifest.entry.trim());
+      if (resolved.startsWith(path.resolve(pluginDir)) && fs.existsSync(resolved)) {
+        return resolved;
+      }
+    }
+    return resolvePluginEntry(pluginDir);
+  }
+
   _readPluginDescriptor(pluginDir, dirName) {
     const formatIssue = detectIncompatiblePluginFormat(pluginDir);
     const manifestPath = path.join(pluginDir, "manifest.json");
@@ -529,11 +614,21 @@ export class PluginManager {
     if (fs.existsSync(manifestPath)) {
       manifest = JSON.parse(fs.readFileSync(manifestPath, "utf-8"));
     }
+    const isV11 = isPluginManifest11(manifest);
+    const validation = isV11 ? validatePluginManifest11(manifest) : null;
+    const protocolVersion = isV11 ? PLUGIN_PROTOCOL_1_1_VERSION : "1.0";
+    const validationErrors = validation && !validation.ok ? validation.errors : [];
+    const validationWarnings = validation ? validation.warnings : [];
+    const execution = isV11 ? (manifest?.execution || "in-process") : "in-process";
+    const activation = isV11 ? (manifest?.activation || { mode: "on-startup" }) : null;
+
     const id = manifest?.id || formatIssue?.id || dirName;
     const name = manifest?.name || formatIssue?.name || dirName;
     const version = manifest?.version || formatIssue?.version || "0.0.0";
     const description = manifest?.description || "";
-    const uiHostCapabilities = normalizeUiHostCapabilities(manifest?.ui?.hostCapabilities, id);
+    const uiHostCapabilities = isV11
+      ? []
+      : normalizeUiHostCapabilities(manifest?.ui?.hostCapabilities, id);
     const configSchema = manifest?.contributes?.configuration
       ? normalizePluginConfigSchema(id, manifest.contributes.configuration)
       : normalizePluginConfigSchema(id, {});
@@ -542,17 +637,51 @@ export class PluginManager {
       if (fs.existsSync(path.join(pluginDir, dir))) addContribution(contributions, dir);
     }
     if (fs.existsSync(path.join(pluginDir, "extensions"))) addContribution(contributions, "extensions");
-    const hasLifecycle = resolvePluginEntry(pluginDir) !== null;
+    const hasLifecycle = this._resolvePluginEntryScript(pluginDir, manifest) !== null;
     if (hasLifecycle) addContribution(contributions, "lifecycle");
     if (manifest?.contributes?.configuration && hasConfigProperties(configSchema)) {
       addContribution(contributions, "configuration");
     }
-    const trust = manifest?.trust === "full-access" ? "full-access" : "restricted";
+    const trust = isV11
+      ? "restricted"
+      : (manifest?.trust === "full-access" ? "full-access" : "restricted");
     const hidden = !!manifest?.hidden;
-    const activationEvents = normalizeActivationEvents(manifest?.activationEvents, hasLifecycle);
-    const capabilities = normalizeCapabilityList(manifest?.capabilities);
-    const sensitiveCapabilities = normalizeCapabilityList(manifest?.sensitiveCapabilities);
-    return { id, name, version, description, pluginDir, manifest, contributions, trust, hidden, uiHostCapabilities, configSchema, activationEvents, capabilities, sensitiveCapabilities, hasLifecycle, formatIssue, source: undefined as any, pluginKey: undefined as any };
+    const activationEvents = isV11
+      ? (activation?.mode === "on-demand"
+        ? ["onToolCall", "onPageOpen", "onWidgetOpen"]
+        : (hasLifecycle ? ["onStartup"] : []))
+      : normalizeActivationEvents(manifest?.activationEvents, hasLifecycle);
+    const capabilities = isV11
+      ? (Array.isArray(manifest?.capabilities) ? [...manifest.capabilities] : [])
+      : normalizeCapabilityList(manifest?.capabilities);
+    const sensitiveCapabilities = isV11
+      ? null
+      : normalizeCapabilityList(manifest?.sensitiveCapabilities);
+    return {
+      id,
+      name,
+      version,
+      description,
+      pluginDir,
+      manifest,
+      protocolVersion,
+      execution,
+      activation,
+      validationErrors,
+      validationWarnings,
+      contributions,
+      trust,
+      hidden,
+      uiHostCapabilities,
+      configSchema,
+      activationEvents,
+      capabilities,
+      sensitiveCapabilities,
+      hasLifecycle,
+      formatIssue,
+      source: undefined as any,
+      pluginKey: undefined as any,
+    };
   }
 
   async loadAll() {
@@ -577,13 +706,25 @@ export class PluginManager {
         continue;
       }
 
-      if (desc.source === "community" && desc.trust === "full-access") {
+      if (this._isProtocol11(desc) && Array.isArray(desc.validationErrors) && desc.validationErrors.length > 0) {
+        entry.status = "invalid";
+        entry.error = desc.validationErrors.map((e) => `${e.path || "/"}: ${e.message}`).join("; ");
+        this._setPluginEntry(entry);
+        log.warn(`"${desc.id}" invalid Protocol 1.1 manifest: ${entry.error}`);
+        continue;
+      }
+
+      if (!this._isProtocol11(desc) && desc.source === "community" && desc.trust === "full-access") {
         const allowed = this._preferencesManager?.getAllowFullAccessPlugins() || false;
         if (!allowed) {
           entry.status = "restricted";
           this._setPluginEntry(entry);
           continue;
         }
+      }
+
+      if (this._isProtocol11(desc) && this._permissionLedger) {
+        this._permissionLedger.reconcilePluginVersion(desc.id, desc.version, desc.capabilities || []);
       }
 
       // minAppVersion check
@@ -684,7 +825,8 @@ export class PluginManager {
   }
 
   async _loadPlugin(entry, loadToken) {
-    const accessLevel = (entry.source === "builtin" || entry.trust === "full-access")
+    const isV11 = this._isProtocol11(entry);
+    const accessLevel = (!isV11 && (entry.source === "builtin" || entry.trust === "full-access"))
       ? "full-access"
       : "restricted";
     entry.accessLevel = accessLevel;
@@ -697,6 +839,8 @@ export class PluginManager {
       dataDir: pluginDataDirForEntry(this._dataDir, entry),
       bus: this._bus,
       accessLevel,
+      protocolVersion: entry.protocolVersion,
+      permissionLedger: this._permissionLedger,
       registerSessionFile: this._registerSessionFile,
       emitResourceChanged: this._emitResourceChanged,
       resourceIO: this._resourceIO,
@@ -712,7 +856,9 @@ export class PluginManager {
 
     // All plugins: declarative contributions
     this._assertActiveLoad(entry, loadToken);
-    await this._runLoadStageIf(entry, this._hasContributionDir(entry, "tools"), "tools", () => this._loadTools(entry));
+    if (!isV11 || this._hasDeclaredCapability11(entry, PLUGIN_CAPABILITY_1_1.TOOLS_EXPOSE_TO_MODEL)) {
+      await this._runLoadStageIf(entry, this._hasContributionDir(entry, "tools"), "tools", () => this._loadTools(entry));
+    }
     this._assertActiveLoad(entry, loadToken);
     await this._runLoadStageIf(entry, this._hasContributionDir(entry, "skills"), "skills", () => this._loadSkillPaths(entry));
     this._assertActiveLoad(entry, loadToken);
@@ -722,7 +868,32 @@ export class PluginManager {
     this._assertActiveLoad(entry, loadToken);
     await this._runLoadStageIf(entry, !!entry.manifest?.contributes?.configuration, "configuration", () => this._loadConfiguration(entry));
 
-    // Full-access only: system-level extension points
+    if (isV11) {
+      // Protocol 1.1: capability-gated extension points (dynamically enforced against PermissionLedger)
+      if (this._hasDeclaredCapability11(entry, PLUGIN_CAPABILITY_1_1.ROUTES_REGISTER)) {
+        this._assertActiveLoad(entry, loadToken);
+        await this._runLoadStageIf(entry, this._hasContributionDir(entry, "routes"), "routes", () => this._loadRoutes(entry));
+        this._assertActiveLoad(entry, loadToken);
+        await this._runLoadStageIf(entry, !!entry.manifest?.contributes?.page, "page", () => this._loadPage(entry));
+        this._assertActiveLoad(entry, loadToken);
+        await this._runLoadStageIf(entry, !!entry.manifest?.contributes?.widget, "widget", () => this._loadWidget(entry));
+      }
+      if (this._hasDeclaredCapability11(entry, PLUGIN_CAPABILITY_1_1.HOOKS_INTERCEPT)) {
+        this._assertActiveLoad(entry, loadToken);
+        await this._runLoadStageIf(entry, this._hasContributionDir(entry, "extensions"), "extensions", () => this._loadExtensions(entry));
+      }
+      if (this._hasDeclaredCapability11(entry, PLUGIN_CAPABILITY_1_1.PROVIDER_PROVIDE)) {
+        this._assertActiveLoad(entry, loadToken);
+        await this._runLoadStageIf(entry, this._hasContributionDir(entry, "providers"), "providers", () => this._loadProviders(entry));
+      }
+      if (activationMatches(entry.activationEvents, { event: "onStartup" })) {
+        this._assertActiveLoad(entry, loadToken);
+        await this._activatePluginEntry(entry, { event: "onStartup" }, loadToken);
+      }
+      return;
+    }
+
+    // Full-access only (v1): system-level extension points
     if (accessLevel === "full-access") {
       this._assertActiveLoad(entry, loadToken);
       await this._runLoadStageIf(entry, this._hasContributionDir(entry, "routes"), "routes", () => this._loadRoutes(entry));
@@ -752,7 +923,7 @@ export class PluginManager {
     entry.activationReason = reason;
     const run = async () => {
       try {
-        const indexPath = resolvePluginEntry(entry.pluginDir);
+        const indexPath = this._resolvePluginEntryScript(entry.pluginDir, entry.manifest);
         const mod = await this._runLoadStage(entry, "lifecycle import", () => freshImport(indexPath));
         const PluginClass = mod.default;
         if (PluginClass && typeof PluginClass === "function") {
@@ -839,6 +1010,9 @@ export class PluginManager {
           ...(mod.sessionPermission && typeof mod.sessionPermission === "object" ? { sessionPermission: mod.sessionPermission } : {}),
           ...(typeof mod.isEnabledForAgentConfig === "function" ? { isEnabledForAgentConfig: mod.isEnabledForAgentConfig } : {}),
           execute: async (_toolCallId, params, signalOrRuntimeCtx, _onUpdate, piCtx) => {
+            if (this._isProtocol11(entry)) {
+              this._assertCapability11(entry, PLUGIN_CAPABILITY_1_1.TOOLS_EXPOSE_TO_MODEL, `tool "${mod.name}"`);
+            }
             await this.activatePlugin(entry.id, { event: `onToolCall:${mod.name}`, toolName: mod.name }, { pluginKey: entry.pluginKey });
             const { ctx: runtimeCtx, hasExplicitCtx } = normalizeToolRuntimeContext(signalOrRuntimeCtx, piCtx);
             const fallbackSessionPath = runtimeCtx?.sessionPath
@@ -878,11 +1052,15 @@ export class PluginManager {
     const pluginKey = options.pluginKey || null;
     const invocationStyle = getDynamicToolInvocationStyle(toolDef);
     const origExecute = toolDef.execute;
+    const ownerEntry = pluginKey ? this._plugins.get(pluginKey) : this._resolvePluginEntry(pluginId, options);
     const tool: any = {
       name: `${pluginId}_${toolDef.name}`,
       description: toolDef.description || "",
       parameters: toolDef.parameters || { type: "object", properties: {} },
       execute: async (toolCallId, params, signalOrRuntimeCtx, onUpdate, piCtx) => {
+        if (ownerEntry && this._isProtocol11(ownerEntry)) {
+          this._assertCapability11(ownerEntry, PLUGIN_CAPABILITY_1_1.TOOLS_EXPOSE_TO_MODEL, `tool "${toolDef.name}"`);
+        }
         const { ctx: runtimeCtx } = normalizeToolRuntimeContext(signalOrRuntimeCtx, piCtx);
         const fallbackSessionPath = runtimeCtx?.sessionPath || getToolSessionPath(runtimeCtx) || null;
         const sessionCtx = normalizeToolSessionRef(runtimeCtx, fallbackSessionPath);
@@ -942,9 +1120,16 @@ export class PluginManager {
   getAllTools( options: any = {}) {
     this.reconcileMissingPluginDirectories();
     const includeShadowed = options.includeShadowed === true;
-    return this._tools.filter((tool) => (
-      includeShadowed || !tool._pluginKey || this._isPluginKeyRuntimeActive(tool._pluginKey)
-    ));
+    return this._tools.filter((tool) => {
+      if (!includeShadowed && tool._pluginKey && !this._isPluginKeyRuntimeActive(tool._pluginKey)) {
+        return false;
+      }
+      const entry = tool._pluginKey ? this._plugins.get(tool._pluginKey) : null;
+      if (entry && this._isProtocol11(entry) && !this._hasCapability11(entry, PLUGIN_CAPABILITY_1_1.TOOLS_EXPOSE_TO_MODEL)) {
+        return false;
+      }
+      return true;
+    });
   }
 
   // ── Task 6: Skill paths + Command loader ────────────────────────────────
@@ -997,8 +1182,15 @@ export class PluginManager {
 
         // 纪律 #2：handler 优先。双写时只注册 slash，不进 palette
         if (hasHandler) {
-          // 纪律 #1：Full-access 闸门。restricted 插件不得注册 slash handler
-          if (entry.accessLevel !== "full-access") {
+          if (this._isProtocol11(entry)) {
+            if (!this._hasDeclaredCapability11(entry, PLUGIN_CAPABILITY_1_1.COMMANDS_REGISTER)) {
+              log.warn(
+                `"${entry.id}/${file}" declares slash handler but manifest lacks "${PLUGIN_CAPABILITY_1_1.COMMANDS_REGISTER}"; skipped.`
+              );
+              continue;
+            }
+          } else if (entry.accessLevel !== "full-access") {
+            // 纪律 #1：Full-access 闸门。restricted 插件不得注册 slash handler
             log.warn(
               `"${entry.id}/${file}" declares slash handler but plugin is restricted; skipped. ` +
               `Requires builtin source or manifest.trust="full-access".`
@@ -1006,6 +1198,13 @@ export class PluginManager {
             continue;
           }
           if (this._slashRegistry) {
+            const origHandler = mod.handler;
+            const wrappedHandler = this._isProtocol11(entry)
+              ? async (...args: any[]) => {
+                  this._assertCapability11(entry, PLUGIN_CAPABILITY_1_1.COMMANDS_REGISTER, `slash command "/${mod.name}"`);
+                  return origHandler(...args);
+                }
+              : origHandler;
             this._slashRegistry.registerCommand(
               {
                 name: mod.name,
@@ -1014,7 +1213,7 @@ export class PluginManager {
                 scope: mod.scope || "session",
                 // 纪律 #6：permission 缺省默认 owner（最严）
                 permission: mod.permission || "owner",
-                handler: mod.handler,
+                handler: wrappedHandler,
                 usage: mod.usage,
               },
               { source: "plugin", sourceId: entry.pluginKey },
@@ -1086,6 +1285,8 @@ export class PluginManager {
       c.set("pluginRequestContext", createPluginRouteRequestContext({
         pluginCtx: ctx,
         accessLevel: entry.accessLevel,
+        protocolVersion: entry.protocolVersion,
+        permissionLedger: this._permissionLedger,
         capabilities: entry.capabilities,
         sensitiveCapabilities: entry.sensitiveCapabilities,
         principal: request?.principal || null,
@@ -1093,6 +1294,16 @@ export class PluginManager {
       }));
     };
     app.use("*", async (c, next) => {
+      if (this._isProtocol11(entry) && !this._hasCapability11(entry, PLUGIN_CAPABILITY_1_1.ROUTES_REGISTER)) {
+        return c.json({
+          error: PLUGIN_PROTOCOL_1_1_ERROR_CODE.CAPABILITY_NOT_GRANTED,
+          detail: `Plugin "${entry.id}" is not granted "${PLUGIN_CAPABILITY_1_1.ROUTES_REGISTER}"`,
+          capability: PLUGIN_CAPABILITY_1_1.ROUTES_REGISTER,
+          pluginId: entry.id,
+          declared: this._hasDeclaredCapability11(entry, PLUGIN_CAPABILITY_1_1.ROUTES_REGISTER),
+          granted: false,
+        }, 403);
+      }
       injectRequestContext(c);
       await next();
     });
@@ -1261,7 +1472,7 @@ export class PluginManager {
   _loadPage(entry) {
     const page = entry.manifest?.contributes?.page;
     if (!page) return;
-    if (entry.accessLevel !== 'full-access') {
+    if (!this._isProtocol11(entry) && entry.accessLevel !== 'full-access') {
       entry.ctx?.log?.warn('page contribution requires full-access, skipping');
       return;
     }
@@ -1277,14 +1488,14 @@ export class PluginManager {
       title: page.title || entry.id,
       icon: page.icon || null,
       route: page.route,
-      hostCapabilities: [...(entry.uiHostCapabilities || [])],
+      hostCapabilities: this._getEffectiveUiHostCapabilities(entry),
     });
   }
 
   _loadWidget(entry) {
     const widget = entry.manifest?.contributes?.widget;
     if (!widget) return;
-    if (entry.accessLevel !== 'full-access') {
+    if (!this._isProtocol11(entry) && entry.accessLevel !== 'full-access') {
       entry.ctx?.log?.warn('widget contribution requires full-access, skipping');
       return;
     }
@@ -1300,7 +1511,7 @@ export class PluginManager {
       title: widget.title || entry.id,
       icon: widget.icon || null,
       route: widget.route,
-      hostCapabilities: [...(entry.uiHostCapabilities || [])],
+      hostCapabilities: this._getEffectiveUiHostCapabilities(entry),
     });
   }
 
@@ -1377,9 +1588,14 @@ export class PluginManager {
   getProviderPlugins( options: any = {}) {
     this.reconcileMissingPluginDirectories();
     const includeShadowed = options.includeShadowed === true;
-    return this._providerPlugins.filter((provider) => (
-      includeShadowed || this._isPluginKeyRuntimeActive(provider._pluginKey)
-    ));
+    return this._providerPlugins.filter((provider) => {
+      if (!includeShadowed && !this._isPluginKeyRuntimeActive(provider._pluginKey)) return false;
+      const entry = this._plugins.get(provider._pluginKey);
+      if (entry && this._isProtocol11(entry) && !this._hasCapability11(entry, PLUGIN_CAPABILITY_1_1.PROVIDER_PROVIDE)) {
+        return false;
+      }
+      return true;
+    });
   }
 
   // ── Operation queue ───────────────────────────────────────────────────────
@@ -1442,10 +1658,22 @@ export class PluginManager {
         return entry;
       }
 
-      if (desc.trust === "full-access" && !this._isFullAccessAllowed(entry, options)) {
+      if (this._isProtocol11(desc) && Array.isArray(desc.validationErrors) && desc.validationErrors.length > 0) {
+        entry.status = "invalid";
+        entry.error = desc.validationErrors.map((e) => `${e.path || "/"}: ${e.message}`).join("; ");
+        this._bus?.emit({ type: "plugin_ui_changed" });
+        this._refreshRouteRegistryForId(entry.id);
+        return entry;
+      }
+
+      if (!this._isProtocol11(desc) && desc.trust === "full-access" && !this._isFullAccessAllowed(entry, options)) {
         entry.status = "restricted";
         this._refreshRouteRegistryForId(entry.id);
         return entry;
+      }
+
+      if (this._isProtocol11(desc) && this._permissionLedger) {
+        this._permissionLedger.reconcilePluginVersion(desc.id, desc.version, desc.capabilities || []);
       }
 
       const minVer = desc.manifest?.minAppVersion;
@@ -1539,7 +1767,12 @@ export class PluginManager {
       } else {
         log.warn("enablePlugin: preferencesManager unavailable, preference not persisted");
       }
-      if (entry.trust === "full-access" && !this._isFullAccessAllowed(entry, options)) {
+      if (this._isProtocol11(entry) && Array.isArray(entry.validationErrors) && entry.validationErrors.length > 0) {
+        entry.status = "invalid";
+        this._bus?.emit({ type: "plugin_ui_changed" });
+        return entry;
+      }
+      if (!this._isProtocol11(entry) && entry.trust === "full-access" && !this._isFullAccessAllowed(entry, options)) {
         entry.status = "restricted";
         this._bus?.emit({ type: "plugin_ui_changed" });
         return entry;
@@ -1571,6 +1804,7 @@ export class PluginManager {
         log.warn("setFullAccess: preferencesManager unavailable, preference not persisted");
       }
       for (const entry of this._plugins.values()) {
+        if (this._isProtocol11(entry)) continue;
         if (entry.source !== "community" || entry.trust !== "full-access") continue;
         const disabledList = this._preferencesManager?.getDisabledPlugins() || [];
         if (disabledList.includes(entry.id)) continue;
@@ -1666,19 +1900,54 @@ export class PluginManager {
   getExtensionFactories() {
     this.reconcileMissingPluginDirectories();
     return this._extensionFactories
-      .filter(e => this._isPluginKeyRuntimeActive(e.pluginKey))
+      .filter((e) => {
+        if (!this._isPluginKeyRuntimeActive(e.pluginKey)) return false;
+        const entry = this._plugins.get(e.pluginKey);
+        if (entry && this._isProtocol11(entry) && !this._hasCapability11(entry, PLUGIN_CAPABILITY_1_1.HOOKS_INTERCEPT)) {
+          return false;
+        }
+        return true;
+      })
       .map(e => e.factory);
   }
 
   getPages( options: any = {}) {
     this.reconcileMissingPluginDirectories();
     const includeShadowed = options.includeShadowed === true;
-    return this._pages.filter((page) => includeShadowed || this._isPluginKeyRuntimeActive(page.pluginKey));
+    return this._pages
+      .filter((page) => {
+        if (!includeShadowed && !this._isPluginKeyRuntimeActive(page.pluginKey)) return false;
+        const entry = this._plugins.get(page.pluginKey);
+        if (entry && this._isProtocol11(entry) && !this._hasCapability11(entry, PLUGIN_CAPABILITY_1_1.ROUTES_REGISTER)) {
+          return false;
+        }
+        return true;
+      })
+      .map((page) => {
+        const entry = this._plugins.get(page.pluginKey);
+        return entry && this._isProtocol11(entry)
+          ? { ...page, hostCapabilities: this._getEffectiveUiHostCapabilities(entry) }
+          : page;
+      });
   }
   getWidgets( options: any = {}) {
     this.reconcileMissingPluginDirectories();
     const includeShadowed = options.includeShadowed === true;
-    return this._widgets.filter((widget) => includeShadowed || this._isPluginKeyRuntimeActive(widget.pluginKey));
+    return this._widgets
+      .filter((widget) => {
+        if (!includeShadowed && !this._isPluginKeyRuntimeActive(widget.pluginKey)) return false;
+        const entry = this._plugins.get(widget.pluginKey);
+        if (entry && this._isProtocol11(entry) && !this._hasCapability11(entry, PLUGIN_CAPABILITY_1_1.ROUTES_REGISTER)) {
+          return false;
+        }
+        return true;
+      })
+      .map((widget) => {
+        const entry = this._plugins.get(widget.pluginKey);
+        return entry && this._isProtocol11(entry)
+          ? { ...widget, hostCapabilities: this._getEffectiveUiHostCapabilities(entry) }
+          : widget;
+      });
   }
   getSettingsTabs( options: any = {}) {
     this.reconcileMissingPluginDirectories();
@@ -1697,6 +1966,10 @@ export class PluginManager {
         version: entry.version,
         source: entry.source || "community",
         trust: entry.trust || "restricted",
+        protocolVersion: entry.protocolVersion || "1.0",
+        execution: entry.execution || "in-process",
+        capabilities: Array.isArray(entry.capabilities) ? [...entry.capabilities] : [],
+        validationErrors: Array.isArray(entry.validationErrors) ? clonePlain(entry.validationErrors) : [],
         hidden: !!entry.hidden,
         status: entry.status,
         shadowedBy: entry.shadowedBy || null,
@@ -1737,15 +2010,14 @@ export class PluginManager {
       .filter(entry => (
         entry.status === "loaded"
         && this._isPluginKeyRuntimeActive(entry.pluginKey)
-        && Array.isArray(entry.uiHostCapabilities)
-        && entry.uiHostCapabilities.length > 0
       ))
       .map(entry => ({
         pluginId: entry.id,
         pluginKey: entry.pluginKey,
         source: entry.source,
-        hostCapabilities: [...entry.uiHostCapabilities],
-      }));
+        hostCapabilities: this._getEffectiveUiHostCapabilities(entry),
+      }))
+      .filter((item) => item.hostCapabilities.length > 0);
   }
 
   getPlugin(id, options: any = {}) {
