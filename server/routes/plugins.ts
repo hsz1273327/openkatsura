@@ -777,6 +777,10 @@ export function createPluginsRoute(engine: any) {
       activationEvents: Array.isArray(p.activationEvents) ? p.activationEvents : [],
       activationError: p.activationError || null,
       source: p.source || "community", trust: p.trust || "restricted",
+      protocolVersion: p.protocolVersion || "1.0",
+      execution: p.execution || "in-process",
+      capabilities: Array.isArray(p.capabilities) ? p.capabilities : [],
+      validationErrors: Array.isArray(p.validationErrors) ? p.validationErrors : [],
       contributions: p.contributions,
       error: p.error || null,
     }));

@@ -1,6 +1,12 @@
 import path from "path";
 import { serializeSessionFile } from "../lib/session-files/session-file-response.ts";
 import { createPluginConfigStore } from "./plugin-config.ts";
+import {
+  PLUGIN_CAPABILITY_1_1,
+  PLUGIN_PROTOCOL_1_1_ERROR_CODE,
+  PLUGIN_PROTOCOL_1_1_VERSION,
+  mapV1CapabilityTo11,
+} from "../packages/plugin-protocol/src/index.ts";
 
 type PluginWatchOptions = {
   purpose?: unknown;
@@ -20,19 +26,38 @@ type PluginResourceWatchResult = {
  * Create a PluginContext for a plugin.
  * @param {{ pluginId: string, pluginKey?: string, source?: string, pluginDir: string, dataDir: string, bus: object, accessLevel?: "full-access" | "restricted", permissions?: string[], capabilities?: string[] | null, sensitiveCapabilities?: string[] | null, network?: object | null, fetchImpl?: Function, registerSessionFile?: Function, emitResourceChanged?: Function, resourceIO?: object | Function, resourceWatch?: object | Function, configSchema?: object, logSink?: Function, runtimeContext?: object }} opts
  */
-export function createPluginContext({ pluginId, pluginKey, source, pluginDir, dataDir, bus, accessLevel, permissions, capabilities, sensitiveCapabilities, network = null, fetchImpl = undefined, registerSessionFile: registerSessionFileImpl, emitResourceChanged, resourceIO = null, resourceWatch = null, configSchema, logSink, runtimeContext }) {
+export function createPluginContext({ pluginId, pluginKey, source, pluginDir, dataDir, bus, accessLevel, protocolVersion = null, permissionLedger = null, permissions, capabilities, sensitiveCapabilities, network = null, fetchImpl = undefined, registerSessionFile: registerSessionFileImpl, emitResourceChanged, resourceIO = null, resourceWatch = null, configSchema, logSink, runtimeContext }: any) {
   const config = createPluginConfigStore({ dataDir, schema: configSchema });
   const runtimeScope: any = runtimeContext ? normalizeRuntimeScope(runtimeContext) : {};
 
   const resolvedAccess = accessLevel || "restricted";
+  const isProtocol11 = protocolVersion === PLUGIN_PROTOCOL_1_1_VERSION;
+  const resolvedSource = source || "community";
   const grantedPermissions = normalizePermissions(permissions);
   const declaredCapabilities = normalizeCapabilityList(capabilities);
   const declaredSensitiveCapabilities = normalizeCapabilityList(sensitiveCapabilities);
+  const declared11Set = new Set(declaredCapabilities);
+  const checkProtocol11Capability = (capability11: string, actionLabel?: string) => {
+    assertProtocol11Capability({
+      pluginId,
+      source: resolvedSource,
+      declaredSet: declared11Set,
+      permissionLedger,
+      capability11,
+      actionLabel,
+    });
+  };
+  const hasProtocol11Capability = (capability11: string) => (
+    declared11Set.has(capability11)
+    && (resolvedSource === "builtin" || permissionLedger?.isGranted?.(pluginId, capability11) === true)
+  );
   const pluginNetwork = createPluginNetwork({
     pluginId,
     network,
     capabilities: declaredCapabilities,
     sensitiveCapabilities: declaredSensitiveCapabilities,
+    isProtocol11,
+    checkProtocol11Capability,
     fetchImpl,
   });
   const createScopedPluginResources = (scope: any = {}) => createPluginResources({
@@ -41,6 +66,8 @@ export function createPluginContext({ pluginId, pluginKey, source, pluginDir, da
     resourceWatch,
     capabilities: declaredCapabilities,
     sensitiveCapabilities: declaredSensitiveCapabilities,
+    isProtocol11,
+    checkProtocol11Capability,
     runtimeScope: normalizeRuntimeScope(scope, runtimeScope),
   });
   const pluginResources = createScopedPluginResources();
@@ -74,6 +101,9 @@ export function createPluginContext({ pluginId, pluginKey, source, pluginDir, da
     ownerContext,
     grantedPermissions,
     allowHandle: resolvedAccess === "full-access",
+    isProtocol11,
+    checkProtocol11Capability,
+    hasProtocol11Capability,
   });
 
   function registerSessionFile(entry: any = {}) {
@@ -153,7 +183,8 @@ export function createPluginContext({ pluginId, pluginKey, source, pluginDir, da
     ...runtimeScope,
     pluginId,
     pluginKey: pluginKey || pluginId,
-    source: source || "community",
+    source: resolvedSource,
+    protocolVersion: isProtocol11 ? PLUGIN_PROTOCOL_1_1_VERSION : "1.0",
     pluginDir,
     dataDir,
     capabilities: declaredCapabilities,
@@ -175,12 +206,74 @@ export function createPluginContext({ pluginId, pluginKey, source, pluginDir, da
   return context;
 }
 
-function createPluginBusProxy(bus, { ownerContext, grantedPermissions, allowHandle }) {
+function assertProtocol11Capability({
+  pluginId,
+  source,
+  declaredSet,
+  permissionLedger,
+  capability11,
+  actionLabel,
+}: {
+  pluginId: string;
+  source: string;
+  declaredSet: Set<string>;
+  permissionLedger: { isGranted?: (pluginId: string, capability: string) => boolean } | null;
+  capability11: string;
+  actionLabel?: string;
+}) {
+  const declared = declaredSet.has(capability11);
+  const granted = source === "builtin"
+    || permissionLedger?.isGranted?.(pluginId, capability11) === true;
+  if (!declared) {
+    const err: any = new Error(
+      `Plugin "${pluginId}" did not declare Protocol 1.1 capability "${capability11}"`
+      + (actionLabel ? ` required for ${actionLabel}` : ""),
+    );
+    err.code = PLUGIN_PROTOCOL_1_1_ERROR_CODE.CAPABILITY_NOT_DECLARED;
+    err.status = 403;
+    err.pluginId = pluginId;
+    err.capability = capability11;
+    err.declared = false;
+    err.granted = granted;
+    throw err;
+  }
+  if (!granted) {
+    const err: any = new Error(
+      `Plugin "${pluginId}" is not granted Protocol 1.1 capability "${capability11}"`
+      + (actionLabel ? ` required for ${actionLabel}` : ""),
+    );
+    err.code = PLUGIN_PROTOCOL_1_1_ERROR_CODE.CAPABILITY_NOT_GRANTED;
+    err.status = 403;
+    err.pluginId = pluginId;
+    err.capability = capability11;
+    err.declared = true;
+    err.granted = false;
+    throw err;
+  }
+}
+
+function createPluginBusProxy(bus, { ownerContext, grantedPermissions, allowHandle, isProtocol11 = false, checkProtocol11Capability = null, hasProtocol11Capability = null }: any) {
   const fullAccess = allowHandle === true;
   const canReadUsage = fullAccess || hasPermission(grantedPermissions, "usage.read");
   const getCapability = typeof bus.getCapability === "function"
     ? bus.getCapability.bind(bus)
     : () => null;
+  const resolveBusRequestCapability11 = (type: string): string | null => {
+    if (type === "bridge:register-provider" || type === "bridge:unregister-provider") {
+      return PLUGIN_CAPABILITY_1_1.BRIDGE_PROVIDE;
+    }
+    if (type === "session:send") {
+      return PLUGIN_CAPABILITY_1_1.SESSION_START_TURN;
+    }
+    const capability = getCapability(type);
+    if (!capability) return null;
+    if (capability.owner && capability.owner !== "system") return null;
+    const permission = typeof capability.permission === "string" && capability.permission.trim()
+      ? capability.permission.trim()
+      : null;
+    if (!permission) return null;
+    return mapV1CapabilityTo11(permission);
+  };
   const assertUsagePermission = (type, action) => {
     const capability = getCapability(type);
     if (capability?.permission !== "usage.read") return;
@@ -190,6 +283,12 @@ function createPluginBusProxy(bus, { ownerContext, grantedPermissions, allowHand
 
   const proxy: Record<string, any> = {
     emit(event, sessionPath) {
+      if (isProtocol11) {
+        if (event?.type === "llm_usage") {
+          checkProtocol11Capability?.(PLUGIN_CAPABILITY_1_1.USAGE_READ, 'bus.emit("llm_usage")');
+        }
+        return bus.emit(event, sessionPath);
+      }
       if (!fullAccess && event?.type === "llm_usage") {
         throw forbiddenBusError("llm_usage", "emit", "usage.read");
       }
@@ -197,6 +296,18 @@ function createPluginBusProxy(bus, { ownerContext, grantedPermissions, allowHand
     },
     subscribe(callback, filter = {}) {
       const requestedTypes = typesFromFilter(filter);
+      if (isProtocol11) {
+        if (requestedTypes?.has("llm_usage")) {
+          checkProtocol11Capability?.(PLUGIN_CAPABILITY_1_1.USAGE_READ, 'bus.subscribe("llm_usage")');
+        }
+        const wrapped = (event, sessionPath) => {
+          if (event?.type === "llm_usage" && !hasProtocol11Capability?.(PLUGIN_CAPABILITY_1_1.USAGE_READ)) {
+            return;
+          }
+          return callback(event, sessionPath);
+        };
+        return bus.subscribe(wrapped, filter);
+      }
       if (!fullAccess && !canReadUsage && requestedTypes?.has("llm_usage")) {
         throw forbiddenBusError("llm_usage", "subscribe", "usage.read");
       }
@@ -207,7 +318,14 @@ function createPluginBusProxy(bus, { ownerContext, grantedPermissions, allowHand
       return bus.subscribe(wrapped, filter);
     },
     async request(type, payload, options) {
-      assertUsagePermission(type, "request");
+      if (isProtocol11) {
+        const cap11 = resolveBusRequestCapability11(type);
+        if (cap11) {
+          checkProtocol11Capability?.(cap11, `bus.request("${type}")`);
+        }
+      } else {
+        assertUsagePermission(type, "request");
+      }
       if (typeof bus.request !== "function") {
         throw new Error("plugin bus request unavailable");
       }
@@ -221,7 +339,12 @@ function createPluginBusProxy(bus, { ownerContext, grantedPermissions, allowHand
     getCapability,
   };
 
-  if (allowHandle && typeof bus.handle === "function") {
+  if (isProtocol11 && typeof bus.handle === "function") {
+    proxy.handle = (type, handler, meta) => {
+      checkProtocol11Capability?.(PLUGIN_CAPABILITY_1_1.BUS_HANDLE, `bus.handle("${type}")`);
+      return bus.handle(type, handler, meta);
+    };
+  } else if (allowHandle && typeof bus.handle === "function") {
     proxy.handle = bus.handle.bind(bus);
   }
 
@@ -320,7 +443,7 @@ function normalizeRuntimeScope(value: any = {}, fallback: any = {}) {
   };
 }
 
-function createPluginResources({ pluginId, resourceIO, resourceWatch, capabilities, sensitiveCapabilities, runtimeScope }) {
+function createPluginResources({ pluginId, resourceIO, resourceWatch, capabilities, sensitiveCapabilities, isProtocol11 = false, checkProtocol11Capability = null, runtimeScope }: any) {
   const getResourceIO = () => {
     const resolved = typeof resourceIO === "function" ? resourceIO() : resourceIO;
     if (resolved && typeof resolved === "object") return resolved;
@@ -347,6 +470,11 @@ function createPluginResources({ pluginId, resourceIO, resourceWatch, capabiliti
     );
   };
   const assertCapability = (capability) => {
+    if (isProtocol11) {
+      const cap11 = mapV1CapabilityTo11(capability) || capability;
+      checkProtocol11Capability?.(cap11, `resources.${capability}`);
+      return;
+    }
     if (
       hasCapabilityDeclaration(capabilities, capability)
       || hasCapabilityDeclaration(sensitiveCapabilities, capability)
@@ -531,7 +659,7 @@ function pluginResourceError(code, message, extra: any = {}) {
 const DEFAULT_NETWORK_TIMEOUT_MS = 15_000;
 const DEFAULT_NETWORK_MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
 
-function createPluginNetwork({ pluginId, network, capabilities, sensitiveCapabilities, fetchImpl }) {
+function createPluginNetwork({ pluginId, network, capabilities, sensitiveCapabilities, isProtocol11 = false, checkProtocol11Capability = null, fetchImpl }: any) {
   const policy = normalizeNetworkPolicy(network);
   const cache = new Map();
 
@@ -550,7 +678,11 @@ function createPluginNetwork({ pluginId, network, capabilities, sensitiveCapabil
         );
       }
 
-      assertNetworkCapability(pluginId, capabilities, sensitiveCapabilities);
+      if (isProtocol11) {
+        checkProtocol11Capability?.(PLUGIN_CAPABILITY_1_1.NETWORK_FETCH, "network.fetch");
+      } else {
+        assertNetworkCapability(pluginId, capabilities, sensitiveCapabilities);
+      }
       const url = parseNetworkUrl(pluginId, input);
       const method = normalizeHttpMethod(init?.method || requestMethodFromInput(input) || "GET");
       validateNetworkTarget(pluginId, url, method, policy);
@@ -593,7 +725,7 @@ function normalizeNetworkPolicy(network) {
     allowedHosts: normalizeAllowedHosts((source as any).allowedHosts || (source as any).hosts),
     methods: normalizeHttpMethods((source as any).methods),
     allowLocalhost: (source as any).allowLocalhost === true,
-    defaultTimeoutMs: normalizePositiveInteger((source as any).defaultTimeoutMs, DEFAULT_NETWORK_TIMEOUT_MS),
+    defaultTimeoutMs: normalizePositiveInteger((source as any).defaultTimeoutMs ?? (source as any).timeoutMs, DEFAULT_NETWORK_TIMEOUT_MS),
     maxResponseBytes: normalizePositiveInteger((source as any).maxResponseBytes, DEFAULT_NETWORK_MAX_RESPONSE_BYTES),
   };
 }

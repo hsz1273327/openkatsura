@@ -2920,6 +2920,7 @@ export class HanaEngine {
       dataDir: pluginDataDir,
       bus,
       preferencesManager: this._prefs,
+      permissionLedger: this._pluginPermissionLedger,
       appVersion,
       getSessionPath: () => this.currentSessionPath,
       registerSessionFile: (entry) => this.registerSessionFile(entry),
