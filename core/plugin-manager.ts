@@ -7,6 +7,7 @@ import {
 } from "./plugin-route-request-context.ts";
 import { freshImport } from "./fresh-import.ts";
 import { createPluginConfigStore, normalizePluginConfigSchema } from "./plugin-config.ts";
+import { PluginWorkerHost } from "./plugin-worker-host.ts";
 import { semverGte } from "../lib/plugin-versioning.ts";
 import { detectIncompatiblePluginFormat } from "../lib/plugin-format-guard.ts";
 import { createModuleLogger } from "../lib/debug-log.ts";
@@ -417,11 +418,18 @@ export class PluginManager {
     const disposables = Array.isArray(entry._disposables)
       ? [...entry._disposables].reverse()
       : [];
+    const workerHost = entry._workerHost || null;
+    entry._workerHost = null;
     entry._disposables = [];
     entry.instance = null;
     entry.activationState = entry.hasLifecycle ? "inactive" : "none";
 
     const run = async () => {
+      if (workerHost && typeof workerHost.stop === "function") {
+        try { await workerHost.stop(); } catch (err) {
+          log.error(`"${entry.id}" worker stop error: ${err.message}`);
+        }
+      }
       if (instance && typeof instance.onunload === "function") {
         try { await instance.onunload(); } catch (err) {
           log.error(`"${entry.id}" onunload error: ${err.message}`);
@@ -886,6 +894,13 @@ export class PluginManager {
         this._assertActiveLoad(entry, loadToken);
         await this._runLoadStageIf(entry, this._hasContributionDir(entry, "providers"), "providers", () => this._loadProviders(entry));
       }
+
+      if (entry.execution === "isolated-worker") {
+        this._assertActiveLoad(entry, loadToken);
+        await this._runLoadStage(entry, "isolated worker", () => this._setupIsolatedWorker(entry, loadToken));
+        return;
+      }
+
       if (activationMatches(entry.activationEvents, { event: "onStartup" })) {
         this._assertActiveLoad(entry, loadToken);
         await this._activatePluginEntry(entry, { event: "onStartup" }, loadToken);
@@ -911,6 +926,73 @@ export class PluginManager {
       if (activationMatches(entry.activationEvents, { event: "onStartup" })) {
         this._assertActiveLoad(entry, loadToken);
         await this._activatePluginEntry(entry, { event: "onStartup" }, loadToken);
+      }
+    }
+  }
+
+  async _setupIsolatedWorker(entry, loadToken) {
+    const entryPath = this._resolvePluginEntryScript(entry.pluginDir, entry.manifest);
+    if (!entryPath) {
+      throw new Error(`Isolated worker plugin "${entry.id}" entry script not found`);
+    }
+    const isOnDemand = entry.activation?.mode === "on-demand";
+    const idleTimeoutMs = isOnDemand
+      ? (typeof entry.activation?.idleTimeoutMs === "number" ? entry.activation.idleTimeoutMs : 300_000)
+      : 0;
+
+    const workerHost = new PluginWorkerHost({
+      pluginId: entry.id,
+      pluginDir: entry.pluginDir,
+      dataDir: pluginDataDirForEntry(this._dataDir, entry),
+      entryPath,
+      allowChildProcess: () => this._hasCapability11(entry, PLUGIN_CAPABILITY_1_1.PROCESS_SPAWN),
+      idleTimeoutMs,
+      onHostBusRequest: (type, payload) => entry.ctx.bus.request(type, payload),
+      onStateChange: (state) => {
+        if (state === "running") entry.activationState = "activated";
+        else if (state === "starting") entry.activationState = "activating";
+        else entry.activationState = "inactive";
+      },
+    });
+    entry._workerHost = workerHost;
+
+    const registeredStaticNames = new Set<string>();
+    const canExposeTools = this._hasDeclaredCapability11(entry, PLUGIN_CAPABILITY_1_1.TOOLS_EXPOSE_TO_MODEL);
+    if (canExposeTools && Array.isArray(entry.activation?.tools)) {
+      for (const toolDecl of entry.activation.tools) {
+        if (!toolDecl?.name) continue;
+        registeredStaticNames.add(toolDecl.name);
+        this.addTool(
+          entry.id,
+          {
+            name: toolDecl.name,
+            description: toolDecl.description || "",
+            parameters: toolDecl.parameters || { type: "object", properties: {} },
+            ...(toolDecl.sessionPermission ? { sessionPermission: toolDecl.sessionPermission } : {}),
+            execute: async (params: any) => workerHost.callTool(toolDecl.name, params),
+          },
+          { pluginKey: entry.pluginKey, source: entry.source },
+        );
+      }
+    }
+
+    if (!isOnDemand) {
+      this._assertActiveLoad(entry, loadToken);
+      const initRes = await workerHost.start();
+      if (canExposeTools && Array.isArray(initRes?.tools)) {
+        for (const toolMeta of initRes.tools) {
+          if (!toolMeta?.name || registeredStaticNames.has(toolMeta.name)) continue;
+          this.addTool(
+            entry.id,
+            {
+              name: toolMeta.name,
+              description: toolMeta.description || "",
+              parameters: toolMeta.parameters || { type: "object", properties: {} },
+              execute: async (params: any) => workerHost.callTool(toolMeta.name, params),
+            },
+            { pluginKey: entry.pluginKey, source: entry.source },
+          );
+        }
       }
     }
   }
@@ -1834,7 +1916,14 @@ export class PluginManager {
   async _cleanupPluginEntry(entry) {
     const pluginId = entry.id;
 
-    // 1. 生命周期清理（onunload + disposables）
+    // 1. 生命周期清理（worker + onunload + disposables）
+    if (entry._workerHost) {
+      const workerHost = entry._workerHost;
+      entry._workerHost = null;
+      try { await workerHost.stop(); } catch (err) {
+        log.error(`"${pluginId}" worker stop error: ${err.message}`);
+      }
+    }
     if (entry.instance) {
       if (typeof entry.instance.onunload === "function") {
         try { await entry.instance.onunload(); } catch (err) {
