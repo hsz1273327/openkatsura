@@ -15,7 +15,11 @@ interface PluginInfo {
   name: string;
   version?: string;
   description?: string;
-  status: 'loaded' | 'failed' | 'disabled' | 'restricted';
+  status: 'loaded' | 'failed' | 'disabled' | 'restricted' | 'invalid';
+  protocolVersion?: string;
+  execution?: string;
+  capabilities?: string[];
+  validationErrors?: { path?: string; code?: string; message?: string }[];
   activationState?: string | null;
   activationEvents?: string[];
   activationError?: string | null;
@@ -23,6 +27,25 @@ interface PluginInfo {
   trust: 'restricted' | 'full-access';
   contributions?: string[];
   error?: string | null;
+}
+
+interface PluginCapabilityItem {
+  capability: string;
+  group: string;
+  risk: 'low' | 'medium' | 'high';
+  requiresRestartOnChange?: boolean;
+  summaryEn: string;
+  summaryZh: string;
+  decision: 'allowed' | 'denied' | null;
+  granted: boolean;
+  updatedAt: string | null;
+}
+
+interface PluginPermissionsResponse {
+  pluginId: string;
+  pluginVersion: string | null;
+  capabilities: PluginCapabilityItem[];
+  pendingCapabilities: string[];
 }
 
 interface PluginConfigProperty {
@@ -80,20 +103,35 @@ function StatusBadge({ status }: { status: PluginInfo['status'] }) {
   const labelKey =
     status === 'loaded' ? 'settings.plugins.statusLoaded' :
     status === 'failed' ? 'settings.plugins.statusFailed' :
+    status === 'invalid' ? 'settings.plugins.statusInvalid' :
     status === 'restricted' ? 'settings.plugins.statusRestricted' :
     'settings.plugins.statusDisabled';
 
   const style: React.CSSProperties =
     status === 'loaded'
       ? { color: 'var(--success, #5a9)', background: 'rgba(90,170,153,0.1)' }
-      : status === 'failed'
-      ? { color: 'var(--danger, #b56b66)', background: 'rgba(var(--danger-rgb, 181, 107, 102), 0.1)' }
-      : status === 'restricted'
+      : status === 'failed' || status === 'invalid' || status === 'restricted'
       ? { color: 'var(--danger, #b56b66)', background: 'rgba(var(--danger-rgb, 181, 107, 102), 0.1)' }
       : { color: 'var(--text-muted)', background: 'var(--overlay-light, rgba(0,0,0,0.06))' };
 
   return (
     <span className={styles['oauth-status-badge']} style={style}>
+      {t(labelKey)}
+    </span>
+  );
+}
+
+function RiskBadge({ risk }: { risk: PluginCapabilityItem['risk'] }) {
+  const labelKey =
+    risk === 'high' ? 'settings.plugins.permissionRiskHigh' :
+    risk === 'medium' ? 'settings.plugins.permissionRiskMedium' :
+    'settings.plugins.permissionRiskLow';
+  const riskClass =
+    risk === 'high' ? styles['plugin-risk-high'] :
+    risk === 'medium' ? styles['plugin-risk-medium'] :
+    styles['plugin-risk-low'];
+  return (
+    <span className={`${styles['oauth-status-badge']} ${riskClass}`}>
       {t(labelKey)}
     </span>
   );
@@ -173,6 +211,9 @@ export function PluginsTab() {
   const [configSaving, setConfigSaving] = useState(false);
   const [diagnostics, setDiagnostics] = useState<PluginDiagnosticsResponse | null>(null);
   const [diagnosticsLoading, setDiagnosticsLoading] = useState(false);
+  const [permPlugin, setPermPlugin] = useState<PluginInfo | null>(null);
+  const [pluginPerms, setPluginPerms] = useState<PluginPermissionsResponse | null>(null);
+  const [permSavingCap, setPermSavingCap] = useState<string | null>(null);
 
   /* ── data fetchers ── */
 
@@ -199,6 +240,68 @@ export function PluginsTab() {
       setDirtyConfigKeys(new Set());
     } catch (err: unknown) {
       showToast(t('settings.plugins.configLoadError') + ': ' + (err instanceof Error ? err.message : String(err)), 'error');
+    }
+  }, [showToast]);
+
+  const loadPluginPermissions = useCallback(async (plugin: PluginInfo) => {
+    try {
+      const res = await hanaFetch(`/api/plugins/${encodeURIComponent(plugin.id)}/permissions`);
+      const data = await res.json();
+      if (data.error) throw new Error(data.error);
+      setPermPlugin(plugin);
+      setPluginPerms({
+        pluginId: data.pluginId || plugin.id,
+        pluginVersion: data.pluginVersion ?? null,
+        capabilities: Array.isArray(data.capabilities) ? data.capabilities : [],
+        pendingCapabilities: Array.isArray(data.pendingCapabilities) ? data.pendingCapabilities : [],
+      });
+    } catch (err: unknown) {
+      showToast(t('settings.plugins.permissionsLoadError') + ': ' + (err instanceof Error ? err.message : String(err)), 'error');
+    }
+  }, [showToast]);
+
+  const togglePluginCapability = useCallback(async (pluginId: string, capability: string, nextGranted: boolean) => {
+    setPermSavingCap(capability);
+    const decision = nextGranted ? 'allowed' : 'denied';
+    setPluginPerms(prev => {
+      if (!prev || prev.pluginId !== pluginId) return prev;
+      return {
+        ...prev,
+        capabilities: prev.capabilities.map(item =>
+          item.capability === capability ? { ...item, granted: nextGranted, decision } : item,
+        ),
+      };
+    });
+    try {
+      const res = await hanaFetch(`/api/plugins/${encodeURIComponent(pluginId)}/permissions`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ capability, decision }),
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+      if (Array.isArray(data.capabilities)) {
+        setPluginPerms({
+          pluginId: data.pluginId || pluginId,
+          pluginVersion: data.pluginVersion ?? null,
+          capabilities: data.capabilities,
+          pendingCapabilities: Array.isArray(data.pendingCapabilities) ? data.pendingCapabilities : [],
+        });
+      }
+      showToast(t('settings.autoSaved'), 'success');
+    } catch (err: unknown) {
+      setPluginPerms(prev => {
+        if (!prev || prev.pluginId !== pluginId) return prev;
+        return {
+          ...prev,
+          capabilities: prev.capabilities.map(item =>
+            item.capability === capability ? { ...item, granted: !nextGranted, decision: nextGranted ? 'denied' : 'allowed' } : item,
+          ),
+        };
+      });
+      showToast(t('settings.saveFailed') + ': ' + (err instanceof Error ? err.message : String(err)), 'error');
+    } finally {
+      setPermSavingCap(null);
     }
   }, [showToast]);
 
@@ -512,6 +615,7 @@ export function PluginsTab() {
               const restricted = plugin.status === 'restricted';
               const enabled = isEnabled(plugin);
               const configurable = plugin.contributions?.includes('configuration');
+              const isProtocol11 = plugin.protocolVersion === '1.1';
 
               return (
                 <div
@@ -525,13 +629,18 @@ export function PluginsTab() {
                       {plugin.version && (
                         <span className={styles['skills-list-name-hint']}>v{plugin.version}</span>
                       )}
+                      {isProtocol11 && (
+                        <span className={`${styles['skills-source-badge']} ${styles['plugin-perm-badge']}`}>
+                          {t('settings.plugins.protocol11Badge')}
+                        </span>
+                      )}
                       <StatusBadge status={plugin.status} />
                       <ContributionBadges contributions={plugin.contributions} />
                     </div>
                     {plugin.description && (
                       <span className={styles['skills-list-desc']}>{plugin.description}</span>
                     )}
-                    {plugin.status === 'failed' && plugin.error && (
+                    {(plugin.status === 'failed' || plugin.status === 'invalid') && plugin.error && (
                       <span className={styles['skills-list-desc']} style={{ color: 'var(--danger, #c55)' }}>
                         {plugin.error}
                       </span>
@@ -544,6 +653,18 @@ export function PluginsTab() {
                   </div>
 
                   <div className={styles['skills-list-actions']}>
+                    {isProtocol11 && (
+                      <button
+                        className={styles['skill-card-delete']}
+                        title={t('settings.plugins.managePermissions', { name: plugin.name })}
+                        aria-label={t('settings.plugins.managePermissions', { name: plugin.name })}
+                        onClick={() => loadPluginPermissions(plugin)}
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                        </svg>
+                      </button>
+                    )}
                     {configurable && (
                       <button
                         className={styles['skill-card-delete']}
@@ -715,6 +836,61 @@ export function PluginsTab() {
               />
             );
           })}
+        </SettingsSection>
+      )}
+
+      {permPlugin && pluginPerms && (
+        <SettingsSection
+          title={t('settings.plugins.permissionsTitle', { name: permPlugin.name })}
+          context={
+            <div className={styles['plugin-perm-context']}>
+              <span className={`${styles['skills-source-badge']} ${styles['plugin-perm-badge']}`}>
+                {t('settings.plugins.permissionsSummary', {
+                  granted: String(pluginPerms.capabilities.filter(c => c.granted).length),
+                  total: String(pluginPerms.capabilities.length),
+                })}
+              </span>
+              <button
+                className={styles['settings-save-btn-sm']}
+                onClick={() => { setPermPlugin(null); setPluginPerms(null); }}
+              >
+                {t('settings.plugins.permissionsClose')}
+              </button>
+            </div>
+          }
+        >
+          {pluginPerms.capabilities.length === 0 ? (
+            <p className={`${styles['settings-muted-note']} ${styles['skills-empty']}`}>
+              {t('settings.plugins.permissionsEmpty')}
+            </p>
+          ) : (
+            pluginPerms.capabilities.map(item => {
+              const isZh = (document.documentElement?.lang || navigator.language || '').toLowerCase().startsWith('zh');
+              const summary = isZh ? item.summaryZh : item.summaryEn;
+              const hint = item.requiresRestartOnChange
+                ? `${summary} (${t('settings.plugins.permissionRestartHint')})`
+                : summary;
+              return (
+                <SettingsRow
+                  key={item.capability}
+                  label={
+                    <span className={styles['plugin-perm-label']}>
+                      <code>{item.capability}</code>
+                      <RiskBadge risk={item.risk} />
+                    </span>
+                  }
+                  hint={hint}
+                  control={
+                    <Toggle
+                      on={item.granted}
+                      disabled={permSavingCap === item.capability}
+                      onChange={() => togglePluginCapability(permPlugin.id, item.capability, !item.granted)}
+                    />
+                  }
+                />
+              );
+            })
+          )}
         </SettingsSection>
       )}
 
