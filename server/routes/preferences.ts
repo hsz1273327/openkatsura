@@ -69,6 +69,7 @@ export function disabledComputerUseStatus(settings: any, { platform = process.pl
     selectedProviderId: selectedComputerProviderIdFromSettings(settings, platform),
     providers: [],
     activeLease: null,
+    queue: { length: 0, waiters: [] },
   };
 }
 
@@ -79,13 +80,16 @@ export async function buildComputerUsePreferences(engine: any, { platform = proc
     return {
       settings,
       status,
+      executor: null,
       selectedProviderId: status.selectedProviderId,
     };
   }
   const status = await engine.getComputerHost?.()?.getStatus?.({}) || null;
+  const executor = engine.getComputerUseExecutor?.()?.getStatus?.() || null;
   return {
     settings,
     status,
+    executor,
     selectedProviderId: status?.selectedProviderId || selectedComputerProviderIdFromSettings(settings, platform),
   };
 }

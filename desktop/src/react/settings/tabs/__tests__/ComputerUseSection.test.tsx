@@ -385,4 +385,29 @@ describe('ComputerUseSection', () => {
       );
     });
   });
+
+  it('displays dedicated queued executor status and waiting count when tasks are queued', async () => {
+    hanaFetchMock.mockResolvedValue(jsonResponse({
+      selectedProviderId: 'linux:atspi',
+      executor: {
+        executorId: 'computer-use-executor',
+        busy: true,
+        activeTask: { taskId: 'task-1', appName: 'Calculator', summary: 'Compute 2+2' },
+        queueLength: 2,
+      },
+      settings: { enabled: true, allow_linux_input_injection: false, app_approvals: [] },
+      status: {
+        enabled: true,
+        platform: 'linux',
+        queue: { length: 2 },
+        providers: [{ providerId: 'linux:atspi', status: { available: true, permissions: [] } }],
+        activeLease: null,
+      },
+    }));
+
+    render(<ComputerUseSection />);
+
+    await waitFor(() => expect(screen.getByText('settings.computerUse.executorBusy')).toBeTruthy());
+    expect(screen.getByText('Calculator · settings.computerUse.queueWaiting')).toBeTruthy();
+  });
 });
