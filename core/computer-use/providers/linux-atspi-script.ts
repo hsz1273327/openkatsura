@@ -1,12 +1,26 @@
 export const LINUX_ATSPI_HELPER_SCRIPT = String.raw`import argparse
+import base64
+from collections import deque
+import configparser
 import importlib
+import io
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.parse
 import uuid
+import warnings
+
+warnings.filterwarnings("ignore", category=DeprecationWarning)
+
+MAX_COLLECTED_ELEMENTS = 400
+MAX_WALKED_NODES = 2000
+MAX_SCREENSHOT_DIMENSION = 1568
+PORTAL_SCREENSHOT_TIMEOUT_MS = 25000
 
 
 def write_result(result_path, obj):
@@ -355,60 +369,70 @@ def enable_atspi_if_needed(atspi_ok):
     return ok
 
 
+def call_portal_and_wait(bus, gio_mod, glib_mod, interface_name, method_name, build_variant, result_sig, timeout_ms=45000):
+    sender = bus.get_unique_name().lstrip(":").replace(".", "_")
+    token = f"katsura_{uuid.uuid4().hex[:12]}"
+    expected_path = f"/org/freedesktop/portal/desktop/request/{sender}/{token}"
+    box = {"done": False, "code": None, "results": None, "timer_active": False}
+    loop = glib_mod.MainLoop()
+
+    def on_response(_conn, _sender_name, _obj_path, _iface, _signal, params):
+        code, results = params.unpack()
+        box["code"] = int(code)
+        box["results"] = results or {}
+        box["done"] = True
+        loop.quit()
+
+    def on_timeout():
+        box["timer_active"] = False
+        loop.quit()
+        return False
+
+    sub_id = bus.signal_subscribe(
+        "org.freedesktop.portal.Desktop",
+        "org.freedesktop.portal.Request",
+        "Response",
+        expected_path,
+        None,
+        gio_mod.DBusSignalFlags.NONE,
+        on_response,
+    )
+    timeout_id = glib_mod.timeout_add(timeout_ms, on_timeout)
+    box["timer_active"] = True
+    try:
+        bus.call_sync(
+            "org.freedesktop.portal.Desktop",
+            "/org/freedesktop/portal/desktop",
+            interface_name,
+            method_name,
+            build_variant(token),
+            glib_mod.VariantType(result_sig),
+            gio_mod.DBusCallFlags.NONE,
+            5000,
+            None,
+        )
+        if not box["done"]:
+            loop.run()
+    finally:
+        bus.signal_unsubscribe(sub_id)
+        if box["timer_active"]:
+            glib_mod.source_remove(timeout_id)
+
+    if not box["done"]:
+        return 2, {"error": "portal-request-timeout"}
+    return box["code"], box["results"]
+
+
 def request_wayland_portal_input_auth(gio_mod, glib_mod, existing_restore_token=None, timeout_ms=45000):
     if not gio_mod or not glib_mod:
         return {"authorized": False, "reason": "gio-unavailable"}
     bus = gio_mod.bus_get_sync(gio_mod.BusType.SESSION, None)
-    sender = bus.get_unique_name().lstrip(":").replace(".", "_")
-
-    def call_and_wait_response(method_name, parameters, result_sig):
-        token = f"katsura_{uuid.uuid4().hex[:12]}"
-        expected_path = f"/org/freedesktop/portal/desktop/request/{sender}/{token}"
-        box = {"done": False, "code": None, "results": None}
-        loop = glib_mod.MainLoop()
-
-        def on_response(_conn, _sender_name, _obj_path, _iface, _signal, params):
-            code, results = params.unpack()
-            box["code"] = int(code)
-            box["results"] = results or {}
-            box["done"] = True
-            loop.quit()
-
-        sub_id = bus.signal_subscribe(
-            "org.freedesktop.portal.Desktop",
-            "org.freedesktop.portal.Request",
-            "Response",
-            expected_path,
-            None,
-            gio_mod.DBusSignalFlags.NONE,
-            on_response,
-        )
-        timeout_id = glib_mod.timeout_add(timeout_ms, lambda: (loop.quit(), False)[1])
-        try:
-            call_args = parameters(token)
-            bus.call_sync(
-                "org.freedesktop.portal.Desktop",
-                "/org/freedesktop/portal/desktop",
-                "org.freedesktop.portal.RemoteDesktop",
-                method_name,
-                call_args,
-                glib_mod.VariantType(result_sig),
-                gio_mod.DBusCallFlags.NONE,
-                5000,
-                None,
-            )
-            if not box["done"]:
-                loop.run()
-        finally:
-            bus.signal_unsubscribe(sub_id)
-            glib_mod.source_remove(timeout_id)
-
-        if not box["done"]:
-            return 2, {"error": "portal-request-timeout"}
-        return box["code"], box["results"]
-
     session_token = f"katsura_sess_{uuid.uuid4().hex[:12]}"
-    code, res = call_and_wait_response(
+    code, res = call_portal_and_wait(
+        bus,
+        gio_mod,
+        glib_mod,
+        "org.freedesktop.portal.RemoteDesktop",
         "CreateSession",
         lambda req_token: glib_mod.Variant(
             "(a{sv})",
@@ -418,6 +442,7 @@ def request_wayland_portal_input_auth(gio_mod, glib_mod, existing_restore_token=
             },),
         ),
         "(o)",
+        timeout_ms=timeout_ms,
     )
     if code != 0:
         return {"authorized": False, "portalResponseCode": code, "reason": "create-session-denied"}
@@ -429,28 +454,38 @@ def request_wayland_portal_input_auth(gio_mod, glib_mod, existing_restore_token=
     def build_select_options(req_token):
         opts = {
             "handle_token": glib_mod.Variant("s", req_token),
-            "types": glib_mod.Variant("u", 3),  # keyboard (1) | pointer (2)
-            "persist_mode": glib_mod.Variant("u", 2),  # persist until explicitly revoked
+            "types": glib_mod.Variant("u", 3),
+            "persist_mode": glib_mod.Variant("u", 2),
         }
         if existing_restore_token:
             opts["restore_token"] = glib_mod.Variant("s", str(existing_restore_token))
         return glib_mod.Variant("(oa{sv})", (session_handle, opts))
 
-    code, _ = call_and_wait_response("SelectDevices", build_select_options, "(o)")
+    code, _ = call_portal_and_wait(
+        bus,
+        gio_mod,
+        glib_mod,
+        "org.freedesktop.portal.RemoteDesktop",
+        "SelectDevices",
+        build_select_options,
+        "(o)",
+        timeout_ms=timeout_ms,
+    )
     if code != 0:
         return {"authorized": False, "portalResponseCode": code, "reason": "select-devices-denied"}
 
-    code, start_res = call_and_wait_response(
+    code, start_res = call_portal_and_wait(
+        bus,
+        gio_mod,
+        glib_mod,
+        "org.freedesktop.portal.RemoteDesktop",
         "Start",
         lambda req_token: glib_mod.Variant(
             "(osa{sv})",
-            (
-                session_handle,
-                "",
-                {"handle_token": glib_mod.Variant("s", req_token)},
-            ),
+            (session_handle, "", {"handle_token": glib_mod.Variant("s", req_token)}),
         ),
         "(o)",
+        timeout_ms=timeout_ms,
     )
     try:
         bus.call_sync(
@@ -476,6 +511,717 @@ def request_wayland_portal_input_auth(gio_mod, glib_mod, existing_restore_token=
         "portalResponseCode": 0,
         "restoreToken": str(restore_token) if restore_token else None,
         "devices": start_res.get("devices"),
+    }
+
+
+def desktop_search_dirs():
+    dirs = []
+    xdg_data_home = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
+    dirs.append(os.path.join(xdg_data_home, "applications"))
+    xdg_data_dirs = os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
+    for entry in xdg_data_dirs.split(":"):
+        entry = entry.strip()
+        if entry:
+            dirs.append(os.path.join(entry, "applications"))
+    for extra in (
+        "/var/lib/snapd/desktop/applications",
+        "/var/lib/flatpak/exports/share/applications",
+    ):
+        if extra not in dirs:
+            dirs.append(extra)
+    seen = set()
+    out = []
+    for d in dirs:
+        norm = os.path.abspath(d)
+        if norm not in seen and os.path.isdir(norm):
+            seen.add(norm)
+            out.append(norm)
+    return out
+
+
+def strip_exec_field_codes(exec_cmd):
+    if not exec_cmd:
+        return []
+    parts = shlex.split(exec_cmd)
+    cleaned = []
+    for part in parts:
+        if part in ("%f", "%F", "%u", "%U", "%i", "%c", "%k", "%d", "%D", "%n", "%N", "%v", "%m"):
+            continue
+        if part.startswith("%"):
+            continue
+        cleaned.append(part)
+    return cleaned
+
+
+def scan_desktop_entries():
+    entries = []
+    seen_ids = set()
+    for base_dir in desktop_search_dirs():
+        for root_dir, _, filenames in os.walk(base_dir):
+            for fname in filenames:
+                if not fname.endswith(".desktop"):
+                    continue
+                full_path = os.path.join(root_dir, fname)
+                rel = os.path.relpath(full_path, base_dir)
+                desktop_id = rel.replace(os.sep, "-")
+                if desktop_id in seen_ids:
+                    continue
+                parser = configparser.RawConfigParser(interpolation=None)
+                try:
+                    parser.read(full_path, encoding="utf-8")
+                except Exception:
+                    continue
+                if not parser.has_section("Desktop Entry"):
+                    continue
+                sec = parser["Desktop Entry"]
+                if sec.get("Type", "Application") != "Application":
+                    continue
+                if sec.get("NoDisplay", "").lower() == "true" or sec.get("Hidden", "").lower() == "true":
+                    continue
+                exec_raw = sec.get("Exec", "").strip()
+                argv = strip_exec_field_codes(exec_raw)
+                seen_ids.add(desktop_id)
+                entries.append({
+                    "desktopId": desktop_id,
+                    "path": full_path,
+                    "name": sec.get("Name", "").strip(),
+                    "genericName": sec.get("GenericName", "").strip(),
+                    "wmClass": sec.get("StartupWMClass", "").strip(),
+                    "exec": exec_raw,
+                    "execBin": os.path.basename(argv[0]) if argv else "",
+                    "argv": argv,
+                })
+    return entries
+
+
+def match_desktop_for_app(app_name, desktop_entries):
+    query = (app_name or "").strip().lower()
+    if not query:
+        return None
+    for entry in desktop_entries:
+        if query in (
+            entry["desktopId"].lower(),
+            entry["desktopId"].lower().removesuffix(".desktop"),
+            entry["wmClass"].lower(),
+            entry["name"].lower(),
+            entry["execBin"].lower(),
+        ):
+            return entry
+    for entry in desktop_entries:
+        candidates = [
+            entry["name"].lower(),
+            entry["wmClass"].lower(),
+            entry["desktopId"].lower(),
+            entry["execBin"].lower(),
+        ]
+        if any(c and (query in c or c in query) for c in candidates):
+            return entry
+    return None
+
+
+def match_desktop_target(target, desktop_entries):
+    queries = [
+        target.get("desktopId"),
+        target.get("appId"),
+        target.get("appName"),
+        target.get("name"),
+    ]
+    for raw_q in queries:
+        q = str(raw_q or "").strip().lower()
+        if not q or q.startswith("pid:"):
+            continue
+        q_no_ext = q.removesuffix(".desktop")
+        for entry in desktop_entries:
+            fields = [
+                entry["desktopId"].lower(),
+                entry["desktopId"].lower().removesuffix(".desktop"),
+                entry["name"].lower(),
+                entry["genericName"].lower(),
+                entry["wmClass"].lower(),
+                entry["execBin"].lower(),
+            ]
+            if q in fields or q_no_ext in fields:
+                return entry
+    for raw_q in queries:
+        q = str(raw_q or "").strip().lower()
+        if not q or q.startswith("pid:"):
+            continue
+        for entry in desktop_entries:
+            fields = [
+                entry["desktopId"].lower(),
+                entry["name"].lower(),
+                entry["genericName"].lower(),
+                entry["wmClass"].lower(),
+                entry["execBin"].lower(),
+            ]
+            if any(f and (q in f or f in q) for f in fields):
+                return entry
+    return None
+
+
+def safe_pid(node):
+    try:
+        pid = int(node.get_process_id())
+        return pid if pid > 0 else None
+    except Exception:
+        return None
+
+
+def safe_bounds(node, atspi_mod):
+    try:
+        ext = node.get_extents(atspi_mod.CoordType.SCREEN)
+        x = int(ext.x)
+        y = int(ext.y)
+        w = int(ext.width)
+        h = int(ext.height)
+        return {"x": x, "y": y, "width": w, "height": h}
+    except Exception:
+        return None
+
+
+def usable_bounds(bounds):
+    if not bounds:
+        return False
+    return int(bounds.get("width") or 0) > 0 and int(bounds.get("height") or 0) > 0
+
+
+def safe_state_names(node, atspi_mod):
+    names = set()
+    try:
+        state_set = node.get_state_set()
+        if state_set is None:
+            return names
+        for state in state_set.get_states():
+            names.add(str(state.value_nick or state.value_name).lower())
+    except Exception:
+        pass
+    return names
+
+
+def list_apps(atspi_mod):
+    if not atspi_mod:
+        return []
+    desktop = atspi_mod.get_desktop(0)
+    if desktop is None:
+        return []
+    desktop_entries = scan_desktop_entries()
+    apps = []
+    app_count = int(desktop.get_child_count())
+    for i in range(app_count):
+        try:
+            app = desktop.get_child_at_index(i)
+        except Exception:
+            app = None
+        if app is None:
+            continue
+        app_name = (app.get_name() or "").strip()
+        pid = safe_pid(app)
+        if not pid:
+            continue
+        windows = []
+        try:
+            child_count = int(app.get_child_count())
+        except Exception:
+            child_count = 0
+        for j in range(child_count):
+            try:
+                win = app.get_child_at_index(j)
+            except Exception:
+                win = None
+            if win is None:
+                continue
+            try:
+                role = (win.get_role_name() or "").strip().lower()
+            except Exception:
+                role = ""
+            bounds = safe_bounds(win, atspi_mod)
+            if not usable_bounds(bounds):
+                continue
+            if role and role not in ("frame", "window", "dialog", "alert", "panel"):
+                continue
+            try:
+                title = (win.get_name() or "").strip()
+            except Exception:
+                title = ""
+            windows.append({
+                "windowId": f"atspi:{pid}:{j}",
+                "title": title or app_name,
+                "role": role or "frame",
+                "bounds": bounds,
+            })
+        if not windows:
+            continue
+        desktop_match = match_desktop_for_app(app_name, desktop_entries)
+        apps.append({
+            "appId": f"pid:{pid}",
+            "name": app_name or (desktop_match["name"] if desktop_match else f"pid:{pid}"),
+            "processId": pid,
+            "desktopId": desktop_match["desktopId"] if desktop_match else None,
+            "windows": windows,
+        })
+    return apps
+
+
+def find_window(atspi_mod, target):
+    if not atspi_mod:
+        return None, None, None
+    desktop = atspi_mod.get_desktop(0)
+    if desktop is None:
+        return None, None, None
+
+    target_win_id = str(target.get("windowId") or "").strip()
+    target_pid = target.get("processId")
+    if target_pid is not None:
+        try:
+            target_pid = int(target_pid)
+        except Exception:
+            target_pid = None
+    if not target_pid and target_win_id.startswith("atspi:"):
+        parts = target_win_id.split(":")
+        if len(parts) == 3 and parts[1].isdigit():
+            target_pid = int(parts[1])
+
+    target_app_name = str(target.get("appName") or target.get("name") or "").strip().lower()
+    target_desktop = str(target.get("desktopId") or "").strip().lower().removesuffix(".desktop")
+    target_app_id = str(target.get("appId") or "").strip().lower()
+    if not target_pid and target_app_id.startswith("pid:") and target_app_id[4:].isdigit():
+        target_pid = int(target_app_id[4:])
+
+    best = None
+    best_score = -1
+    app_count = int(desktop.get_child_count())
+    for i in range(app_count):
+        try:
+            app = desktop.get_child_at_index(i)
+        except Exception:
+            continue
+        if app is None:
+            continue
+        pid = safe_pid(app)
+        app_name = (app.get_name() or "").strip()
+        app_lower = app_name.lower()
+        try:
+            child_count = int(app.get_child_count())
+        except Exception:
+            child_count = 0
+
+        for j in range(child_count):
+            try:
+                win = app.get_child_at_index(j)
+            except Exception:
+                continue
+            if win is None:
+                continue
+            bounds = safe_bounds(win, atspi_mod)
+            if not usable_bounds(bounds):
+                continue
+            win_id = f"atspi:{pid}:{j}" if pid else ""
+            try:
+                win_title = (win.get_name() or "").strip()
+            except Exception:
+                win_title = ""
+
+            score = 0
+            if target_win_id and win_id == target_win_id:
+                score = 1000
+            elif target_pid and pid == target_pid:
+                score = 500 + (20 if win_title else 0)
+            else:
+                candidates = [app_lower, win_title.lower()]
+                for query in (target_desktop, target_app_name, target_app_id):
+                    if not query or query.startswith("pid:"):
+                        continue
+                    if any(c == query for c in candidates if c):
+                        score = max(score, 300 + (20 if win_title else 0))
+                    elif any(query in c or c in query for c in candidates if c):
+                        score = max(score, 150 + (20 if win_title else 0))
+
+            if score > best_score:
+                best_score = score
+                best = (app, win, win_id)
+
+    if best and best_score > 0:
+        return best
+    return None, None, None
+
+
+INTERACTIVE_ROLES = {
+    "push button",
+    "toggle button",
+    "check box",
+    "radio button",
+    "text",
+    "entry",
+    "password text",
+    "combo box",
+    "menu item",
+    "check menu item",
+    "radio menu item",
+    "menu",
+    "link",
+    "page tab",
+    "slider",
+    "spin button",
+    "list item",
+    "tree item",
+    "table cell",
+    "scroll bar",
+    "frame",
+    "window",
+    "dialog",
+}
+
+
+def element_patterns(node):
+    patterns = []
+    try:
+        ai = node.get_action_iface()
+        if ai:
+            patterns.append("Action")
+            n_actions = int(ai.get_n_actions())
+            for k in range(n_actions):
+                action_name = (ai.get_name(k) or "").strip()
+                if action_name:
+                    patterns.append(f"action:{action_name}")
+    except Exception:
+        pass
+    try:
+        if node.get_editable_text_iface():
+            patterns.append("EditableText")
+    except Exception:
+        pass
+    try:
+        if node.get_text_iface():
+            patterns.append("Text")
+    except Exception:
+        pass
+    try:
+        if node.get_value_iface():
+            patterns.append("Value")
+    except Exception:
+        pass
+    try:
+        if node.get_selection_iface():
+            patterns.append("Selection")
+    except Exception:
+        pass
+    return patterns
+
+
+def element_value(node):
+    try:
+        ti = node.get_text_iface()
+        if ti:
+            count = int(ti.get_character_count())
+            if count > 0:
+                return ti.get_text(0, min(count, 500))
+    except Exception:
+        pass
+    try:
+        vi = node.get_value_iface()
+        if vi:
+            return vi.get_current_value()
+    except Exception:
+        pass
+    return None
+
+
+def safe_accessible_id(node):
+    try:
+        getter = getattr(node, "get_accessible_id", None)
+        if callable(getter):
+            return (getter() or "").strip()
+    except Exception:
+        pass
+    return ""
+
+
+def walk_elements(window, atspi_mod):
+    queue = deque([(window, "0")])
+    collected = []
+    focused_id = None
+    visited = 0
+
+    while queue and len(collected) < MAX_COLLECTED_ELEMENTS and visited < MAX_WALKED_NODES:
+        node, tree_path = queue.popleft()
+        visited += 1
+        if node is None:
+            continue
+        states = safe_state_names(node, atspi_mod)
+        if "defunct" in states:
+            continue
+
+        try:
+            role = (node.get_role_name() or "element").strip()
+        except Exception:
+            role = "element"
+        try:
+            label = (node.get_name() or "").strip()
+        except Exception:
+            label = ""
+
+        patterns = element_patterns(node)
+        value = element_value(node)
+        bounds = safe_bounds(node, atspi_mod)
+        accessible_id = safe_accessible_id(node)
+        enabled = ("enabled" in states and "sensitive" in states) if states else True
+        is_focused = "focused" in states
+
+        is_root = tree_path == "0"
+        has_actionable = any(
+            p in patterns for p in ("Action", "EditableText", "Value")
+        )
+        should_collect = (
+            is_root
+            or is_focused
+            or bool(label)
+            or value is not None
+            or has_actionable
+            or role.lower() in INTERACTIVE_ROLES
+        )
+
+        if should_collect:
+            element_id = f"atspi:{tree_path}"
+            if is_focused and not focused_id:
+                focused_id = element_id
+            collected.append({
+                "elementId": element_id,
+                "role": role,
+                "label": label,
+                "value": value,
+                "enabled": bool(enabled),
+                "bounds": bounds,
+                "patterns": patterns,
+                "accessibleId": accessible_id,
+            })
+
+        try:
+            child_count = int(node.get_child_count())
+        except Exception:
+            child_count = 0
+        for idx in range(child_count):
+            try:
+                child = node.get_child_at_index(idx)
+            except Exception:
+                child = None
+            if child is not None:
+                queue.append((child, f"{tree_path}.{idx}"))
+
+    return collected, focused_id
+
+
+def capture_wayland_portal_screenshot(gio_mod, glib_mod):
+    if not gio_mod or not glib_mod:
+        return None, "gio-unavailable"
+    bus = gio_mod.bus_get_sync(gio_mod.BusType.SESSION, None)
+    code, res = call_portal_and_wait(
+        bus,
+        gio_mod,
+        glib_mod,
+        "org.freedesktop.portal.Screenshot",
+        "Screenshot",
+        lambda req_token: glib_mod.Variant(
+            "(sa{sv})",
+            ("", {
+                "handle_token": glib_mod.Variant("s", req_token),
+                "interactive": glib_mod.Variant("b", False),
+            }),
+        ),
+        "(o)",
+        timeout_ms=PORTAL_SCREENSHOT_TIMEOUT_MS,
+    )
+    if code != 0:
+        return None, f"portal-screenshot-code-{code}"
+    uri = res.get("uri")
+    if not uri:
+        return None, "portal-screenshot-missing-uri"
+    parsed = urllib.parse.urlparse(str(uri))
+    file_path = urllib.parse.unquote(parsed.path)
+    return file_path, None
+
+
+def capture_full_desktop_pil(session_type):
+    from PIL import Image
+
+    gio_mod, _ = try_gi_namespace("Gio", "2.0")
+    glib_mod, _ = try_gi_namespace("GLib", "2.0")
+    gdk_mod, _ = try_gi_namespace("Gdk", "3.0")
+
+    temp_files = []
+    try:
+        if session_type == "x11" and gdk_mod is not None:
+            try:
+                root_win = gdk_mod.get_default_root_window()
+                if root_win is not None:
+                    w = root_win.get_width()
+                    h = root_win.get_height()
+                    pixbuf = gdk_mod.pixbuf_get_from_window(root_win, 0, 0, w, h)
+                    if pixbuf is not None:
+                        ok, buf = pixbuf.save_to_bufferv("png", [], [])
+                        if ok and buf:
+                            img = Image.open(io.BytesIO(bytes(buf)))
+                            img.load()
+                            return img, "gdk", None
+            except Exception:
+                pass
+
+        if session_type == "wayland":
+            portal_path, portal_err = capture_wayland_portal_screenshot(gio_mod, glib_mod)
+            if portal_path and os.path.exists(portal_path):
+                temp_files.append(portal_path)
+                img = Image.open(portal_path)
+                img.load()
+                return img, "portal-screenshot", None
+            last_error = portal_err
+        else:
+            last_error = None
+
+        fd, tmp_png = tempfile.mkstemp(prefix="katsura-cu-shot-", suffix=".png")
+        os.close(fd)
+        temp_files.append(tmp_png)
+
+        cli_candidates = (
+            [
+                ("grim", ["grim", "-t", "png", tmp_png]),
+                ("gnome-screenshot", ["gnome-screenshot", "-f", tmp_png]),
+                ("spectacle", ["spectacle", "-b", "-n", "-o", tmp_png]),
+            ]
+            if session_type == "wayland"
+            else [
+                ("scrot", ["scrot", "-o", tmp_png]),
+                ("import", ["import", "-window", "root", tmp_png]),
+                ("gnome-screenshot", ["gnome-screenshot", "-f", tmp_png]),
+                ("spectacle", ["spectacle", "-b", "-n", "-o", tmp_png]),
+            ]
+        )
+
+        for name, argv in cli_candidates:
+            if not shutil.which(argv[0]):
+                continue
+            try:
+                proc = subprocess.run(argv, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=15, check=False)
+                if proc.returncode == 0 and os.path.exists(tmp_png) and os.path.getsize(tmp_png) > 0:
+                    img = Image.open(tmp_png)
+                    img.load()
+                    return img, name, None
+                last_error = f"{name}-exit-{proc.returncode}"
+            except Exception as exc:
+                last_error = f"{name}-{type(exc).__name__}"
+
+        if session_type == "x11":
+            portal_path, portal_err = capture_wayland_portal_screenshot(gio_mod, glib_mod)
+            if portal_path and os.path.exists(portal_path):
+                temp_files.append(portal_path)
+                img = Image.open(portal_path)
+                img.load()
+                return img, "portal-screenshot", None
+            last_error = portal_err or last_error
+
+        return None, None, last_error or "no-screenshot-backend"
+    finally:
+        for path_item in temp_files:
+            try:
+                if path_item and os.path.exists(path_item):
+                    os.unlink(path_item)
+            except Exception:
+                pass
+
+
+def encode_window_screenshot(img, window_bounds, session_type):
+    from PIL import Image
+
+    img_w, img_h = img.size
+    screen_bounds = {"x": 0, "y": 0, "width": img_w, "height": img_h}
+
+    if usable_bounds(window_bounds):
+        wx = int(window_bounds["x"])
+        wy = int(window_bounds["y"])
+        ww = int(window_bounds["width"])
+        wh = int(window_bounds["height"])
+        # On Wayland, AT-SPI frequently reports window origin as (0, 0) regardless of compositor placement.
+        # Only crop when origin is reliable (X11 or non-zero origin) and fits cleanly within the desktop capture.
+        reliable_origin = session_type != "wayland" or wx > 0 or wy > 0
+        if reliable_origin and (ww < img_w or wh < img_h):
+            left = max(0, min(img_w - 1, wx))
+            top = max(0, min(img_h - 1, wy))
+            right = max(left + 1, min(img_w, wx + ww))
+            bottom = max(top + 1, min(img_h, wy + wh))
+            if right - left >= 8 and bottom - top >= 8:
+                img = img.crop((left, top, right, bottom))
+                screen_bounds = {
+                    "x": left,
+                    "y": top,
+                    "width": right - left,
+                    "height": bottom - top,
+                }
+
+    src_w, src_h = img.size
+    scale = min(1.0, float(MAX_SCREENSHOT_DIMENSION) / float(max(src_w, src_h, 1)))
+    dst_w = max(1, int(round(src_w * scale)))
+    dst_h = max(1, int(round(src_h * scale)))
+    if dst_w != src_w or dst_h != src_h:
+        resample = getattr(getattr(Image, "Resampling", Image), "LANCZOS", Image.BICUBIC)
+        img = img.resize((dst_w, dst_h), resample)
+
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return {
+        "data": base64.b64encode(buf.getvalue()).decode("ascii"),
+        "mimeType": "image/png",
+        "width": dst_w,
+        "height": dst_h,
+        "scaleFactor": scale,
+        "screenBounds": screen_bounds,
+    }
+
+
+def launch_target_app(target):
+    entries = scan_desktop_entries()
+    entry = match_desktop_target(target, entries)
+    if not entry:
+        return {
+            "ok": False,
+            "errorCode": "TARGET_NOT_FOUND",
+            "message": "No matching Linux desktop application (.desktop entry) found.",
+            "details": {"target": target},
+        }
+
+    gio_bin = shutil.which("gio")
+    gtk_launch_bin = shutil.which("gtk-launch")
+    argv = None
+    method = None
+    if gio_bin and os.path.exists(entry["path"]):
+        argv = [gio_bin, "launch", entry["path"]]
+        method = "gio-launch"
+    elif gtk_launch_bin:
+        argv = [gtk_launch_bin, entry["desktopId"]]
+        method = "gtk-launch"
+    elif entry["argv"]:
+        argv = entry["argv"]
+        method = "exec"
+    else:
+        return {
+            "ok": False,
+            "errorCode": "TARGET_NOT_FOUND",
+            "message": "Matched desktop entry cannot be launched (no executable or gio/gtk-launch).",
+            "details": {"desktopId": entry["desktopId"]},
+        }
+
+    subprocess.Popen(
+        argv,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    return {
+        "ok": True,
+        "data": {
+            "launched": True,
+            "method": method,
+            "desktopId": entry["desktopId"],
+            "appName": entry["name"] or entry["desktopId"],
+        },
     }
 
 
@@ -530,13 +1276,115 @@ def main():
             write_result(result_path, {"ok": True, "data": data})
             return
 
-        if cmd in ("list_apps", "get_app_state", "perform_action", "launch_app"):
+        if cmd == "list_apps":
+            atspi_mod, err = try_gi_namespace("Atspi", "2.0")
+            gio_mod, _ = try_gi_namespace("Gio", "2.0")
+            glib_mod, _ = try_gi_namespace("GLib", "2.0")
+            ok, probe_err, _ = probe_atspi(atspi_mod, gio_mod, glib_mod)
+            if not ok:
+                write_result(
+                    result_path,
+                    {
+                        "ok": False,
+                        "errorCode": "PROVIDER_UNAVAILABLE",
+                        "message": probe_err or err or "AT-SPI2 is unavailable.",
+                        "details": {},
+                    },
+                )
+                return
+            write_result(result_path, {"ok": True, "data": {"apps": list_apps(atspi_mod)}})
+            return
+
+        if cmd == "launch_app":
+            write_result(result_path, launch_target_app(req.get("target") or {}))
+            return
+
+        if cmd == "get_app_state":
+            atspi_mod, err = try_gi_namespace("Atspi", "2.0")
+            gio_mod, _ = try_gi_namespace("Gio", "2.0")
+            glib_mod, _ = try_gi_namespace("GLib", "2.0")
+            ok, probe_err, _ = probe_atspi(atspi_mod, gio_mod, glib_mod)
+            if not ok:
+                write_result(
+                    result_path,
+                    {
+                        "ok": False,
+                        "errorCode": "PROVIDER_UNAVAILABLE",
+                        "message": probe_err or err or "AT-SPI2 is unavailable.",
+                        "details": {},
+                    },
+                )
+                return
+            target = req.get("target") or {}
+            app, window, window_id = find_window(atspi_mod, target)
+            if window is None:
+                write_result(
+                    result_path,
+                    {
+                        "ok": False,
+                        "errorCode": "TARGET_NOT_FOUND",
+                        "message": "Target Linux application window not found.",
+                        "details": {"target": target},
+                    },
+                )
+                return
+            session_type = detect_session_type()
+            win_bounds = safe_bounds(window, atspi_mod)
+            elements, focused_id = walk_elements(window, atspi_mod)
+            img, backend_name, shot_err = capture_full_desktop_pil(session_type)
+            if img is None:
+                is_denied = isinstance(shot_err, str) and shot_err.startswith("portal-screenshot-code-")
+                write_result(
+                    result_path,
+                    {
+                        "ok": False,
+                        "errorCode": "OS_PERMISSION_DENIED" if is_denied else "PROVIDER_CRASHED",
+                        "message": f"Unable to capture target window screenshot ({shot_err}).",
+                        "details": {"backendError": shot_err, "sessionType": session_type},
+                    },
+                )
+                return
+            screenshot = encode_window_screenshot(img, win_bounds, session_type)
+            pid = safe_pid(app)
+            app_name = (app.get_name() or "").strip()
+            write_result(
+                result_path,
+                {
+                    "ok": True,
+                    "data": {
+                        "appId": target.get("appId") or (f"pid:{pid}" if pid else app_name),
+                        "windowId": window_id,
+                        "screenshot": screenshot,
+                        "display": {
+                            "x": 0,
+                            "y": 0,
+                            "width": screenshot["width"],
+                            "height": screenshot["height"],
+                            "scaleFactor": screenshot["scaleFactor"],
+                            "screenBounds": screenshot["screenBounds"],
+                        },
+                        "focusedElementId": focused_id,
+                        "elements": elements,
+                        "providerState": {
+                            "processId": pid,
+                            "windowId": window_id,
+                            "appName": app_name,
+                            "desktopId": target.get("desktopId"),
+                            "screenshotBackend": backend_name,
+                            "windowBounds": win_bounds,
+                        },
+                    },
+                },
+            )
+            return
+
+        if cmd == "perform_action":
             write_result(
                 result_path,
                 {
                     "ok": False,
                     "errorCode": "CAPABILITY_UNSUPPORTED",
-                    "message": f"Linux AT-SPI helper command not yet enabled: {cmd}",
+                    "message": "Linux AT-SPI perform_action is not yet enabled.",
                     "details": {"command": cmd},
                 },
             )

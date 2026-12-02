@@ -132,15 +132,15 @@ describe("Linux AT-SPI provider contract", () => {
     expect(status).toMatchObject({
       providerId: "linux:atspi",
       available: false,
-      reason: "backend-incomplete",
+      reason: "actions-pending",
       sessionType: "wayland",
       desktop: "ubuntu:GNOME",
       diagnostics: { atspiAppCount: 4 },
     });
     expect(provider.capabilities).toMatchObject({
       platform: "linux",
-      screenshot: false,
-      accessibilityTree: false,
+      screenshot: true,
+      accessibilityTree: true,
       elementActions: false,
       keyboardInput: "unsupported",
     });
@@ -276,8 +276,26 @@ describe("Linux AT-SPI provider contract", () => {
     }
   });
 
-  it("derives valid appId for desktopId-only leases without producing window:null", async () => {
-    const { runner } = makeRunner(() => ({ stdout: "", stderr: "", exitCode: 0 }));
+  it("resolves running apps by desktopId in createLease() without launching", async () => {
+    const { runner, calls } = makeRunner((_command, args) => {
+      writeHelperResult(args, {
+        ok: true,
+        data: {
+          apps: [{
+            appId: "pid:4242",
+            name: "Calculator",
+            processId: 4242,
+            desktopId: "org.gnome.Calculator.desktop",
+            windows: [{
+              windowId: "atspi:4242:0",
+              title: "Calculator",
+              bounds: { x: 0, y: 0, width: 420, height: 520 },
+            }],
+          }],
+        },
+      });
+      return { stdout: "", stderr: "", exitCode: 0 };
+    });
     const provider = createLinuxAtspiProvider({
       platform: "linux",
       runner,
@@ -286,8 +304,152 @@ describe("Linux AT-SPI provider contract", () => {
 
     const lease = await provider.createLease({}, { desktopId: "org.gnome.Calculator.desktop" });
 
-    expect(lease.appId).toBe("org.gnome.Calculator.desktop");
-    expect(lease.windowId).toBeNull();
+    expect(calls).toHaveLength(1);
+    expect(calls[0].request).toEqual({ command: "list_apps" });
+    expect(lease).toMatchObject({
+      appId: "pid:4242",
+      windowId: "atspi:4242:0",
+      providerState: {
+        processId: 4242,
+        desktopId: "org.gnome.Calculator.desktop",
+        windowId: "atspi:4242:0",
+      },
+    });
+  });
+
+  it("launches closed apps via launch_app and polls list_apps until a window appears", async () => {
+    let listCallCount = 0;
+    const { runner, calls } = makeRunner((_command, args) => {
+      const req = JSON.parse(fs.readFileSync(argValue(args, "--request")!, "utf8"));
+      if (req.command === "list_apps") {
+        listCallCount += 1;
+        writeHelperResult(args, {
+          ok: true,
+          data: {
+            apps: listCallCount >= 2 ? [{
+              appId: "pid:9001",
+              name: "Text Editor",
+              processId: 9001,
+              desktopId: "org.gnome.TextEditor.desktop",
+              windows: [{ windowId: "atspi:9001:0", title: "Untitled", bounds: { x: 0, y: 0, width: 800, height: 600 } }],
+            }] : [],
+          },
+        });
+      } else if (req.command === "launch_app") {
+        writeHelperResult(args, {
+          ok: true,
+          data: {
+            launched: true,
+            method: "gio-launch",
+            desktopId: "org.gnome.TextEditor.desktop",
+            appName: "Text Editor",
+          },
+        });
+      }
+      return { stdout: "", stderr: "", exitCode: 0 };
+    });
+    const provider = createLinuxAtspiProvider({
+      platform: "linux",
+      runner,
+      helperDir: makeHelperDir(),
+      launchRetryAttempts: 2,
+      launchRetryDelayMs: 0,
+    });
+
+    const lease = await provider.createLease({}, { name: "Text Editor" });
+
+    expect(calls.map((c) => c.request?.command)).toEqual(["list_apps", "launch_app", "list_apps"]);
+    expect(lease).toMatchObject({
+      appId: "pid:9001",
+      windowId: "atspi:9001:0",
+      providerState: { processId: 9001, desktopId: "org.gnome.TextEditor.desktop" },
+    });
+  });
+
+  it("throws TARGET_NOT_FOUND when launched app never exposes an AT-SPI window", async () => {
+    const { runner } = makeRunner((_command, args) => {
+      const req = JSON.parse(fs.readFileSync(argValue(args, "--request")!, "utf8"));
+      if (req.command === "list_apps") {
+        writeHelperResult(args, { ok: true, data: { apps: [] } });
+      } else if (req.command === "launch_app") {
+        writeHelperResult(args, { ok: true, data: { launched: true, desktopId: "app.desktop", appName: "App" } });
+      }
+      return { stdout: "", stderr: "", exitCode: 0 };
+    });
+    const provider = createLinuxAtspiProvider({
+      platform: "linux",
+      runner,
+      helperDir: makeHelperDir(),
+      launchRetryAttempts: 2,
+      launchRetryDelayMs: 0,
+    });
+
+    await expect(provider.createLease({}, { name: "App" })).rejects.toMatchObject({
+      code: COMPUTER_USE_ERRORS.TARGET_NOT_FOUND,
+    });
+  });
+
+  it("normalizes getAppState() screenshots, display bounds, and AT-SPI elements", async () => {
+    const { runner } = makeRunner((_command, args) => {
+      writeHelperResult(args, {
+        ok: true,
+        data: {
+          appId: "pid:55",
+          windowId: "atspi:55:0",
+          screenshot: {
+            data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=",
+            mimeType: "image/png",
+            width: 800,
+            height: 600,
+            scaleFactor: 1,
+            screenBounds: { x: 0, y: 0, width: 800, height: 600 },
+          },
+          display: { width: 800, height: 600, scaleFactor: 1, x: 0, y: 0 },
+          focusedElementId: "atspi:0.1",
+          elements: [
+            {
+              elementId: "atspi:0.1",
+              role: "push button",
+              label: "Save",
+              enabled: true,
+              bounds: { x: 20, y: 30, width: 80, height: 32 },
+              patterns: ["Action", "action:click"],
+              accessibleId: "btn-save",
+            },
+          ],
+          providerState: { processId: 55, windowId: "atspi:55:0" },
+        },
+      });
+      return { stdout: "", stderr: "", exitCode: 0 };
+    });
+    const provider = createLinuxAtspiProvider({
+      platform: "linux",
+      runner,
+      helperDir: makeHelperDir(),
+    });
+
+    const snapshot = await provider.getAppState({}, {
+      leaseId: "lease-55",
+      appId: "pid:55",
+      windowId: "atspi:55:0",
+      providerState: { processId: 55, windowId: "atspi:55:0" },
+    });
+
+    expect(snapshot).toMatchObject({
+      mode: "vision-native",
+      appId: "pid:55",
+      windowId: "atspi:55:0",
+      focusedElementId: "atspi:0.1",
+      screenshot: { type: "image", mimeType: "image/png" },
+      display: { width: 800, height: 600, scaleFactor: 1 },
+      elements: [{
+        elementId: "atspi:0.1",
+        role: "push button",
+        label: "Save",
+        accessibleId: "btn-save",
+        patterns: ["Action", "action:click"],
+      }],
+    });
   });
 
   it.skipIf(process.platform === "win32")("creates helper dir with 0700 and helper/request files with 0600 modes", async () => {
