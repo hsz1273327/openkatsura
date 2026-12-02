@@ -2150,6 +2150,17 @@
       "permissionRiskHigh": "高风险",
       "permissionRestartHint": "变更后需重载生效",
       "permissionsClose": "关闭",
+      "permissionGroup": {
+        "tools": "工具与命令",
+        "resources": "资源与文件",
+        "network": "网络访问",
+        "sessions": "会话与助手",
+        "models": "模型与媒体",
+        "providers": "供应商与社交平台",
+        "extensions": "路由与钩子扩展",
+        "runtime": "运行时与子进程",
+        "ui": "界面宿主能力"
+      },
       "fullAccessToggle": "允许旧版 v1 全权插件",
       "fullAccessDesc": "仅适用于旧版 v1 full-access 插件；协议 1.1 插件使用上方逐插件、逐能力独立授权",
       "devToolsToggle": "允许 Agent 插件开发工具",

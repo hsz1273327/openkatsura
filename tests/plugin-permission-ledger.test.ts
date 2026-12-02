@@ -86,7 +86,7 @@ describe("Plugin permission REST routes", () => {
     const { dir, userDir, agentsDir } = makeTempHome();
     const prefs = new PreferencesManager({ userDir, agentsDir });
     const ledger = new PluginPermissionLedger({ preferencesManager: prefs, hanakoHome: dir });
-    const engine: any = {
+    const engine = {
       pluginPermissionLedger: ledger,
       syncPluginExtensions: vi.fn().mockResolvedValue(undefined),
       removePluginInstallRecord: vi.fn(),

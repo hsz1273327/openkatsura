@@ -2077,6 +2077,17 @@
       "permissionRiskHigh": "高リスク",
       "permissionRestartHint": "変更後は再読み込みが必要",
       "permissionsClose": "閉じる",
+      "permissionGroup": {
+        "tools": "ツールとコマンド",
+        "resources": "リソースとファイル",
+        "network": "ネットワークアクセス",
+        "sessions": "セッションとエージェント",
+        "models": "モデルとメディア",
+        "providers": "プロバイダと Bridge",
+        "extensions": "ルートとフック",
+        "runtime": "ランタイムとプロセス",
+        "ui": "UI ホスト機能"
+      },
       "fullAccessToggle": "旧版 v1 フルアクセスプラグインを許可",
       "fullAccessDesc": "旧版 v1 の full-access プラグインにのみ適用されます。プロトコル 1.1 プラグインは上のプラグイン別権限を使用します",
       "devToolsToggle": "Agent のプラグイン開発ツールを許可",

@@ -2150,6 +2150,17 @@
       "permissionRiskHigh": "High",
       "permissionRestartHint": "Reload required after change",
       "permissionsClose": "Close",
+      "permissionGroup": {
+        "tools": "Tools & Commands",
+        "resources": "Resources & Files",
+        "network": "Network Access",
+        "sessions": "Sessions & Agents",
+        "models": "Models & Media",
+        "providers": "Providers & Bridge",
+        "extensions": "Routes & Hooks",
+        "runtime": "Runtime & Processes",
+        "ui": "UI Host Capabilities"
+      },
       "fullAccessToggle": "Allow legacy v1 full-access plugins",
       "fullAccessDesc": "Applies only to legacy v1 full-access plugins; Protocol 1.1 plugins use per-plugin capability grants above",
       "devToolsToggle": "Allow Agent plugin dev tools",

@@ -263,6 +263,9 @@ export function PluginsTab() {
   const togglePluginCapability = useCallback(async (pluginId: string, capability: string, nextGranted: boolean) => {
     setPermSavingCap(capability);
     const decision = nextGranted ? 'allowed' : 'denied';
+    const previousItem = pluginPerms && pluginPerms.pluginId === pluginId
+      ? (pluginPerms.capabilities.find(item => item.capability === capability) ?? null)
+      : null;
     setPluginPerms(prev => {
       if (!prev || prev.pluginId !== pluginId) return prev;
       return {
@@ -290,20 +293,22 @@ export function PluginsTab() {
       }
       showToast(t('settings.autoSaved'), 'success');
     } catch (err: unknown) {
-      setPluginPerms(prev => {
-        if (!prev || prev.pluginId !== pluginId) return prev;
-        return {
-          ...prev,
-          capabilities: prev.capabilities.map(item =>
-            item.capability === capability ? { ...item, granted: !nextGranted, decision: nextGranted ? 'denied' : 'allowed' } : item,
-          ),
-        };
-      });
+      if (previousItem) {
+        setPluginPerms(prev => {
+          if (!prev || prev.pluginId !== pluginId) return prev;
+          return {
+            ...prev,
+            capabilities: prev.capabilities.map(item =>
+              item.capability === capability ? previousItem : item,
+            ),
+          };
+        });
+      }
       showToast(t('settings.saveFailed') + ': ' + (err instanceof Error ? err.message : String(err)), 'error');
     } finally {
       setPermSavingCap(null);
     }
-  }, [showToast]);
+  }, [pluginPerms, showToast]);
 
   const loadDiagnostics = useCallback(async () => {
     setDiagnosticsLoading(true);
@@ -864,32 +869,51 @@ export function PluginsTab() {
               {t('settings.plugins.permissionsEmpty')}
             </p>
           ) : (
-            pluginPerms.capabilities.map(item => {
+            (() => {
               const isZh = (document.documentElement?.lang || navigator.language || '').toLowerCase().startsWith('zh');
-              const summary = isZh ? item.summaryZh : item.summaryEn;
-              const hint = item.requiresRestartOnChange
-                ? `${summary} (${t('settings.plugins.permissionRestartHint')})`
-                : summary;
-              return (
-                <SettingsRow
-                  key={item.capability}
-                  label={
-                    <span className={styles['plugin-perm-label']}>
-                      <code>{item.capability}</code>
-                      <RiskBadge risk={item.risk} />
-                    </span>
-                  }
-                  hint={hint}
-                  control={
-                    <Toggle
-                      on={item.granted}
-                      disabled={permSavingCap === item.capability}
-                      onChange={() => togglePluginCapability(permPlugin.id, item.capability, !item.granted)}
-                    />
-                  }
-                />
-              );
-            })
+              const grouped = new Map<string, PluginCapabilityItem[]>();
+              for (const item of pluginPerms.capabilities) {
+                const key = item.group || 'other';
+                const list = grouped.get(key) || [];
+                list.push(item);
+                grouped.set(key, list);
+              }
+              return [...grouped.entries()].map(([groupKey, items]) => {
+                const labelKey = `settings.plugins.permissionGroup.${groupKey}`;
+                const translated = t(labelKey);
+                const groupLabel = translated && translated !== labelKey ? translated : groupKey;
+                return (
+                  <div key={groupKey} className={styles['plugin-perm-group']}>
+                    <div className={styles['plugin-perm-group-title']}>{groupLabel}</div>
+                    {items.map(item => {
+                      const summary = isZh ? item.summaryZh : item.summaryEn;
+                      const hint = item.requiresRestartOnChange
+                        ? `${summary} (${t('settings.plugins.permissionRestartHint')})`
+                        : summary;
+                      return (
+                        <SettingsRow
+                          key={item.capability}
+                          label={
+                            <span className={styles['plugin-perm-label']}>
+                              <code>{item.capability}</code>
+                              <RiskBadge risk={item.risk} />
+                            </span>
+                          }
+                          hint={hint}
+                          control={
+                            <Toggle
+                              on={item.granted}
+                              disabled={permSavingCap === item.capability}
+                              onChange={() => togglePluginCapability(permPlugin.id, item.capability, !item.granted)}
+                            />
+                          }
+                        />
+                      );
+                    })}
+                  </div>
+                );
+              });
+            })()
           )}
         </SettingsSection>
       )}

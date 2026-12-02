@@ -8148,3 +8148,16 @@ a.about-link:hover {
     color: var(--text-muted);
     background: var(--overlay-light);
 }
+
+.plugin-perm-group {
+    margin-bottom: var(--space-8);
+}
+
+.plugin-perm-group-title {
+    padding: var(--space-8) var(--space-16) var(--space-4);
+    font-size: var(--fs-caption);
+    font-weight: 600;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
