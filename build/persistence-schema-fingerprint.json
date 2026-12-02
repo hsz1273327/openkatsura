@@ -657,7 +657,7 @@
     ],
     "version": 3
   },
-  "payloadFingerprint": "sha256:d272db33fa256a7b653941e8a7186b854a0b189d56349f4d3a078a6ea972bcae",
+  "payloadFingerprint": "sha256:63785f7f452a3576769046cd5c7fe761f4a910ec1f1a88c124ac4401d7d7a14b",
   "registry": [
     {
       "affectedByEpochMigration": true,
@@ -3072,8 +3072,8 @@
   ],
   "review": {
     "classification": "compatible",
-    "compatibilityReason": "Security hardening in core/plugin-manager.ts (strict path.relative entry containment, skip host-side imports for isolated-worker, distinguish CAPABILITY_NOT_DECLARED in route middleware); no persisted storage schema change.",
-    "payloadFingerprint": "sha256:d272db33fa256a7b653941e8a7186b854a0b189d56349f4d3a078a6ea972bcae"
+    "compatibilityReason": "Hardened _resolvePluginEntryScript in core/plugin-manager.ts with fs.realpathSync symlink containment; no persisted storage schema change.",
+    "payloadFingerprint": "sha256:63785f7f452a3576769046cd5c7fe761f4a910ec1f1a88c124ac4401d7d7a14b"
   },
   "schemas": [
     {
@@ -3333,7 +3333,7 @@
       "contract": "installed manifest, install receipt, backup, and source-package directory protocols",
       "kind": "directory-contract",
       "module": "core/plugin-manager.ts",
-      "sourceHash": "sha256:ef14e450fd4c26c9c5842eef226320fecedd70ae9f57f078ecbfa361100330ab",
+      "sourceHash": "sha256:12cf8c2264f777c5de18b7f380e8c28e9f65a65a124c2abbaa29156698ac81fe",
       "storeId": "installed-plugins"
     },
     {

@@ -263,16 +263,16 @@ export function PluginsTab() {
   const togglePluginCapability = useCallback(async (pluginId: string, capability: string, nextGranted: boolean) => {
     setPermSavingCap(capability);
     const decision = nextGranted ? 'allowed' : 'denied';
-    let previousItem: PluginCapabilityItem | null = null;
+    const previousItem = pluginPerms && pluginPerms.pluginId === pluginId
+      ? (pluginPerms.capabilities.find(item => item.capability === capability) ?? null)
+      : null;
     setPluginPerms(prev => {
       if (!prev || prev.pluginId !== pluginId) return prev;
       return {
         ...prev,
-        capabilities: prev.capabilities.map(item => {
-          if (item.capability !== capability) return item;
-          previousItem = item;
-          return { ...item, granted: nextGranted, decision };
-        }),
+        capabilities: prev.capabilities.map(item =>
+          item.capability === capability ? { ...item, granted: nextGranted, decision } : item,
+        ),
       };
     });
     try {
@@ -294,13 +294,12 @@ export function PluginsTab() {
       showToast(t('settings.autoSaved'), 'success');
     } catch (err: unknown) {
       if (previousItem) {
-        const snapshot = previousItem;
         setPluginPerms(prev => {
           if (!prev || prev.pluginId !== pluginId) return prev;
           return {
             ...prev,
             capabilities: prev.capabilities.map(item =>
-              item.capability === capability ? snapshot : item,
+              item.capability === capability ? previousItem : item,
             ),
           };
         });
@@ -309,7 +308,7 @@ export function PluginsTab() {
     } finally {
       setPermSavingCap(null);
     }
-  }, [showToast]);
+  }, [pluginPerms, showToast]);
 
   const loadDiagnostics = useCallback(async () => {
     setDiagnosticsLoading(true);

@@ -365,7 +365,15 @@ export async function execute() { return "pong"; }
 
     // Sibling path "../bad/escape.js" shares prefix "/.../b" with pluginDir "/.../b", must be rejected
     expect(pm._resolvePluginEntryScript(pluginDir, { entry: "../bad/escape.js" })).toBeNull();
+    // Symlink inside pluginDir pointing outside pluginDir must also be rejected via realpath containment
+    const symlinkEntry = path.join(pluginDir, "link-escape.js");
+    try {
+      fs.symlinkSync(path.join(siblingDir, "escape.js"), symlinkEntry);
+      expect(pm._resolvePluginEntryScript(pluginDir, { entry: "link-escape.js" })).toBeNull();
+    } catch {
+      // Skip symlink assertion on environments without symlink privilege (e.g. unprivileged Windows)
+    }
     // Valid relative path inside pluginDir resolves properly
-    expect(pm._resolvePluginEntryScript(pluginDir, { entry: "index.js" })).toBe(path.resolve(pluginDir, "index.js"));
+    expect(pm._resolvePluginEntryScript(pluginDir, { entry: "index.js" })).toBe(fs.realpathSync(path.join(pluginDir, "index.js")));
   });
 });

@@ -610,10 +610,20 @@ export class PluginManager {
       const root = path.resolve(pluginDir);
       const resolved = path.resolve(root, manifest.entry.trim());
       const rel = path.relative(root, resolved);
-      if (rel && !rel.startsWith("..") && !path.isAbsolute(rel) && fs.existsSync(resolved)) {
-        return resolved;
+      if (!rel || rel.startsWith("..") || path.isAbsolute(rel) || !fs.existsSync(resolved)) {
+        return null;
       }
-      return null;
+      try {
+        const realRoot = fs.realpathSync(root);
+        const realResolved = fs.realpathSync(resolved);
+        const realRel = path.relative(realRoot, realResolved);
+        if (!realRel || realRel.startsWith("..") || path.isAbsolute(realRel)) {
+          return null;
+        }
+        return realResolved;
+      } catch {
+        return null;
+      }
     }
     return resolvePluginEntry(pluginDir);
   }
