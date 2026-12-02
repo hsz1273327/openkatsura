@@ -1156,10 +1156,18 @@ export function createPluginsRoute(engine: any) {
 
   // ── Plugin Protocol 1.1 per-plugin capability permissions ──
   const findDeclaredCapabilities = (pluginId: string): { entry: any; version: string | null; capabilities: string[] } => {
-    const list = engine.pluginManager?.listPlugins?.() || [];
-    const match = list.find((item: any) => item?.id === pluginId && item?.source !== "builtin")
-      || list.find((item: any) => item?.id === pluginId)
-      || null;
+    const pm = engine.pluginManager;
+    let match: any = null;
+    if (typeof pm?.getPlugin === "function") {
+      match = pm.getPlugin(pluginId, { source: "community" }) || pm.getPlugin(pluginId) || null;
+    }
+    if (!match) {
+      const list = pm?.listPlugins?.() || [];
+      match = list.find((item: any) => item?.id === pluginId && item?.source === "community")
+        || list.find((item: any) => item?.id === pluginId && item?.source !== "builtin")
+        || list.find((item: any) => item?.id === pluginId)
+        || null;
+    }
     const manifestCaps = Array.isArray(match?.capabilities) ? match.capabilities : [];
     return {
       entry: match,
