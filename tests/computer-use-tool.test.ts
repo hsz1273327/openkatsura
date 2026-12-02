@@ -433,7 +433,7 @@ describe("computer tool", () => {
     expect((second.details as any).leaseId).toBe((first.details as any).leaseId);
   });
 
-  it("lets a newer session take over the active computer lease", async () => {
+  it("queues a newer session until the active computer lease stops instead of preempting it", async () => {
     const { tool, ctx } = makeTool();
     const first = await tool.execute("call-1", {
       action: "start",
@@ -445,19 +445,52 @@ describe("computer tool", () => {
       sessionManager: { getSessionFile: () => "/tmp/other-session.jsonl" },
     };
 
-    const second = await tool.execute("call-2", {
+    let secondResolved = false;
+    const secondPromise = tool.execute("call-2", {
       action: "start",
       appId: "app.notes",
       windowId: "win-1",
-    }, null, null, nextCtx);
-    const oldState = await tool.execute("call-3", {
-      action: "get_app_state",
-    }, null, null, ctx);
+    }, null, null, nextCtx).then((res) => {
+      secondResolved = true;
+      return res;
+    });
 
-    expect((second.details as any).errorCode).toBeUndefined();
-    expect((second.details as any).leaseId).not.toBe((first.details as any).leaseId);
-    expect((second.details as any).sessionPath).toBe("/tmp/other-session.jsonl");
-    expect((oldState.details as any).errorCode).toBe(COMPUTER_USE_ERRORS.LEASE_RELEASED);
+    await Promise.resolve();
+    expect(secondResolved).toBe(false);
+
+    // Active holder continues working uninterrupted and sees the queued waiter in status.
+    const status = await tool.execute("call-status", { action: "status" }, null, null, ctx);
+    expect((status.details as { status?: { queue?: { length?: number } } }).status?.queue?.length).toBe(1);
+
+    await tool.execute("call-stop", { action: "stop" }, null, null, ctx);
+    const second = await secondPromise;
+    const secondDetails = second.details as { errorCode?: string; leaseId?: string; sessionPath?: string };
+    const firstDetails = first.details as { leaseId?: string };
+
+    expect(secondDetails.errorCode).toBeUndefined();
+    expect(secondDetails.leaseId).not.toBe(firstDetails.leaseId);
+    expect(secondDetails.sessionPath).toBe("/tmp/other-session.jsonl");
+  });
+
+  it("cancels a queued tool start cleanly when its AbortSignal fires", async () => {
+    const { tool, ctx } = makeTool();
+    await tool.execute("call-1", {
+      action: "start",
+      appId: "app.notes",
+    }, null, null, ctx);
+    const nextCtx = {
+      ...ctx,
+      sessionManager: { getSessionFile: () => "/tmp/aborted-tool-session.jsonl" },
+    };
+    const controller = new AbortController();
+    const queuedStart = tool.execute("call-2", {
+      action: "start",
+      appId: "app.notes",
+    }, controller.signal, null, nextCtx);
+
+    controller.abort();
+    const abortedResult = await queuedStart;
+    expect((abortedResult.details as { errorCode?: string }).errorCode).toBe(COMPUTER_USE_ERRORS.QUEUE_ABORTED);
   });
 
   it("returns a typed error for text-only models", async () => {

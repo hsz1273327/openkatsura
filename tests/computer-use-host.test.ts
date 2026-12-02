@@ -348,25 +348,65 @@ describe("ComputerHost", () => {
     });
   });
 
-  it("allows only one active computer lease at a time", async () => {
+  it("queues concurrent sessions in strict FIFO order without preempting an active lease", async () => {
     const { host } = makeHost();
-    await host.createLease(ctx, { appId: "app.notes" });
+    const order: string[] = [];
+    const leaseA = await host.createLease(ctx, { appId: "app.notes" });
+    order.push("acquire:A");
 
-    const next = await host.createLease({
-      ...ctx,
-      sessionPath: "/tmp/other-session.jsonl",
-    }, { appId: "app.notes" });
+    let leaseBResolved = false;
+    let leaseCResolved = false;
+    const ctxB = { ...ctx, sessionPath: "/tmp/session-b.jsonl" };
+    const ctxC = { ...ctx, sessionPath: "/tmp/session-c.jsonl" };
 
-    expect(next.sessionPath).toBe("/tmp/other-session.jsonl");
-    await expect((host as any).getAppState(ctx))
-      .rejects.toMatchObject({ code: COMPUTER_USE_ERRORS.LEASE_RELEASED });
+    const promiseB = host.createLease(ctxB, { appId: "app.notes" }).then((lease) => {
+      leaseBResolved = true;
+      order.push("acquire:B");
+      return lease;
+    });
+    const promiseC = host.createLease(ctxC, { appId: "app.notes" }).then((lease) => {
+      leaseCResolved = true;
+      order.push("acquire:C");
+      return lease;
+    });
+
+    await Promise.resolve();
+    expect(leaseBResolved).toBe(false);
+    expect(leaseCResolved).toBe(false);
+
+    const statusWhileActive = await host.getStatus(ctx);
+    expect(statusWhileActive.activeLease?.leaseId).toBe(leaseA.leaseId);
+    expect(statusWhileActive.queue).toMatchObject({
+      length: 2,
+      waiters: [
+        expect.objectContaining({ position: 1, sessionPath: "/tmp/session-b.jsonl", appId: "app.notes" }),
+        expect.objectContaining({ position: 2, sessionPath: "/tmp/session-c.jsonl", appId: "app.notes" }),
+      ],
+    });
+
+    // Session A keeps running uninterrupted until it explicitly stops.
+    const snapshotA = await host.getAppState(ctx, leaseA.leaseId);
+    expect(snapshotA.leaseId).toBe(leaseA.leaseId);
+
+    order.push("stop:A");
+    await host.stop(ctx, leaseA.leaseId);
+    const leaseB = await promiseB;
+    expect(leaseB.sessionPath).toBe("/tmp/session-b.jsonl");
+    expect(leaseCResolved).toBe(false);
+
+    order.push("stop:B");
+    await host.stop(ctxB, leaseB.leaseId);
+    const leaseC = await promiseC;
+    expect(leaseC.sessionPath).toBe("/tmp/session-c.jsonl");
+
+    expect(order).toEqual(["acquire:A", "stop:A", "acquire:B", "stop:B", "acquire:C"]);
   });
 
-  it("waits for provider cleanup before replacing an active lease", async () => {
+  it("waits for provider cleanup to complete before promoting the next queued waiter", async () => {
     const provider = createMockComputerProvider({ providerId: "mock" });
     const originalCreateLease = provider.createLease;
     let createLeaseCalls = 0;
-    let finishStop = null;
+    let finishStop: (() => void) | null = null;
     let cleanupFinished = false;
     (provider as any).createLease = vi.fn(async (...args: any[]) => {
       createLeaseCalls += 1;
@@ -382,21 +422,83 @@ describe("ComputerHost", () => {
       };
     }));
     const { host } = makeHost(provider);
-    await host.createLease(ctx, { appId: "app.notes" });
+    const leaseA = await host.createLease(ctx, { appId: "app.notes" });
 
     const nextLeasePromise = host.createLease({
       ...ctx,
       sessionPath: "/tmp/other-session.jsonl",
     }, { appId: "app.notes" });
+    const stopPromise = host.stop(ctx, leaseA.leaseId);
+    await Promise.resolve();
     await Promise.resolve();
 
     expect(provider.createLease).toHaveBeenCalledTimes(1);
-    finishStop();
+    finishStop?.();
+    await stopPromise;
     const next = await nextLeasePromise;
 
     expect(next.sessionPath).toBe("/tmp/other-session.jsonl");
     expect(provider.stop).toHaveBeenCalledOnce();
     expect(provider.createLease).toHaveBeenCalledTimes(2);
+  });
+
+  it("supports AbortSignal cancellation and queue wait timeouts without disturbing the active holder", async () => {
+    const { host } = makeHost();
+    const leaseA = await host.createLease(ctx, { appId: "app.notes" });
+    const controller = new AbortController();
+
+    const abortedWait = host.createLease(
+      { ...ctx, sessionPath: "/tmp/aborted-waiter.jsonl", signal: controller.signal },
+      { appId: "app.notes" },
+    );
+    const timedOutWait = host.createLease(
+      { ...ctx, sessionPath: "/tmp/timeout-waiter.jsonl" },
+      { appId: "app.notes", queueTimeoutMs: 25 },
+    );
+    const survivingWait = host.createLease(
+      { ...ctx, sessionPath: "/tmp/surviving-waiter.jsonl" },
+      { appId: "app.notes" },
+    );
+
+    controller.abort();
+    await expect(abortedWait).rejects.toMatchObject({ code: COMPUTER_USE_ERRORS.QUEUE_ABORTED });
+    await expect(timedOutWait).rejects.toMatchObject({ code: COMPUTER_USE_ERRORS.QUEUE_TIMEOUT });
+
+    // Active holder still works normally
+    const snapshotA = await host.getAppState(ctx, leaseA.leaseId);
+    expect(snapshotA.leaseId).toBe(leaseA.leaseId);
+
+    // Aborting session A promotes the surviving waiter cleanly
+    host.abortSession(ctx.sessionPath);
+    const promoted = await survivingWait;
+    expect(promoted.sessionPath).toBe("/tmp/surviving-waiter.jsonl");
+  });
+
+  it("cancels pending queue waiters on abortSession and host.dispose()", async () => {
+    const { host } = makeHost();
+    await host.createLease(ctx, { appId: "app.notes" });
+
+    const ctxB = { ...ctx, sessionPath: "/tmp/queued-b.jsonl" };
+    const ctxC = { ...ctx, sessionPath: "/tmp/queued-c.jsonl" };
+    const waitB = host.createLease(ctxB, { appId: "app.notes" });
+    const waitC = host.createLease(ctxC, { appId: "app.notes" });
+
+    host.abortSession(ctxB.sessionPath);
+    await expect(waitB).rejects.toMatchObject({ code: COMPUTER_USE_ERRORS.QUEUE_ABORTED });
+
+    await host.dispose();
+    await expect(waitC).rejects.toMatchObject({ code: COMPUTER_USE_ERRORS.QUEUE_ABORTED });
+  });
+
+  it("allows the active owner to switch target apps cleanly without queuing behind itself", async () => {
+    const { host } = makeHost();
+    const first = await host.createLease(ctx, { appId: "app.notes" });
+    const switched = await host.createLease(ctx, { appId: "app.terminal" });
+
+    expect(switched.leaseId).not.toBe(first.leaseId);
+    expect(switched.appId).toBe("app.terminal");
+    await expect(host.getAppState(ctx, first.leaseId))
+      .rejects.toMatchObject({ code: COMPUTER_USE_ERRORS.LEASE_RELEASED });
   });
 
   it("reuses the active lease for the same session and target", async () => {
