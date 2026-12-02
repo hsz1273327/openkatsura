@@ -3,10 +3,31 @@ import { hanaFetch } from '../api';
 import { t } from '../helpers';
 import { SettingsSection } from '../components/SettingsSection';
 import { SettingsRow } from '../components/SettingsRow';
-import { Toggle } from '@/ui';
+import { Button, ConfirmDialog, Toggle } from '@/ui';
 import { useSettingsStore } from '../store';
 import { updateSettingsSnapshot } from '../actions';
 import styles from '../Settings.module.css';
+
+interface LinuxDiagnostics {
+  pythonExecutable?: string | null;
+  sessionType?: string | null;
+  atspi?: boolean;
+  hasAtspi?: boolean;
+  waylandDisplay?: boolean;
+  x11Display?: boolean;
+  portal?: {
+    connected?: boolean;
+    portalPresent?: boolean;
+    interfaces?: string[];
+  };
+  screenshotBackends?: string[];
+  inputBackends?: string[];
+  commands?: Record<string, boolean>;
+  hasPortalScreenshot?: boolean;
+  hasPortalRemoteDesktop?: boolean;
+  hasXdotool?: boolean;
+  hasPortalRestoreToken?: boolean;
+}
 
 interface ComputerProviderStatus {
   providerId: string;
@@ -14,6 +35,10 @@ interface ComputerProviderStatus {
     available?: boolean;
     reason?: string;
     error?: string;
+    sessionType?: string | null;
+    desktop?: string | null;
+    inputAuthorized?: boolean;
+    diagnostics?: LinuxDiagnostics;
     permissions?: Array<{ name?: string; granted?: boolean }>;
   };
 }
@@ -22,6 +47,7 @@ interface ComputerUseStatusResponse {
   selectedProviderId?: string | null;
   status?: {
     enabled?: boolean;
+    platform?: string;
     activeLease?: {
       leaseId?: string;
       agentId?: string | null;
@@ -31,6 +57,9 @@ interface ComputerUseStatusResponse {
   } | null;
   settings?: {
     enabled?: boolean;
+    allow_linux_input_injection?: boolean;
+    linux_input_prompted?: boolean;
+    linux_portal_restore_token?: string | null;
     app_approvals?: Array<{ providerId: string; appId: string; appName?: string }>;
   };
 }
@@ -68,7 +97,9 @@ export function ComputerUseSection() {
   const [loading, setLoading] = useState(() => !snapshotComputerUse);
   const [saving, setSaving] = useState(false);
   const [requesting, setRequesting] = useState(false);
+  const [linuxAuthModalOpen, setLinuxAuthModalOpen] = useState(false);
   const showToast = useSettingsStore((state) => state.showToast);
+  const platformName = useSettingsStore((state) => state.platformName);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -101,14 +132,65 @@ export function ComputerUseSection() {
     return data?.status?.providers?.find((provider) => provider.providerId === id) || null;
   }, [data]);
 
+  const isLinux = platformName === 'linux'
+    || data?.selectedProviderId === 'linux:atspi'
+    || data?.status?.platform === 'linux';
+
   // data 未到位时传 undefined 给 Toggle，走加载态；加载完成后用真实 boolean。
   const enabled = data ? data.settings?.enabled === true : undefined;
+  const allowLinuxInput = data ? data.settings?.allow_linux_input_injection === true : undefined;
   const available = selectedProvider?.status?.available === true;
   const availabilityIssue = selectedProvider?.status?.reason || selectedProvider?.status?.error || '';
   const permissions = selectedProvider?.status?.permissions || [];
   const permissionText = permissions.length > 0
     ? permissions.map((p) => `${p.name || 'permission'}:${p.granted ? 'ok' : 'missing'}`).join(' · ')
     : t('settings.computerUse.permissionsEmpty');
+  const inputInjectionPerm = permissions.find((p) => p.name === 'input-injection');
+  const linuxInputGranted = allowLinuxInput === true && (
+    selectedProvider?.status?.inputAuthorized === true || inputInjectionPerm?.granted === true
+  );
+  const linuxInputStatusText = allowLinuxInput !== true
+    ? t('settings.computerUse.linuxInputDisabled')
+    : enabled !== true
+      ? t('settings.computerUse.linuxInputAllowed')
+      : linuxInputGranted
+        ? t('settings.computerUse.linuxInputAuthorized')
+        : t('settings.computerUse.linuxInputNeedsPortal');
+  const linuxDiag = selectedProvider?.status?.diagnostics;
+  const hasAtspiDiag = Boolean(linuxDiag?.atspi ?? linuxDiag?.hasAtspi);
+  const linuxDiagSummary = useMemo(() => {
+    if (!isLinux) return '';
+    if (!linuxDiag) {
+      return enabled === true ? t('settings.computerUse.permissionsEmpty') : t('settings.computerUse.linuxDiagnosticsPending');
+    }
+    const parts: string[] = [];
+    const sessionType = selectedProvider?.status?.sessionType || linuxDiag.sessionType || '';
+    if (sessionType) parts.push(sessionType);
+    parts.push(`AT-SPI:${hasAtspiDiag ? 'ok' : 'missing'}`);
+    const portalInterfaces = linuxDiag.portal?.interfaces || [];
+    const hasPortalScreenshot = Boolean(
+      linuxDiag.hasPortalScreenshot
+      || portalInterfaces.includes('org.freedesktop.portal.Screenshot')
+      || linuxDiag.screenshotBackends?.includes('portal-screenshot'),
+    );
+    const hasPortalRemoteDesktop = Boolean(
+      linuxDiag.hasPortalRemoteDesktop
+      || portalInterfaces.includes('org.freedesktop.portal.RemoteDesktop')
+      || linuxDiag.inputBackends?.includes('portal-remotedesktop'),
+    );
+    const hasRestoreToken = Boolean(
+      linuxDiag.hasPortalRestoreToken || data?.settings?.linux_portal_restore_token,
+    );
+    if (sessionType === 'wayland' || linuxDiag.waylandDisplay) {
+      parts.push(`PortalScreenshot:${hasPortalScreenshot ? 'ok' : 'missing'}`);
+      parts.push(`PortalInput:${hasPortalRemoteDesktop ? 'ok' : 'missing'}`);
+      if (hasRestoreToken) parts.push('restoreToken:saved');
+    } else if (sessionType === 'x11' || linuxDiag.x11Display) {
+      const hasXdotool = Boolean(linuxDiag.commands?.xdotool ?? linuxDiag.hasXdotool);
+      parts.push(`xdotool:${hasXdotool ? 'ok' : 'missing'}`);
+    }
+    return parts.join(' · ');
+  }, [data?.settings?.linux_portal_restore_token, enabled, hasAtspiDiag, isLinux, linuxDiag, selectedProvider?.status?.sessionType]);
   const approvals = data?.settings?.app_approvals || [];
   const approvalsText = approvals.length > 0
     ? approvals.map((item) => item.appName || item.appId).join(' · ')
@@ -118,14 +200,14 @@ export function ComputerUseSection() {
     ? activeLease.appId || activeLease.agentId || activeLease.leaseId || t('settings.computerUse.active')
     : t('settings.computerUse.idle');
 
-  const saveEnabled = async (next: boolean) => {
+  const saveSettingsPatch = async (patch: Record<string, unknown>) => {
     if (!data) return;
     setSaving(true);
     try {
       const res = await hanaFetch('/api/preferences/computer-use', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ settings: { enabled: next } }),
+        body: JSON.stringify({ settings: patch }),
       });
       const body = await res.json();
       const nextData = {
@@ -145,13 +227,19 @@ export function ComputerUseSection() {
     }
   };
 
-  const requestPermissions = async () => {
+  const requestPermissions = async (options: { prompt?: boolean; requestInputInjection?: boolean } = {}) => {
     setRequesting(true);
     try {
       await hanaFetch('/api/preferences/computer-use/request-permissions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ providerId: data?.selectedProviderId || undefined }),
+        body: JSON.stringify({
+          providerId: data?.selectedProviderId || undefined,
+          ...(typeof options.prompt === 'boolean' ? { prompt: options.prompt } : {}),
+          ...(typeof options.requestInputInjection === 'boolean'
+            ? { requestInputInjection: options.requestInputInjection }
+            : {}),
+        }),
       });
       await load();
     } catch (err: unknown) {
@@ -160,6 +248,51 @@ export function ComputerUseSection() {
     } finally {
       setRequesting(false);
     }
+  };
+
+  const handleToggleEnabled = async (next: boolean) => {
+    if (!data) return;
+    if (next && isLinux && data.settings?.linux_input_prompted !== true) {
+      setLinuxAuthModalOpen(true);
+      return;
+    }
+    await saveSettingsPatch({ enabled: next });
+  };
+
+  const handleConfirmLinuxAuthorizeAndEnable = async () => {
+    setLinuxAuthModalOpen(false);
+    await saveSettingsPatch({
+      enabled: true,
+      allow_linux_input_injection: true,
+      linux_input_prompted: true,
+    });
+    await requestPermissions({ prompt: true, requestInputInjection: true });
+  };
+
+  const handleEnableLinuxBasicOnly = async () => {
+    setLinuxAuthModalOpen(false);
+    await saveSettingsPatch({
+      enabled: true,
+      allow_linux_input_injection: false,
+      linux_input_prompted: true,
+    });
+  };
+
+  const handleToggleLinuxInputAuth = async (next: boolean) => {
+    if (!data) return;
+    if (next) {
+      await saveSettingsPatch({
+        allow_linux_input_injection: true,
+        linux_input_prompted: true,
+      });
+      await requestPermissions({ prompt: true, requestInputInjection: true });
+      return;
+    }
+    await saveSettingsPatch({
+      allow_linux_input_injection: false,
+      linux_portal_restore_token: null,
+      linux_input_prompted: true,
+    });
   };
 
   const refreshButton = (
@@ -176,7 +309,7 @@ export function ComputerUseSection() {
   const permissionsButton = (
     <button
       className={styles['settings-save-btn-sm']}
-      onClick={requestPermissions}
+      onClick={() => requestPermissions()}
       disabled={requesting || loading}
       style={{ minWidth: 120 }}
     >
@@ -185,45 +318,100 @@ export function ComputerUseSection() {
   );
 
   return (
-    <SettingsSection
-      title={t('settings.computerUse.title')}
-      description={t('settings.computerUse.description')}
-      context={refreshButton}
-    >
-      <SettingsSection.Warning data-testid="computer-use-experimental-warning">
-        {t('settings.computerUse.experimentalWarning')}
-      </SettingsSection.Warning>
-      <SettingsRow
-        label={t('settings.computerUse.enabled')}
-        hint={t('settings.computerUse.enabledHint')}
-        control={<Toggle on={enabled} onChange={(next) => saveEnabled(next)} disabled={saving} />}
-      />
-      <SettingsRow
-        label={t('settings.computerUse.provider')}
-        control={<StatusText ok={!!data?.selectedProviderId} text={data?.selectedProviderId || '-'} />}
-      />
-      <SettingsRow
-        label={t('settings.computerUse.availability')}
-        hint={availabilityIssue || undefined}
-        control={<StatusText ok={available} text={available ? t('settings.computerUse.available') : t('settings.computerUse.unavailable')} />}
-      />
-      <SettingsRow
-        label={t('settings.computerUse.permissions')}
-        hint={t('settings.computerUse.permissionsHint')}
-        control={permissionsButton}
-      />
-      <SettingsRow
-        label={t('settings.computerUse.permissionsStatus')}
-        control={<StatusText ok={permissions.every((p) => p.granted !== false)} text={permissionText} />}
-      />
-      <SettingsRow
-        label={t('settings.computerUse.approvals')}
-        control={<StatusText ok={approvals.length > 0} text={approvalsText} />}
-      />
-      <SettingsRow
-        label={t('settings.computerUse.activeSession')}
-        control={<StatusText ok={!activeLease} text={activeLeaseText} />}
-      />
-    </SettingsSection>
+    <>
+      <SettingsSection
+        title={t('settings.computerUse.title')}
+        description={t('settings.computerUse.description')}
+        context={refreshButton}
+      >
+        <SettingsSection.Warning data-testid="computer-use-experimental-warning">
+          {t('settings.computerUse.experimentalWarning')}
+        </SettingsSection.Warning>
+        <SettingsRow
+          label={t('settings.computerUse.enabled')}
+          hint={t('settings.computerUse.enabledHint')}
+          control={<Toggle on={enabled} onChange={handleToggleEnabled} disabled={saving} />}
+        />
+        {isLinux && (
+          <SettingsRow
+            label={t('settings.computerUse.linuxInputAuth')}
+            hint={t('settings.computerUse.linuxInputAuthHint')}
+            control={(
+              <span className={styles['computer-use-control-group']}>
+                <StatusText ok={linuxInputGranted} text={linuxInputStatusText} />
+                <Toggle
+                  on={allowLinuxInput}
+                  onChange={handleToggleLinuxInputAuth}
+                  disabled={saving || requesting}
+                />
+              </span>
+            )}
+          />
+        )}
+        <SettingsRow
+          label={t('settings.computerUse.provider')}
+          control={<StatusText ok={!!data?.selectedProviderId} text={data?.selectedProviderId || '-'} />}
+        />
+        <SettingsRow
+          label={t('settings.computerUse.availability')}
+          hint={availabilityIssue || undefined}
+          control={<StatusText ok={available} text={available ? t('settings.computerUse.available') : t('settings.computerUse.unavailable')} />}
+        />
+        {isLinux && (
+          <SettingsRow
+            label={t('settings.computerUse.linuxDiagnostics')}
+            control={(
+              <StatusText
+                ok={hasAtspiDiag}
+                text={linuxDiagSummary || t('settings.computerUse.permissionsEmpty')}
+              />
+            )}
+          />
+        )}
+        <SettingsRow
+          label={t('settings.computerUse.permissions')}
+          hint={isLinux ? t('settings.computerUse.linuxPermissionsHint') : t('settings.computerUse.permissionsHint')}
+          control={permissionsButton}
+        />
+        <SettingsRow
+          label={t('settings.computerUse.permissionsStatus')}
+          control={<StatusText ok={permissions.every((p) => p.granted !== false)} text={permissionText} />}
+        />
+        <SettingsRow
+          label={t('settings.computerUse.approvals')}
+          control={<StatusText ok={approvals.length > 0} text={approvalsText} />}
+        />
+        <SettingsRow
+          label={t('settings.computerUse.activeSession')}
+          control={<StatusText ok={!activeLease} text={activeLeaseText} />}
+        />
+      </SettingsSection>
+
+      <ConfirmDialog
+        open={linuxAuthModalOpen}
+        scope="window"
+        title={t('settings.computerUse.linuxAuthPromptTitle')}
+        confirmLabel={t('settings.computerUse.linuxAuthAuthorizeAndEnable')}
+        cancelLabel={t('common.cancel')}
+        busy={saving || requesting}
+        onConfirm={handleConfirmLinuxAuthorizeAndEnable}
+        onCancel={() => setLinuxAuthModalOpen(false)}
+      >
+        <div className={styles['computer-use-modal-body']} data-testid="linux-auth-prompt-dialog">
+          <p>{t('settings.computerUse.linuxAuthPromptBody')}</p>
+          <p className={styles['computer-use-modal-note']}>{t('settings.computerUse.linuxAuthPromptHint')}</p>
+          <div className={styles['computer-use-modal-secondary']}>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={saving || requesting}
+              onClick={handleEnableLinuxBasicOnly}
+            >
+              {t('settings.computerUse.linuxAuthEnableBasicOnly')}
+            </Button>
+          </div>
+        </div>
+      </ConfirmDialog>
+    </>
   );
 }

@@ -515,7 +515,7 @@ export function createPreferencesRoute(engine: any, options: Record<string, any>
   route.put("/preferences/computer-use", async (c) => {
     try {
       if (!isComputerUsePlatformSupported(platform)) {
-        return c.json({ error: "Computer Use is not supported on Linux Preview." }, 400);
+        return c.json({ error: "Computer Use is not supported on this platform." }, 400);
       }
       const body = await safeJson(c);
       if (!body || typeof body !== "object") {
@@ -536,11 +536,17 @@ export function createPreferencesRoute(engine: any, options: Record<string, any>
   route.post("/preferences/computer-use/request-permissions", async (c) => {
     try {
       if (!isComputerUsePlatformSupported(platform)) {
-        return c.json({ error: "Computer Use is not supported on Linux Preview." }, 400);
+        return c.json({ error: "Computer Use is not supported on this platform." }, 400);
       }
       const body = await safeJson(c);
       const providerId = body && typeof body === "object" ? body.providerId || null : null;
-      const result = await engine.getComputerHost?.()?.requestPermissions?.({}, providerId);
+      const permissionCtx: Record<string, unknown> = {};
+      if (body && typeof body === "object") {
+        if (typeof body.prompt === "boolean") permissionCtx.prompt = body.prompt;
+        if (typeof body.requestInputInjection === "boolean") permissionCtx.requestInputInjection = body.requestInputInjection;
+        if (typeof body.restoreToken === "string" || body.restoreToken === null) permissionCtx.restoreToken = body.restoreToken;
+      }
+      const result = await engine.getComputerHost?.()?.requestPermissions?.(permissionCtx, providerId);
       emitAppEvent(engine, "computer-use-permissions-requested", { providerId: providerId || result?.providerId || null });
       return c.json({ ok: true, result });
     } catch (err) {
@@ -551,7 +557,7 @@ export function createPreferencesRoute(engine: any, options: Record<string, any>
   route.post("/preferences/computer-use/approvals", async (c) => {
     try {
       if (!isComputerUsePlatformSupported(platform)) {
-        return c.json({ error: "Computer Use is not supported on Linux Preview." }, 400);
+        return c.json({ error: "Computer Use is not supported on this platform." }, 400);
       }
       const body = await safeJson(c);
       if (!body || typeof body !== "object") {
@@ -568,7 +574,7 @@ export function createPreferencesRoute(engine: any, options: Record<string, any>
   route.delete("/preferences/computer-use/approvals", async (c) => {
     try {
       if (!isComputerUsePlatformSupported(platform)) {
-        return c.json({ error: "Computer Use is not supported on Linux Preview." }, 400);
+        return c.json({ error: "Computer Use is not supported on this platform." }, 400);
       }
       const body = await safeJson(c);
       if (!body || typeof body !== "object") {

@@ -185,11 +185,11 @@ describe('ExperimentsTab', () => {
     });
   });
 
-  it('hides Computer Use on Linux preview', () => {
+  it('shows Computer Use on Linux', () => {
     useSettingsStore.setState({ platformName: 'linux', showToast: vi.fn() } as never);
 
     render(React.createElement(ExperimentsTab));
 
-    expect(screen.queryByText('settings.computerUse.title')).toBeNull();
+    expect(screen.getByText('settings.computerUse.title')).toBeTruthy();
   });
 });

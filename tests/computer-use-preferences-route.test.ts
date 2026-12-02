@@ -150,6 +150,27 @@ describe("Computer Use preference routes", () => {
     expect(engine.computerHost.requestPermissions).toHaveBeenCalledWith({}, "mock");
   });
 
+  it("forwards Linux portal permission prompt and input-injection flags", async () => {
+    const engine = makeEngine();
+    const app = makeApp(engine, { platform: "linux" });
+
+    const res = await app.request("/api/preferences/computer-use/request-permissions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        providerId: "linux:atspi",
+        prompt: true,
+        requestInputInjection: true,
+      }),
+    });
+
+    expect(res.status).toBe(200);
+    expect(engine.computerHost.requestPermissions).toHaveBeenCalledWith(
+      { prompt: true, requestInputInjection: true },
+      "linux:atspi",
+    );
+  });
+
   it("exposes Computer Use on Linux with linux:atspi as default provider", async () => {
     const engine = makeEngine({
       computerUseSettings: {

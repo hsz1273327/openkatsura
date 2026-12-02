@@ -1873,6 +1873,9 @@ export class HanaEngine {
       this._computerProviders.register(createWindowsUiaProvider());
       this._computerProviders.register(createLinuxAtspiProvider({
         getSettings: () => this.getComputerUseSettings(),
+        onRestoreTokenUpdate: (token) => {
+          this._prefs.setComputerUseSettings({ linux_portal_restore_token: token ?? null });
+        },
       }));
       this._computerHost = new ComputerHost({
         providers: this._computerProviders,
