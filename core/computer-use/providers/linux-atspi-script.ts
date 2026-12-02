@@ -1321,6 +1321,598 @@ def launch_target_app(target):
     }
 
 
+PRIMARY_ACTION_NAMES = ("click", "press", "activate", "toggle", "open", "jump", "select")
+SECONDARY_ACTION_NAMES = ("menu", "popup-menu", "context-menu", "right-click", "secondary")
+
+XKB_MODIFIER_KEYSYMS = {
+    "ctrl": 0xFFE3,       # Control_L
+    "control": 0xFFE3,
+    "shift": 0xFFE1,      # Shift_L
+    "alt": 0xFFE9,        # Alt_L
+    "super": 0xFFEB,      # Super_L
+    "meta": 0xFFEB,
+}
+
+XKB_KEYSYMS = {
+    "return": 0xFF0D,
+    "enter": 0xFF0D,
+    "tab": 0xFF09,
+    "escape": 0xFF1B,
+    "esc": 0xFF1B,
+    "backspace": 0xFF08,
+    "delete": 0xFFFF,
+    "space": 0x0020,
+    " ": 0x0020,
+    "home": 0xFF50,
+    "left": 0xFF51,
+    "up": 0xFF52,
+    "right": 0xFF53,
+    "down": 0xFF54,
+    "pageup": 0xFF55,
+    "page_up": 0xFF55,
+    "prior": 0xFF55,
+    "pagedown": 0xFF56,
+    "page_down": 0xFF56,
+    "next": 0xFF56,
+    "end": 0xFF57,
+    "insert": 0xFF63,
+    "f1": 0xFFBE,
+    "f2": 0xFFBF,
+    "f3": 0xFFC0,
+    "f4": 0xFFC1,
+    "f5": 0xFFC2,
+    "f6": 0xFFC3,
+    "f7": 0xFFC4,
+    "f8": 0xFFC5,
+    "f9": 0xFFC6,
+    "f10": 0xFFC7,
+    "f11": 0xFFC8,
+    "f12": 0xFFC9,
+}
+
+XDOTOOL_KEY_MAP = {
+    "ctrl": "ctrl",
+    "control": "ctrl",
+    "shift": "shift",
+    "alt": "alt",
+    "super": "super",
+    "meta": "super",
+    "return": "Return",
+    "enter": "Return",
+    "tab": "Tab",
+    "escape": "Escape",
+    "esc": "Escape",
+    "backspace": "BackSpace",
+    "delete": "Delete",
+    "space": "space",
+    "home": "Home",
+    "left": "Left",
+    "up": "Up",
+    "right": "Right",
+    "down": "Down",
+    "pageup": "Prior",
+    "page_up": "Prior",
+    "pagedown": "Next",
+    "page_down": "Next",
+    "end": "End",
+    "insert": "Insert",
+}
+
+
+def find_element_by_id(window, element_id):
+    raw = str(element_id or "").strip()
+    if raw.startswith("atspi:"):
+        raw = raw[6:]
+    parts = [p for p in raw.split(".") if p != ""]
+    if not parts or parts[0] != "0":
+        return None
+    node = window
+    for seg in parts[1:]:
+        if not seg.isdigit():
+            return None
+        idx = int(seg)
+        try:
+            count = int(node.get_child_count())
+            if idx < 0 or idx >= count:
+                return None
+            node = node.get_child_at_index(idx)
+        except Exception:
+            return None
+        if node is None:
+            return None
+    return node
+
+
+def bounds_are_usable(bounds):
+    if not isinstance(bounds, dict):
+        return False
+    for k in ("x", "y", "width", "height"):
+        val = bounds.get(k)
+        if val is None:
+            return False
+        try:
+            num = float(val)
+        except Exception:
+            return False
+        if not (num == num):  # NaN check
+            return False
+    return True
+
+
+def test_element_matches_snapshot(el, snapshot, atspi_mod):
+    if not isinstance(snapshot, dict):
+        return {"ok": False, "reason": "missing-snapshot-element"}
+    try:
+        role = (el.get_role_name() or "").strip()
+    except Exception:
+        role = ""
+    try:
+        label = (el.get_name() or "").strip()
+    except Exception:
+        label = ""
+    accessible_id = safe_accessible_id(el)
+
+    exp_role = str(snapshot.get("role") or "").strip()
+    if exp_role and exp_role != role:
+        return {"ok": False, "reason": "role-mismatch", "expected": exp_role, "actual": role}
+    exp_acc_id = str(snapshot.get("accessibleId") or "").strip()
+    if exp_acc_id and exp_acc_id != accessible_id:
+        return {"ok": False, "reason": "accessible-id-mismatch", "expected": exp_acc_id, "actual": accessible_id}
+    exp_label = str(snapshot.get("label") or "").strip()
+    if exp_label and exp_label != label:
+        return {"ok": False, "reason": "label-mismatch", "expected": exp_label, "actual": label}
+
+    has_stable_text = bool(exp_acc_id or exp_label)
+    exp_bounds = snapshot.get("bounds")
+    if not has_stable_text and exp_bounds is not None:
+        current = safe_bounds(el, atspi_mod)
+        if not bounds_are_usable(exp_bounds) or not bounds_are_usable(current):
+            return {"ok": False, "reason": "bounds-unavailable", "expected": exp_bounds, "actual": current}
+        ex = float(exp_bounds["x"]) + float(exp_bounds["width"]) / 2.0
+        ey = float(exp_bounds["y"]) + float(exp_bounds["height"]) / 2.0
+        cx = float(current["x"]) + float(current["width"]) / 2.0
+        cy = float(current["y"]) + float(current["height"]) / 2.0
+        dist = ((ex - cx) ** 2 + (ey - cy) ** 2) ** 0.5
+        tolerance = max(48.0, max(float(exp_bounds["width"]), float(exp_bounds["height"])) * 0.75)
+        if dist > tolerance:
+            return {"ok": False, "reason": "bounds-mismatch", "expected": exp_bounds, "actual": current}
+
+    return {"ok": True}
+
+
+def stale_snapshot_result(action, match):
+    return {
+        "ok": False,
+        "errorCode": "STALE_SNAPSHOT",
+        "message": "Element no longer matches the latest AT-SPI snapshot. Refresh app state before retrying.",
+        "details": {
+            "action": action.get("type"),
+            "elementId": action.get("elementId"),
+            "snapshotId": action.get("snapshotId"),
+            "reason": match.get("reason"),
+            "expected": match.get("expected"),
+            "actual": match.get("actual"),
+        },
+    }
+
+
+def invoke_element_action(el, preferred_names, allow_default_fallback=True):
+    ai = el.get_action_iface()
+    if not ai:
+        return False, None
+    n = int(ai.get_n_actions())
+    if n <= 0:
+        return False, None
+    actions = []
+    for k in range(n):
+        actions.append((k, (ai.get_name(k) or "").strip().lower()))
+    for pref in preferred_names:
+        for idx, name in actions:
+            if name == pref or pref in name:
+                if ai.do_action(idx):
+                    return True, f"Action:{name or idx}"
+    if allow_default_fallback:
+        for idx, name in actions:
+            if any(sec in name for sec in SECONDARY_ACTION_NAMES):
+                continue
+            if ai.do_action(idx):
+                return True, f"Action:{name or idx}"
+    return False, None
+
+
+def set_element_value(el, text):
+    et = None
+    try:
+        et = el.get_editable_text_iface()
+    except Exception:
+        et = None
+    if et is not None:
+        try:
+            if hasattr(et, "set_text_contents") and et.set_text_contents(text):
+                return True, "EditableText:set_text_contents"
+        except Exception:
+            pass
+        try:
+            ti = el.get_text_iface()
+            if ti is not None:
+                count = int(ti.get_character_count())
+                if count > 0:
+                    et.delete_text(0, count)
+            et.insert_text(0, text, len(text.encode("utf-8")))
+            return True, "EditableText:insert_text"
+        except Exception:
+            pass
+    try:
+        vi = el.get_value_iface()
+    except Exception:
+        vi = None
+    if vi is not None:
+        try:
+            vi.set_current_value(float(text))
+            return True, "Value:set_current_value"
+        except Exception:
+            pass
+    return False, None
+
+
+def scroll_element(el, atspi_mod, direction, amount):
+    direction = str(direction or "").strip().lower()
+    try:
+        steps = max(1, min(50, int(float(amount if amount is not None else 3))))
+    except (TypeError, ValueError):
+        steps = 3
+    try:
+        vi = el.get_value_iface()
+    except Exception:
+        vi = None
+    if vi is not None:
+        try:
+            cur = float(vi.get_current_value())
+            min_v = float(vi.get_minimum_value())
+            max_v = float(vi.get_maximum_value())
+            inc = float(vi.get_minimum_increment() or 0) or max(1.0, (max_v - min_v) * 0.1)
+            delta = inc * steps
+            nxt = cur + delta if direction in ("down", "right") else cur - delta
+            nxt = max(min_v, min(max_v, nxt))
+            vi.set_current_value(nxt)
+            return True, "Value:scroll"
+        except Exception:
+            pass
+    dir_actions = {
+        "down": ("scroll-down", "next", "page-down"),
+        "up": ("scroll-up", "previous", "page-up"),
+        "left": ("scroll-left",),
+        "right": ("scroll-right",),
+    }
+    ok, pat = invoke_element_action(el, dir_actions.get(direction, ()), allow_default_fallback=False)
+    if ok:
+        return True, pat
+    try:
+        comp = el.get_component_iface()
+        if comp is not None and hasattr(comp, "scroll_to"):
+            scroll_type = getattr(getattr(atspi_mod, "ScrollType", None), "ANYWHERE", 4)
+            if comp.scroll_to(scroll_type):
+                return True, "Component:scroll_to"
+    except Exception:
+        pass
+    return False, None
+
+
+def normalize_key_combo(key_expr):
+    tokens = [part.strip() for part in str(key_expr or "").split("+") if part.strip()]
+    modifiers = []
+    keys = []
+    for tok in tokens:
+        lower = tok.lower()
+        if lower in XKB_MODIFIER_KEYSYMS:
+            modifiers.append(lower)
+        else:
+            keys.append(tok)
+    return modifiers, keys
+
+
+def key_token_to_keysym(tok):
+    lower = tok.lower()
+    if lower in XKB_KEYSYMS:
+        return XKB_KEYSYMS[lower]
+    if len(tok) == 1:
+        cp = ord(tok)
+        if 0x20 <= cp <= 0x7E or 0xA0 <= cp <= 0xFF:
+            return cp
+        return 0x01000000 | cp
+    if lower.startswith("f") and lower[1:].isdigit():
+        num = int(lower[1:])
+        if 1 <= num <= 12:
+            return 0xFFBD + num
+    return None
+
+
+def send_wayland_portal_key(gio_mod, glib_mod, key_expr, restore_token=None):
+    if not gio_mod or not glib_mod:
+        return False, "gio-unavailable", None
+    modifiers, keys = normalize_key_combo(key_expr)
+    if not keys and not modifiers:
+        return False, "empty-key", None
+    mod_syms = [XKB_MODIFIER_KEYSYMS[m] for m in modifiers]
+    key_syms = [key_token_to_keysym(k) for k in keys]
+    if any(sym is None for sym in key_syms):
+        return False, f"unsupported-keysym:{key_expr}", None
+
+    bus = gio_mod.bus_get_sync(gio_mod.BusType.SESSION, None)
+    session_token = f"katsura_key_{uuid.uuid4().hex[:12]}"
+    code, res = call_portal_and_wait(
+        bus,
+        gio_mod,
+        glib_mod,
+        "org.freedesktop.portal.RemoteDesktop",
+        "CreateSession",
+        lambda req_token: glib_mod.Variant(
+            "(a{sv})",
+            ({
+                "handle_token": glib_mod.Variant("s", req_token),
+                "session_handle_token": glib_mod.Variant("s", session_token),
+            },),
+        ),
+        "(o)",
+        timeout_ms=10000,
+    )
+    if code != 0 or not res.get("session_handle"):
+        return False, "portal-create-session-failed", None
+
+    session_handle = res["session_handle"]
+    try:
+        def build_select(req_token):
+            opts = {
+                "handle_token": glib_mod.Variant("s", req_token),
+                "types": glib_mod.Variant("u", 3),
+                "persist_mode": glib_mod.Variant("u", 2),
+            }
+            if restore_token:
+                opts["restore_token"] = glib_mod.Variant("s", str(restore_token))
+            return glib_mod.Variant("(oa{sv})", (session_handle, opts))
+
+        code, _ = call_portal_and_wait(
+            bus, gio_mod, glib_mod, "org.freedesktop.portal.RemoteDesktop", "SelectDevices", build_select, "(o)", timeout_ms=10000
+        )
+        if code != 0:
+            return False, "portal-select-devices-failed", None
+
+        code, start_res = call_portal_and_wait(
+            bus,
+            gio_mod,
+            glib_mod,
+            "org.freedesktop.portal.RemoteDesktop",
+            "Start",
+            lambda req_token: glib_mod.Variant(
+                "(osa{sv})",
+                (session_handle, "", {"handle_token": glib_mod.Variant("s", req_token)}),
+            ),
+            "(o)",
+            timeout_ms=15000,
+        )
+        if code != 0:
+            return False, f"portal-start-denied-{code}", None
+
+        for sym in mod_syms:
+            bus.call_sync(
+                "org.freedesktop.portal.Desktop",
+                "/org/freedesktop/portal/desktop",
+                "org.freedesktop.portal.RemoteDesktop",
+                "NotifyKeyboardKeysym",
+                glib_mod.Variant("(oa{sv}iu)", (session_handle, {}, int(sym), 1)),
+                None,
+                gio_mod.DBusCallFlags.NONE,
+                2000,
+                None,
+            )
+        for sym in key_syms:
+            for state in (1, 0):
+                bus.call_sync(
+                    "org.freedesktop.portal.Desktop",
+                    "/org/freedesktop/portal/desktop",
+                    "org.freedesktop.portal.RemoteDesktop",
+                    "NotifyKeyboardKeysym",
+                    glib_mod.Variant("(oa{sv}iu)", (session_handle, {}, int(sym), state)),
+                    None,
+                    gio_mod.DBusCallFlags.NONE,
+                    2000,
+                    None,
+                )
+        for sym in reversed(mod_syms):
+            bus.call_sync(
+                "org.freedesktop.portal.Desktop",
+                "/org/freedesktop/portal/desktop",
+                "org.freedesktop.portal.RemoteDesktop",
+                "NotifyKeyboardKeysym",
+                glib_mod.Variant("(oa{sv}iu)", (session_handle, {}, int(sym), 0)),
+                None,
+                gio_mod.DBusCallFlags.NONE,
+                2000,
+                None,
+            )
+        new_token = start_res.get("restore_token")
+        return True, "portal-remotedesktop", (str(new_token) if new_token else None)
+    finally:
+        try:
+            bus.call_sync(
+                "org.freedesktop.portal.Desktop",
+                session_handle,
+                "org.freedesktop.portal.Session",
+                "Close",
+                None,
+                None,
+                gio_mod.DBusCallFlags.NONE,
+                1000,
+                None,
+            )
+        except Exception:
+            pass
+
+
+def send_x11_key(atspi_mod, key_expr):
+    xdotool_bin = shutil.which("xdotool")
+    modifiers, keys = normalize_key_combo(key_expr)
+    if xdotool_bin:
+        combo_parts = [XDOTOOL_KEY_MAP.get(m, m) for m in modifiers] + [
+            XDOTOOL_KEY_MAP.get(k.lower(), k) for k in keys
+        ]
+        combo = "+".join(combo_parts)
+        proc = subprocess.run([xdotool_bin, "key", combo], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=5, check=False)
+        if proc.returncode == 0:
+            return True, "xdotool"
+    if atspi_mod and not modifiers and len(keys) == 1:
+        sym = key_token_to_keysym(keys[0])
+        if sym is not None:
+            try:
+                if atspi_mod.generate_keyboard_event(int(sym), None, atspi_mod.KeySynthType.SYM):
+                    return True, "atspi-keyboard"
+            except Exception:
+                pass
+    return False, "x11-key-failed"
+
+
+def execute_press_key(key_expr, session_type, atspi_mod, restore_token=None):
+    if session_type == "wayland":
+        gio_mod, _ = try_gi_namespace("Gio", "2.0")
+        glib_mod, _ = try_gi_namespace("GLib", "2.0")
+        portal_info = probe_dbus_portal_interfaces(gio_mod, glib_mod)
+        if "org.freedesktop.portal.RemoteDesktop" in (portal_info.get("interfaces") or []):
+            ok, detail, new_token = send_wayland_portal_key(gio_mod, glib_mod, key_expr, restore_token=restore_token)
+            if ok:
+                return {"ok": True, "mode": "foreground-input", "backend": detail, "restoreToken": new_token}, None
+            if detail == "portal-start-denied-1":
+                return None, ("ACTION_REQUIRES_INPUT_INJECTION_APPROVAL", "Wayland RemoteDesktop Portal authorization was denied or cancelled.")
+        wtype_bin = shutil.which("wtype")
+        if wtype_bin:
+            proc = subprocess.run([wtype_bin, "-k", str(key_expr)], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=5, check=False)
+            if proc.returncode == 0:
+                return {"ok": True, "mode": "foreground-input", "backend": "wtype"}, None
+        return None, ("ACTION_REQUIRES_INPUT_INJECTION_APPROVAL", "Wayland keyboard input requires RemoteDesktop Portal authorization.")
+
+    ok, detail = send_x11_key(atspi_mod, key_expr)
+    if ok:
+        return {"ok": True, "mode": "foreground-input", "backend": detail}, None
+    return None, ("PROVIDER_CRASHED", f"Linux X11 key injection failed ({detail}).")
+
+
+def execute_perform_action(req, window, atspi_mod):
+    action = req.get("action") or {}
+    action_type = str(action.get("type") or "").strip()
+    input_allowed = bool(req.get("inputInjectionAllowed"))
+    restore_token = req.get("restoreToken")
+    session_type = detect_session_type()
+
+    if action_type == "stop":
+        return {"ok": True, "data": {"ok": True, "action": "stop"}}
+
+    if action_type == "press_key":
+        if not input_allowed:
+            return {
+                "ok": False,
+                "errorCode": "ACTION_REQUIRES_INPUT_INJECTION_APPROVAL",
+                "message": "Linux keyboard input injection requires user authorization in settings.",
+                "details": {"action": "press_key"},
+            }
+        data, err = execute_press_key(action.get("key"), session_type, atspi_mod, restore_token=restore_token)
+        if err:
+            return {"ok": False, "errorCode": err[0], "message": err[1], "details": {"action": "press_key"}}
+        return {"ok": True, "data": data}
+
+    element_id = action.get("elementId")
+    if not element_id:
+        if action_type == "type_text":
+            if not input_allowed:
+                return {
+                    "ok": False,
+                    "errorCode": "ACTION_REQUIRES_INPUT_INJECTION_APPROVAL",
+                    "message": "Typing without a target element requires Linux input-injection authorization.",
+                    "details": {"action": "type_text"},
+                }
+            for ch in str(action.get("text") or ""):
+                res_data, err = execute_press_key(ch, session_type, atspi_mod, restore_token=restore_token)
+                if err:
+                    return {"ok": False, "errorCode": err[0], "message": err[1], "details": {"action": "type_text"}}
+                if res_data and res_data.get("restoreToken"):
+                    restore_token = res_data["restoreToken"]
+            return {"ok": True, "data": {"ok": True, "mode": "foreground-input", "restoreToken": restore_token}}
+
+        return {
+            "ok": False,
+            "errorCode": "TARGET_NOT_FOUND",
+            "message": f"Linux action {action_type} requires an elementId.",
+            "details": {"action": action_type},
+        }
+
+    el = find_element_by_id(window, element_id)
+    if el is None:
+        return {"ok": False, "errorCode": "TARGET_NOT_FOUND", "message": "Element not found.", "details": {"elementId": element_id}}
+
+    match = test_element_matches_snapshot(el, action.get("snapshotElement"), atspi_mod)
+    if not match.get("ok"):
+        return stale_snapshot_result(action, match)
+
+    if action_type == "click_element":
+        ok, pattern = invoke_element_action(el, PRIMARY_ACTION_NAMES, allow_default_fallback=True)
+        if ok:
+            return {"ok": True, "data": {"ok": True, "mode": "background", "pattern": pattern}}
+        return {
+            "ok": False,
+            "errorCode": "CAPABILITY_UNSUPPORTED",
+            "message": "Element does not expose an invokable AT-SPI Action interface.",
+            "details": {"elementId": element_id, "bounds": safe_bounds(el, atspi_mod)},
+        }
+
+    if action_type == "perform_secondary_action":
+        ok, pattern = invoke_element_action(el, SECONDARY_ACTION_NAMES, allow_default_fallback=False)
+        if ok:
+            return {"ok": True, "data": {"ok": True, "mode": "background", "pattern": pattern}}
+        if input_allowed:
+            try:
+                comp = el.get_component_iface()
+                if comp is not None:
+                    comp.grab_focus()
+            except Exception:
+                pass
+            data, err = execute_press_key("Shift+F10", session_type, atspi_mod, restore_token=restore_token)
+            if not err and data:
+                return {"ok": True, "data": data}
+        return {
+            "ok": False,
+            "errorCode": "ACTION_REQUIRES_INPUT_INJECTION_APPROVAL" if not input_allowed else "CAPABILITY_UNSUPPORTED",
+            "message": "Element does not expose a secondary AT-SPI action.",
+            "details": {"elementId": element_id, "bounds": safe_bounds(el, atspi_mod)},
+        }
+
+    if action_type == "type_text":
+        ok, pattern = set_element_value(el, str(action.get("text") or ""))
+        if ok:
+            return {"ok": True, "data": {"ok": True, "mode": "background", "pattern": pattern}}
+        return {
+            "ok": False,
+            "errorCode": "ACTION_REQUIRES_FOREGROUND",
+            "message": "Element does not expose AT-SPI EditableText or Value interface.",
+            "details": {"elementId": element_id, "bounds": safe_bounds(el, atspi_mod)},
+        }
+
+    if action_type == "scroll":
+        ok, pattern = scroll_element(el, atspi_mod, action.get("direction"), action.get("amount"))
+        if ok:
+            return {"ok": True, "data": {"ok": True, "mode": "background", "pattern": pattern}}
+        return {
+            "ok": False,
+            "errorCode": "ACTION_REQUIRES_FOREGROUND",
+            "message": "Element does not expose a scrollable AT-SPI Value or Scrollable interface.",
+            "details": {"elementId": element_id, "bounds": safe_bounds(el, atspi_mod)},
+        }
+
+    return {
+        "ok": False,
+        "errorCode": "CAPABILITY_UNSUPPORTED",
+        "message": f"Unsupported Linux AT-SPI action: {action_type}",
+        "details": {"action": action_type},
+    }
+
+
 def main():
     args = parse_args()
     result_path = args.result_path
@@ -1476,15 +2068,42 @@ def main():
             return
 
         if cmd == "perform_action":
-            write_result(
-                result_path,
-                {
-                    "ok": False,
-                    "errorCode": "CAPABILITY_UNSUPPORTED",
-                    "message": "Linux AT-SPI perform_action is not yet enabled.",
-                    "details": {"command": cmd},
-                },
-            )
+            atspi_mod, err = try_gi_namespace("Atspi", "2.0")
+            gio_mod, _ = try_gi_namespace("Gio", "2.0")
+            glib_mod, _ = try_gi_namespace("GLib", "2.0")
+            ok, probe_err, _ = probe_atspi(atspi_mod, gio_mod, glib_mod)
+            if not ok:
+                write_result(
+                    result_path,
+                    {
+                        "ok": False,
+                        "errorCode": "PROVIDER_UNAVAILABLE",
+                        "message": probe_err or err or "AT-SPI2 is unavailable.",
+                        "details": {},
+                    },
+                )
+                return
+            action = req.get("action") or {}
+            if str(action.get("type") or "") == "stop":
+                write_result(result_path, {"ok": True, "data": {"ok": True, "action": "stop"}})
+                return
+            target = req.get("target") or {}
+            if str(action.get("type") or "") == "press_key" and not (target.get("windowId") or target.get("processId") or target.get("appName") or target.get("desktopId")):
+                write_result(result_path, execute_perform_action(req, None, atspi_mod))
+                return
+            _, window, _ = find_window(atspi_mod, target)
+            if window is None and str(action.get("type") or "") != "press_key":
+                write_result(
+                    result_path,
+                    {
+                        "ok": False,
+                        "errorCode": "TARGET_NOT_FOUND",
+                        "message": "Target Linux application window not found.",
+                        "details": {"target": target},
+                    },
+                )
+                return
+            write_result(result_path, execute_perform_action(req, window, atspi_mod))
             return
 
         write_result(

@@ -498,6 +498,7 @@ export function createLinuxAtspiProvider({
   launchRetryDelayMs = 400,
   maxResultBytes = DEFAULT_MAX_RESULT_BYTES,
   getSettings = () => ({} as LinuxAtspiSettingsSnapshot),
+  onRestoreTokenUpdate = undefined,
 }: {
   providerId?: string;
   platform?: string;
@@ -511,6 +512,7 @@ export function createLinuxAtspiProvider({
   launchRetryDelayMs?: number;
   maxResultBytes?: number;
   getSettings?: () => LinuxAtspiSettingsSnapshot;
+  onRestoreTokenUpdate?: (restoreToken: string | null) => void;
 } = {}) {
   let helperPath: string | null = null;
 
@@ -624,13 +626,13 @@ export function createLinuxAtspiProvider({
       observationModes: ["vision-native", "semantic-only"],
       screenshot: true,
       accessibilityTree: true,
-      elementActions: false,
+      elementActions: true,
       elementDoubleClick: false,
-      backgroundControl: "none",
+      backgroundControl: "partial",
       pointClick: "unsupported",
       drag: "unsupported",
-      textInput: "unsupported",
-      keyboardInput: "unsupported",
+      textInput: "semantic",
+      keyboardInput: "allowed",
       requiresForegroundForInput: false,
       isolated: false,
     },
@@ -648,9 +650,8 @@ export function createLinuxAtspiProvider({
         });
         return {
           providerId,
-          // Action helper commands land in Issue #23 before reporting full availability.
-          available: false,
-          reason: data.reason || "actions-pending",
+          available: data.available !== false,
+          reason: data.reason || null,
           sessionType: data.sessionType || null,
           desktop: data.desktop || null,
           permissions: Array.isArray(data.permissions) ? data.permissions : [],
@@ -682,6 +683,9 @@ export function createLinuxAtspiProvider({
         },
         permissionTimeoutMs,
       );
+      if (typeof data.restoreToken === "string" && data.restoreToken && data.restoreToken !== settings.linux_portal_restore_token) {
+        onRestoreTokenUpdate?.(data.restoreToken);
+      }
       return {
         providerId,
         available: data.available !== false,
@@ -799,7 +803,14 @@ export function createLinuxAtspiProvider({
         );
       }
       assertSnapshotBoundElement(action);
-      return await runHelper({
+      if (action.type === "type_text" && !action.elementId && settings.allow_linux_input_injection !== true) {
+        throw computerUseError(
+          COMPUTER_USE_ERRORS.ACTION_REQUIRES_INPUT_INJECTION_APPROVAL,
+          "Linux text input without a target element requires user authorization in Computer Use settings.",
+          { providerId, action: action.type },
+        );
+      }
+      const res = await runHelper({
         command: "perform_action",
         target: lease.providerState || {},
         restoreToken: settings.linux_portal_restore_token || null,
@@ -810,6 +821,10 @@ export function createLinuxAtspiProvider({
           ...(action.snapshotDisplay ? { snapshotDisplay: action.snapshotDisplay } : {}),
         },
       });
+      if (typeof res?.restoreToken === "string" && res.restoreToken && res.restoreToken !== settings.linux_portal_restore_token) {
+        onRestoreTokenUpdate?.(res.restoreToken);
+      }
+      return res;
     },
 
     async releaseLease() {
