@@ -163,8 +163,8 @@ describe("Linux AT-SPI provider contract", () => {
 
     expect(status).toMatchObject({
       providerId: "linux:atspi",
-      available: false,
-      reason: "actions-pending",
+      available: true,
+      reason: null,
       sessionType: "wayland",
       desktop: "ubuntu:GNOME",
       diagnostics: { atspiAppCount: 4 },
@@ -173,8 +173,9 @@ describe("Linux AT-SPI provider contract", () => {
       platform: "linux",
       screenshot: true,
       accessibilityTree: true,
-      elementActions: false,
-      keyboardInput: "unsupported",
+      elementActions: true,
+      textInput: "semantic",
+      keyboardInput: "allowed",
     });
     expect(calls[0].command).toBe("python3");
     expect(calls[0].args[0]).toMatch(/linux-atspi-helper-[a-f0-9]{16}\.py$/);
@@ -210,6 +211,84 @@ describe("Linux AT-SPI provider contract", () => {
       available: false,
       reason: "python3-not-found",
     });
+  });
+
+  it("validates snapshot drift, actions, value editing, scroll, and key combos in helper functions", () => {
+    const pyCheck = [
+      "import importlib.util, pathlib, sys, tempfile",
+      "src = sys.stdin.read()",
+      "with tempfile.NamedTemporaryFile('w', suffix='.py', delete=False) as tf:",
+      "    tf.write(src)",
+      "    path = tf.name",
+      "spec = importlib.util.spec_from_file_location('linux_atspi_helper_actions', path)",
+      "mod = importlib.util.module_from_spec(spec)",
+      "spec.loader.exec_module(mod)",
+      "class FakeAction:",
+      "    def __init__(self, names):",
+      "        self.names = names",
+      "        self.called = []",
+      "    def get_n_actions(self): return len(self.names)",
+      "    def get_name(self, i): return self.names[i]",
+      "    def do_action(self, i): self.called.append(i); return True",
+      "class FakeEdit:",
+      "    def __init__(self): self.value = ''",
+      "    def set_text_contents(self, t): self.value = t; return True",
+      "class FakeValue:",
+      "    def __init__(self): self.v = 10.0",
+      "    def get_current_value(self): return self.v",
+      "    def get_minimum_value(self): return 0.0",
+      "    def get_maximum_value(self): return 100.0",
+      "    def get_minimum_increment(self): return 5.0",
+      "    def set_current_value(self, nv): self.v = nv",
+      "class FakeExt: x = 10; y = 20; width = 80; height = 30",
+      "class FakeNode:",
+      "    def __init__(self, role, label, acc='', children=None, action=None, edit=None, val=None):",
+      "        self._role = role; self._label = label; self._acc = acc",
+      "        self._children = children or []",
+      "        self._action = action; self._edit = edit; self._val = val",
+      "    def get_child_count(self): return len(self._children)",
+      "    def get_child_at_index(self, idx): return self._children[idx]",
+      "    def get_role_name(self): return self._role",
+      "    def get_name(self): return self._label",
+      "    def get_accessible_id(self): return self._acc",
+      "    def get_extents(self, _): return FakeExt()",
+      "    def get_action_iface(self): return self._action",
+      "    def get_editable_text_iface(self): return self._edit",
+      "    def get_text_iface(self): return None",
+      "    def get_value_iface(self): return self._val",
+      "    def get_component_iface(self): return None",
+      "class FakeAtspi:",
+      "    class CoordType: SCREEN = 0",
+      "btn = FakeNode('push button', 'Save', 'btn-save', action=FakeAction(['click', 'popup-menu']))",
+      "inp = FakeNode('entry', 'Title', edit=FakeEdit())",
+      "sb = FakeNode('scroll bar', '', val=FakeValue())",
+      "win = FakeNode('frame', 'Doc', children=[btn, inp, sb])",
+      "assert mod.find_element_by_id(win, 'atspi:0.0') is btn",
+      "assert mod.find_element_by_id(win, 'atspi:0.99') is None",
+      "assert mod.test_element_matches_snapshot(btn, {'role': 'push button', 'label': 'Save', 'accessibleId': 'btn-save'}, FakeAtspi())['ok'] is True",
+      "assert mod.test_element_matches_snapshot(btn, {'role': 'push button', 'label': 'Other'}, FakeAtspi())['reason'] == 'label-mismatch'",
+      "ok_click, pat_click = mod.invoke_element_action(btn, mod.PRIMARY_ACTION_NAMES)",
+      "assert ok_click and pat_click == 'Action:click'",
+      "ok_sec, pat_sec = mod.invoke_element_action(btn, mod.SECONDARY_ACTION_NAMES, allow_default_fallback=False)",
+      "assert ok_sec and pat_sec == 'Action:popup-menu'",
+      "ok_edit, pat_edit = mod.set_element_value(inp, 'Hello Linux')",
+      "assert ok_edit and inp._edit.value == 'Hello Linux' and 'EditableText' in pat_edit",
+      "ok_scr, _ = mod.scroll_element(sb, FakeAtspi(), 'down', 2)",
+      "assert ok_scr and sb._val.v == 20.0",
+      "mods, keys = mod.normalize_key_combo('Ctrl+Shift+c')",
+      "assert mods == ['ctrl', 'shift'] and keys == ['c']",
+      "assert mod.key_token_to_keysym('Return') == 0xFF0D",
+      "pathlib.Path(path).unlink(missing_ok=True)",
+    ].join("\n");
+    const probe = spawnSync("python3", ["-c", pyCheck], {
+      input: LINUX_ATSPI_HELPER_SCRIPT,
+      encoding: "utf8",
+    });
+    if (probe.error && (probe.error as NodeJS.ErrnoException).code === "ENOENT") {
+      return;
+    }
+    expect(probe.status).toBe(0);
+    expect(probe.stderr || "").not.toContain("Traceback");
   });
 
   it("handles requestPermissions() and passes restoreToken", async () => {
@@ -510,5 +589,79 @@ describe("Linux AT-SPI provider contract", () => {
     expect(fs.statSync(helperDir).mode & 0o777).toBe(0o700);
     expect(seenHelperMode).toBe(0o600);
     expect(seenRequestMode).toBe(0o600);
+  });
+
+  it("enforces snapshot metadata on element actions and gates unbound text input", async () => {
+    const { runner, calls } = makeRunner((_command, args) => {
+      writeHelperResult(args, { ok: true, data: { ok: true, mode: "background", pattern: "Action:click" } });
+      return { stdout: "", stderr: "", exitCode: 0 };
+    });
+    let allowInput = false;
+    const updatedTokens: Array<string | null> = [];
+    const provider = createLinuxAtspiProvider({
+      platform: "linux",
+      runner,
+      helperDir: makeHelperDir(),
+      getSettings: () => ({ allow_linux_input_injection: allowInput, linux_portal_restore_token: "old-tok" }),
+      onRestoreTokenUpdate: (tok) => updatedTokens.push(tok),
+    });
+    const lease = { leaseId: "l1", appId: "pid:9", windowId: "atspi:9:0", providerState: { processId: 9, windowId: "atspi:9:0" } };
+
+    await expect(provider.performAction({}, lease, {
+      type: "click_element",
+      elementId: "atspi:0.1",
+    })).rejects.toMatchObject({ code: COMPUTER_USE_ERRORS.STALE_SNAPSHOT });
+
+    await expect(provider.performAction({}, lease, {
+      type: "type_text",
+      text: "hello",
+    })).rejects.toMatchObject({ code: COMPUTER_USE_ERRORS.ACTION_REQUIRES_INPUT_INJECTION_APPROVAL });
+
+    const clickRes = await provider.performAction({}, lease, {
+      type: "click_element",
+      elementId: "atspi:0.1",
+      snapshotElement: { elementId: "atspi:0.1", role: "push button", label: "Save" },
+    });
+    expect(clickRes).toMatchObject({ ok: true, mode: "background", pattern: "Action:click" });
+
+    allowInput = true;
+    const { runner: keyRunner } = makeRunner((_command, args) => {
+      writeHelperResult(args, {
+        ok: true,
+        data: { ok: true, mode: "foreground-input", backend: "portal-remotedesktop", restoreToken: "rotated-tok" },
+      });
+      return { stdout: "", stderr: "", exitCode: 0 };
+    });
+    const keyProvider = createLinuxAtspiProvider({
+      platform: "linux",
+      runner: keyRunner,
+      helperDir: makeHelperDir(),
+      getSettings: () => ({ allow_linux_input_injection: true, linux_portal_restore_token: "old-tok" }),
+      onRestoreTokenUpdate: (tok) => updatedTokens.push(tok),
+    });
+
+    await expect(keyProvider.performAction({}, lease, { type: "press_key", key: "Ctrl+c" })).resolves.toMatchObject({
+      ok: true,
+      backend: "portal-remotedesktop",
+    });
+    expect(updatedTokens).toEqual(["rotated-tok"]);
+
+    const { runner: clearRunner } = makeRunner((_command, args) => {
+      writeHelperResult(args, {
+        ok: true,
+        data: { available: true, permissions: [], inputAuthorized: false, restoreToken: null },
+      });
+      return { stdout: "", stderr: "", exitCode: 0 };
+    });
+    const clearProvider = createLinuxAtspiProvider({
+      platform: "linux",
+      runner: clearRunner,
+      helperDir: makeHelperDir(),
+      getSettings: () => ({ allow_linux_input_injection: true, linux_portal_restore_token: "rotated-tok" }),
+      onRestoreTokenUpdate: (tok) => updatedTokens.push(tok),
+    });
+    await clearProvider.requestPermissions({ prompt: true });
+    expect(updatedTokens).toEqual(["rotated-tok", null]);
+    expect(calls).toHaveLength(1);
   });
 });
