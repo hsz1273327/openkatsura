@@ -276,9 +276,33 @@ describe("session permission modes", () => {
         `${name} 在普通上下文 operate 应放行`,
       ).toEqual({ action: "allow" });
     }
-    // computer 不在禁用集（有全局开关兜底）：subagent 上下文 operate 仍放行
+    // computer 直接动作在普通 subagent / enforceComputerUseExecutor 下应被拦；run_task 与 executor 上下文放行
     expect(classifySessionPermission({ mode: "operate", toolName: "computer", context: { isSubagent: true } }))
       .toEqual({ action: "allow" });
+    expect(classifySessionPermission({
+      mode: "operate",
+      toolName: "computer",
+      params: { action: "start" },
+      context: { isSubagent: true },
+    })).toMatchObject({ action: "deny", code: "ACTION_BLOCKED_BY_POLICY" });
+    expect(classifySessionPermission({
+      mode: "operate",
+      toolName: "computer",
+      params: { action: "run_task", task: "Open Notes" },
+      context: { enforceComputerUseExecutor: true },
+    })).toEqual({ action: "allow" });
+    expect(classifySessionPermission({
+      mode: "operate",
+      toolName: "computer",
+      params: { action: "start" },
+      context: { isSubagent: true, isComputerUseExecutor: true },
+    })).toEqual({ action: "allow" });
+    expect(classifySessionPermission({
+      mode: "operate",
+      toolName: "computer",
+      params: { action: "run_task", task: "Nest" },
+      context: { isSubagent: true, isComputerUseExecutor: true },
+    })).toMatchObject({ action: "deny", code: "ACTION_BLOCKED_BY_POLICY" });
   });
 
   it("拦截错误分层（#1614）：deny 结果标明是哪一层拦的，并给出解锁出路", () => {

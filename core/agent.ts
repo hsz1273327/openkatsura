@@ -970,7 +970,19 @@ export class Agent {
   _getComputerUseTool() {
     if (!this._computerUseTool) {
       this._computerUseTool = createComputerUseTool({
+        requireExecutor: true,
         getComputerHost: () => this._cb?.getEngine?.()?.getComputerHost?.() || null,
+        dispatchComputerUseTask: (toolCtx, params) => {
+          const executor = this._cb?.getEngine?.()?.getComputerUseExecutor?.();
+          if (!executor) {
+            throw new Error("Computer Use executor is unavailable");
+          }
+          return executor.dispatchTask(toolCtx, params);
+        },
+        getComputerUseExecutorStatus: () => (
+          this._cb?.getEngine?.()?.getComputerUseExecutor?.()?.getStatus?.() || null
+        ),
+        getSessionIdForPath: (sessionPath) => this._cb?.getEngine?.()?.getSessionIdForPath?.(sessionPath) || null,
         getSessionModel: (sessionPath) => {
           const engine = this._cb?.getEngine?.();
           return engine?.getSessionByPath?.(sessionPath)?.model || null;
@@ -1457,13 +1469,11 @@ export class Agent {
 	    if (this._isComputerUseAvailableForThisAgent()) {
 	      parts.push(isZh
 	        ? "\n## 本机应用控制\n\n" +
-	          "用户要求打开、查看、点击、输入或控制本机 GUI 应用时，优先使用 computer 工具。" +
-	          "不要用 exec_command、AppleScript、osascript、open -a 或平台脚本控制 GUI 应用；这些路径会绕过 Hana 的应用审批列表，也更容易撞到系统隐私权限。" +
-	          "如果需要控制一个新应用，先用 computer 的 start/list_apps 流程；Auto 模式会交给自动 reviewer，Ask 模式才会向用户展示应用确认。"
+	          "用户要求打开、查看、点击、输入或控制本机 GUI 应用时，通过 `computer({ action: \"run_task\", task: ... })` 把桌面操作任务派给专属队列化 Computer Use 子代理执行。" +
+	          "不要直接执行底层的 start/click_element 等桌面动作，也不要用 exec_command、AppleScript、osascript、open -a 或平台脚本绕过控制；专属子代理会按队列依次执行，并把应用确认和最终摘要返回给你。"
 	        : "\n## Desktop App Control\n\n" +
-	          "When the user asks to open, inspect, click, type in, or control a local GUI application, prefer the computer tool. " +
-	          "Do not use exec_command, AppleScript, osascript, open -a, or platform scripts to control GUI applications; those paths bypass Hana's app approval list and are more likely to hit OS privacy permissions. " +
-	          "For a new app, use the computer start/list_apps flow; Auto mode routes approval to the automatic reviewer, while Ask mode can show the user an app confirmation."
+	          "When the user asks to open, inspect, click, type in, or control a local GUI application, dispatch the task with `computer({ action: \"run_task\", task: ... })` to the dedicated queued Computer Use subagent executor. " +
+	          "Do not invoke low-level direct actions from the main session, and do not use exec_command, AppleScript, osascript, open -a, or platform scripts to control GUI applications; those paths bypass Hana's app approval list and queue. App confirmations and overlay progress forward automatically to the session."
 	      );
 	    }
 

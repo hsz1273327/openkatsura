@@ -677,7 +677,7 @@
     ],
     "version": 3
   },
-  "payloadFingerprint": "sha256:f905ba79c6bb36e9074cc61a6d3d731885a692df96dd7511bb04065dfa454656",
+  "payloadFingerprint": "sha256:16fcc53bf86cdab55356de69c28ce4b867fc0b876b9a15efa229fb5cccd703cc",
   "registry": [
     {
       "affectedByEpochMigration": true,
@@ -3092,8 +3092,8 @@
   ],
   "review": {
     "classification": "compatible",
-    "compatibilityReason": "Add Linux Computer Use settings fields and hardened linux-atspi-request-temp exemption",
-    "payloadFingerprint": "sha256:f905ba79c6bb36e9074cc61a6d3d731885a692df96dd7511bb04065dfa454656"
+    "compatibilityReason": "Pass Computer Use executor context and systemPromptOverride through executeIsolated without altering persistence schemas.",
+    "payloadFingerprint": "sha256:16fcc53bf86cdab55356de69c28ce4b867fc0b876b9a15efa229fb5cccd703cc"
   },
   "schemas": [
     {
@@ -3507,7 +3507,7 @@
         {
           "contract": "core/session-coordinator.ts Hana metadata extensions",
           "module": "core/session-coordinator.ts",
-          "sourceHash": "sha256:061c456b1a1c58ba8161230cd8004bb6ea5fab9a0fd8c9cfc0906b8174362a3c"
+          "sourceHash": "sha256:88bf01d16fd5287f0fe3646784e7920b1e0706939c451e938f4c469a96ac8adc"
         },
         {
           "contract": "core/session-jsonl-file.ts repair contract",

@@ -7877,6 +7877,10 @@ export class SessionCoordinator {
               ? opts.permissionContext
               : {}),
             isSubagent: !!opts.subagentContext,
+            ...(opts.isComputerUseExecutor ? { isComputerUseExecutor: true } : {}),
+            ...(typeof opts.parentSessionPath === "string" && opts.parentSessionPath.trim()
+              ? { parentSessionPath: opts.parentSessionPath.trim() }
+              : {}),
           },
           allowHumanApproval: opts.allowHumanApproval !== false,
           ...(opts.approvalPolicy ? { approvalPolicy: opts.approvalPolicy } : {}),
@@ -7907,7 +7911,9 @@ export class SessionCoordinator {
       const skills = this._d.getSkills();
       const resourceLoader = this._d.getResourceLoader();
       let isolatedPrompt;
-      if (opts.subagentContext) {
+      if (typeof opts.systemPromptOverride === "string" && opts.systemPromptOverride.trim()) {
+        isolatedPrompt = opts.systemPromptOverride;
+      } else if (opts.subagentContext) {
         // Subagent 专用 prompt：跳过长期记忆、pinned、记忆规则、团队 agent 名单。
         // 不走 cached systemPrompt getter，因为它返回"完整 prompt"的缓存。
         isolatedPrompt = targetAgent.buildSystemPrompt({ forSubagent: true });
