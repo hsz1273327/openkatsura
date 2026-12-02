@@ -283,13 +283,19 @@ export function PluginsTab() {
       });
       const data = await res.json();
       if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
-      if (Array.isArray(data.capabilities)) {
+      const permsPayload = data.permissions && Array.isArray(data.permissions.capabilities)
+        ? data.permissions
+        : data;
+      if (Array.isArray(permsPayload.capabilities)) {
         setPluginPerms({
-          pluginId: data.pluginId || pluginId,
-          pluginVersion: data.pluginVersion ?? null,
-          capabilities: data.capabilities,
-          pendingCapabilities: Array.isArray(data.pendingCapabilities) ? data.pendingCapabilities : [],
+          pluginId: permsPayload.pluginId || pluginId,
+          pluginVersion: permsPayload.pluginVersion ?? null,
+          capabilities: permsPayload.capabilities,
+          pendingCapabilities: Array.isArray(permsPayload.pendingCapabilities) ? permsPayload.pendingCapabilities : [],
         });
+      }
+      if (data.reloaded === true) {
+        await loadPlugins();
       }
       showToast(t('settings.autoSaved'), 'success');
     } catch (err: unknown) {
@@ -308,7 +314,7 @@ export function PluginsTab() {
     } finally {
       setPermSavingCap(null);
     }
-  }, [pluginPerms, showToast]);
+  }, [loadPlugins, pluginPerms, showToast]);
 
   const loadDiagnostics = useCallback(async () => {
     setDiagnosticsLoading(true);

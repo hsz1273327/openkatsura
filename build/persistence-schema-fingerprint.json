@@ -657,7 +657,7 @@
     ],
     "version": 3
   },
-  "payloadFingerprint": "sha256:63785f7f452a3576769046cd5c7fe761f4a910ec1f1a88c124ac4401d7d7a14b",
+  "payloadFingerprint": "sha256:2cec349832a9e9c46d4471d8ba27aac4f999208ebbbe86e8a0edad03d28eb039",
   "registry": [
     {
       "affectedByEpochMigration": true,
@@ -3072,8 +3072,8 @@
   ],
   "review": {
     "classification": "compatible",
-    "compatibilityReason": "Hardened _resolvePluginEntryScript in core/plugin-manager.ts with fs.realpathSync symlink containment; no persisted storage schema change.",
-    "payloadFingerprint": "sha256:63785f7f452a3576769046cd5c7fe761f4a910ec1f1a88c124ac4401d7d7a14b"
+    "compatibilityReason": "Auto-reload active Bridge plugins on app/bridge.provide permission grant/revoke in server/routes/plugins.ts; no persisted storage schema change.",
+    "payloadFingerprint": "sha256:2cec349832a9e9c46d4471d8ba27aac4f999208ebbbe86e8a0edad03d28eb039"
   },
   "schemas": [
     {
@@ -3396,7 +3396,7 @@
       "contract": "verified plugin release ZIP naming by pluginId/version and expected sha256",
       "kind": "directory-contract",
       "module": "server/routes/plugins.ts",
-      "sourceHash": "sha256:c2ac8c403d5a78ee578ff558ce648b1158b3b236e041d881131262fa1867f90e",
+      "sourceHash": "sha256:d403c59c5fb283990edc3cbb3a20277bcf901a8ab3e089ed64f30e558521d6dd",
       "storeId": "plugin-download-cache"
     },
     {
