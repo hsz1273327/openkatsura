@@ -43,11 +43,29 @@ interface ComputerProviderStatus {
   };
 }
 
+interface ComputerUseExecutorStatus {
+  executorId?: string;
+  threadId?: string;
+  busy?: boolean;
+  activeTask?: {
+    taskId?: string;
+    summary?: string;
+    appId?: string | null;
+    appName?: string | null;
+    parentSessionPath?: string;
+  } | null;
+  queueLength?: number;
+}
+
 interface ComputerUseStatusResponse {
   selectedProviderId?: string | null;
+  executor?: ComputerUseExecutorStatus | null;
   status?: {
     enabled?: boolean;
     platform?: string;
+    queue?: {
+      length?: number;
+    };
     activeLease?: {
       leaseId?: string;
       agentId?: string | null;
@@ -196,9 +214,25 @@ export function ComputerUseSection() {
     ? approvals.map((item) => item.appName || item.appId).join(' · ')
     : t('settings.computerUse.approvalsEmpty');
   const activeLease = data?.status?.activeLease;
-  const activeLeaseText = activeLease
-    ? activeLease.appId || activeLease.agentId || activeLease.leaseId || t('settings.computerUse.active')
-    : t('settings.computerUse.idle');
+  const executor = data?.executor || null;
+  const queueLength = Math.max(executor?.queueLength ?? 0, data?.status?.queue?.length ?? 0);
+  const queueLabel = queueLength > 0 ? t('settings.computerUse.queueWaiting', { count: queueLength }) : '';
+  const activeHolderBase = executor?.activeTask
+    ? executor.activeTask.appName || executor.activeTask.appId || executor.activeTask.summary || t('settings.computerUse.active')
+    : activeLease
+      ? activeLease.appId || activeLease.agentId || activeLease.leaseId || t('settings.computerUse.active')
+      : '';
+  const activeLeaseText = activeHolderBase
+    ? (queueLabel ? `${activeHolderBase} · ${queueLabel}` : activeHolderBase)
+    : queueLabel || t('settings.computerUse.idle');
+  const executorAvailable = Boolean(enabled && executor);
+  const executorText = !enabled
+    ? t('settings.computerUse.executorDisabled')
+    : !executor
+      ? t('settings.computerUse.unavailable')
+      : executor.busy
+        ? t('settings.computerUse.executorBusy', { count: queueLength })
+        : t('settings.computerUse.executorReady');
 
   const saveSettingsPatch = async (patch: Record<string, unknown>) => {
     if (!data) return;
@@ -382,8 +416,12 @@ export function ComputerUseSection() {
           control={<StatusText ok={approvals.length > 0} text={approvalsText} />}
         />
         <SettingsRow
+          label={t('settings.computerUse.executor')}
+          control={<StatusText ok={executorAvailable && !executor?.busy} text={executorText} />}
+        />
+        <SettingsRow
           label={t('settings.computerUse.activeSession')}
-          control={<StatusText ok={!activeLease} text={activeLeaseText} />}
+          control={<StatusText ok={!activeLease && !executor?.busy} text={activeLeaseText} />}
         />
       </SettingsSection>
 

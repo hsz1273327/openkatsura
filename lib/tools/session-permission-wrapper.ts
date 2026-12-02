@@ -154,7 +154,7 @@ function createBoundSessionManager(sessionManager: any, sessionBinding: any) {
   });
 }
 
-function createBoundRuntimeCtx(ctx: any, sessionBinding: any) {
+function createBoundRuntimeCtx(ctx: any, sessionBinding: any, permissionContext: Record<string, unknown> = {}) {
   if (!ctx || typeof ctx !== "object") return ctx;
   const boundCtx = Object.assign(Object.create(Object.getPrototypeOf(ctx)), ctx);
   const wasEnumerable = (property: PropertyKey) => Object.prototype.propertyIsEnumerable.call(ctx, property);
@@ -178,6 +178,22 @@ function createBoundRuntimeCtx(ctx: any, sessionBinding: any) {
       configurable: false,
     },
   };
+  if (permissionContext?.isComputerUseExecutor === true) {
+    fixedFields.isComputerUseExecutor = {
+      value: true,
+      enumerable: false,
+      writable: false,
+      configurable: false,
+    };
+  }
+  if (typeof permissionContext?.parentSessionPath === "string" && permissionContext.parentSessionPath.trim()) {
+    fixedFields.parentSessionPath = {
+      value: permissionContext.parentSessionPath.trim(),
+      enumerable: false,
+      writable: false,
+      configurable: false,
+    };
+  }
   for (const field of ["bridgeContext", "notificationContext"] as const) {
     if (Object.prototype.hasOwnProperty.call(ctx, field) || sessionBinding[field] != null) {
       fixedFields[field] = {
@@ -532,7 +548,7 @@ export function wrapWithSessionPermission(tools: any[] = [], deps: any = {}) {
             toolName: tool.name,
           });
         }
-        const executionCtx = createBoundRuntimeCtx(ctx, sessionBinding.value);
+        const executionCtx = createBoundRuntimeCtx(ctx, sessionBinding.value, deps.permissionContext);
         const sessionPath = sessionBinding.value.sessionPath;
         const mode = resolveToolPermissionMode(deps, sessionPath);
         // Raw hard-safety checks run before any tool-owned resolver. A hostile

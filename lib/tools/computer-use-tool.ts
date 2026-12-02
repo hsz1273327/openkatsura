@@ -16,6 +16,7 @@ import {
 import { buildApprovalReviewContext } from "../permission/approval-review-context.ts";
 
 const MODEL_VISIBLE_COMPUTER_ACTIONS = Object.freeze([
+  "run_task",
   "status",
   "list_apps",
   "start",
@@ -88,9 +89,19 @@ function resolveToolCtx(ctx, options) {
   const sessionId = ctxSessionId || (typeof resolvedSessionId === "string" && resolvedSessionId.trim() ? resolvedSessionId.trim() : null);
   const model = ctx?.model || options.getSessionModel?.(sessionPath) || null;
   const agentId = ctx?.agentId || options.getAgentId?.(sessionPath) || null;
+  const parentSessionPath = typeof ctx?.parentSessionPath === "string" && ctx.parentSessionPath.trim()
+    ? ctx.parentSessionPath.trim()
+    : typeof options.parentSessionPath === "string" && options.parentSessionPath.trim()
+      ? options.parentSessionPath.trim()
+      : null;
+  const isComputerUseExecutor = ctx?.isComputerUseExecutor === true || options.isComputerUseExecutor === true;
+  const approvalSessionPath = parentSessionPath || sessionPath;
   return {
     sessionId,
     sessionPath,
+    parentSessionPath,
+    approvalSessionPath,
+    isComputerUseExecutor,
     agentId,
     model,
     allowHumanApproval: ctx?.allowHumanApproval,
@@ -114,16 +125,27 @@ function actionTarget(params) {
 }
 
 function emitComputerOverlay(options, toolCtx, phase, action, patch = {}) {
-  if (!toolCtx.sessionPath) return;
-  options.emitEvent?.({
+  if (!toolCtx.sessionPath && !toolCtx.parentSessionPath) return;
+  const targetSessionPath = toolCtx.sessionPath || toolCtx.parentSessionPath;
+  const payload = {
     type: "computer_overlay",
     phase,
     action,
-    sessionPath: toolCtx.sessionPath,
+    sessionPath: targetSessionPath,
     agentId: toolCtx.agentId || null,
     ts: Date.now(),
     ...patch,
-  }, toolCtx.sessionPath);
+  };
+  if (toolCtx.sessionPath) {
+    options.emitEvent?.(payload, toolCtx.sessionPath);
+  }
+  if (toolCtx.parentSessionPath && toolCtx.parentSessionPath !== toolCtx.sessionPath) {
+    options.emitEvent?.({
+      ...payload,
+      sessionPath: toolCtx.parentSessionPath,
+      ...(toolCtx.sessionPath ? { childSessionPath: toolCtx.sessionPath } : {}),
+    }, toolCtx.parentSessionPath);
+  }
 }
 
 function buildComputerAppApprovalRequest(confirmId, approval, status = "pending") {
@@ -249,11 +271,12 @@ function toConfirmationStatus(action) {
 
 function buildComputerAppGatewayRequest(approval, toolCtx, params: Record<string, any> = {}) {
   const appName = approval.appName || approval.appId;
-  const stableKey = toolCtx.sessionId || toolCtx.sessionPath || "session";
+  const targetSessionPath = toolCtx.approvalSessionPath || toolCtx.sessionPath;
+  const stableKey = toolCtx.sessionId || targetSessionPath || "session";
   return {
     id: `${stableKey}:computer_app_approval:${Date.now()}`,
     kind: "computer_app_approval",
-    sessionPath: toolCtx.sessionPath,
+    sessionPath: targetSessionPath,
     agentId: toolCtx.agentId || null,
     toolName: "computer",
     actionName: "start",
@@ -284,8 +307,9 @@ function resolveComputerPermissionMode(options, sessionPath) {
 }
 
 async function reviewComputerAppApproval(options, toolCtx, approval, params, mode = null) {
+  const targetSessionPath = toolCtx.approvalSessionPath || toolCtx.sessionPath;
   const resolvedMode = mode || normalizeSessionPermissionMode(
-    options.getPermissionMode?.(toolCtx.sessionPath)
+    options.getPermissionMode?.(targetSessionPath)
       || options.getPermissionMode?.(),
   );
   if (resolvedMode !== SESSION_PERMISSION_MODES.AUTO) return { allowed: false, status: "ask_user" };
@@ -298,7 +322,7 @@ async function reviewComputerAppApproval(options, toolCtx, approval, params, mod
     buildApprovalReviewContext({
       source: options,
       ctx: toolCtx,
-      sessionPath: toolCtx.sessionPath,
+      sessionPath: targetSessionPath,
       agentId: toolCtx.agentId,
     }),
   );
@@ -318,7 +342,8 @@ async function reviewComputerAppApproval(options, toolCtx, approval, params, mod
 
 async function createLeaseWithAppApproval(options, toolCtx, host, params) {
   const target = await resolveStartTarget(toolCtx, host, params);
-  const mode = resolveComputerPermissionMode(options, toolCtx.sessionPath);
+  const approvalTargetPath = toolCtx.approvalSessionPath || toolCtx.sessionPath;
+  const mode = resolveComputerPermissionMode(options, approvalTargetPath);
   const approvalPolicy = resolveSessionApprovalPolicy({
     mode,
     approvalPolicy: toolCtx.approvalPolicy,
@@ -397,13 +422,14 @@ async function createLeaseWithAppApproval(options, toolCtx, host, params) {
 
     if (!confirmStore || typeof approveComputerUseApp !== "function") throw err;
 
+    const confirmTargetPath = toolCtx.approvalSessionPath || toolCtx.sessionPath;
     const { confirmId, promise } = confirmStore.create(
       "computer_app_approval",
       { approval },
-      toolCtx.sessionPath,
+      confirmTargetPath,
     );
     const request = buildComputerAppApprovalRequest(confirmId, approval);
-    options.emitEvent?.({ type: "session_confirmation", request }, toolCtx.sessionPath);
+    options.emitEvent?.({ type: "session_confirmation", request }, confirmTargetPath);
 
     const decision = await promise;
     const status = toConfirmationStatus(decision?.action);
@@ -533,6 +559,7 @@ export function createComputerUseTool(options: Record<string, any> = {}) {
     isEnabledForAgentConfig: options.isEnabledForAgentConfig,
     parameters: Type.Object({
       action: StringEnum(MODEL_VISIBLE_COMPUTER_ACTIONS),
+      task: Type.Optional(Type.String()),
       providerId: Type.Optional(Type.String()),
       leaseId: Type.Optional(Type.String()),
       snapshotId: Type.Optional(Type.String()),
@@ -559,13 +586,56 @@ export function createComputerUseTool(options: Record<string, any> = {}) {
             { agentId: toolCtx.agentId || null },
           );
         }
+
+        if (params.action === "run_task") {
+          if (toolCtx.isComputerUseExecutor) {
+            throw computerUseError(
+              COMPUTER_USE_ERRORS.ACTION_BLOCKED_BY_POLICY,
+              "Dedicated Computer Use executor cannot dispatch nested run_task calls.",
+              { action: "run_task", executorRequired: false },
+            );
+          }
+          if (typeof options.dispatchComputerUseTask !== "function") {
+            throw computerUseError(
+              COMPUTER_USE_ERRORS.ACTION_BLOCKED_BY_POLICY,
+              "Computer Use queued executor is unavailable in this context.",
+              { action: "run_task" },
+            );
+          }
+          const dispatched = await options.dispatchComputerUseTask(toolCtx, params);
+          const queueText = dispatched?.queued
+            ? `Queued Computer Use task (${dispatched.taskId}) at position ${dispatched.queuePosition}.`
+            : `Dispatched Computer Use task (${dispatched?.taskId || "unknown"}) to the dedicated executor.`;
+          return textResult(queueText, {
+            action: "run_task",
+            ...dispatched,
+          });
+        }
+
+        if (
+          params.action !== "status"
+          && options.requireExecutor === true
+          && toolCtx.isComputerUseExecutor !== true
+        ) {
+          throw computerUseError(
+            COMPUTER_USE_ERRORS.ACTION_BLOCKED_BY_POLICY,
+            'Direct Computer Use actions are restricted to the dedicated Computer Use subagent executor. Dispatch GUI tasks using action="run_task".',
+            { action: params.action, executorRequired: true },
+          );
+        }
+
         const host = options.getComputerHost?.();
         if (!host) throw new Error("ComputerHost is unavailable");
 
         switch (params.action) {
           case "status": {
             const status = await host.getStatus(toolCtx);
-            return textResult("Computer Use status loaded.", { action: "status", status });
+            const executorStatus = options.getComputerUseExecutorStatus?.() || null;
+            return textResult("Computer Use status loaded.", {
+              action: "status",
+              status,
+              ...(executorStatus ? { executorStatus } : {}),
+            });
           }
           case "list_apps": {
             const apps = await host.listApps(toolCtx, params.providerId);

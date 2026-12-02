@@ -341,7 +341,7 @@ function classifySessionCollabAction(mode, action, context) {
 }
 
 export function classifySessionPermission({ mode, toolName, params, context }: { mode?: any; toolName?: any; params?: any; context?: any } = {}) {
-  let normalized = normalizeSessionPermissionMode(mode);
+  const normalized = normalizeSessionPermissionMode(mode);
   const name = typeof toolName === "string" ? toolName : "";
   if (!name) return { action: "allow" };
   // subagent 上下文固定边界（与 mode 无关，优先于其它判定）：防自递归 + 禁越权工具。
@@ -364,6 +364,27 @@ export function classifySessionPermission({ mode, toolName, params, context }: {
   if (name === "session") return classifySessionCollabAction(normalized, params?.action, context);
   if (name === "computer") {
     if (normalized === SESSION_PERMISSION_MODES.READ_ONLY) return blockedByReadOnly(name, context);
+    const action = typeof params?.action === "string" ? params.action : null;
+    if (action === "run_task" && context?.isComputerUseExecutor) {
+      return blocked(name, {
+        code: "ACTION_BLOCKED_BY_POLICY",
+        layer: "computer_use_executor",
+        message: "The dedicated Computer Use executor cannot dispatch nested run_task instructions.",
+      });
+    }
+    if (
+      action
+      && action !== "run_task"
+      && action !== "status"
+      && !context?.isComputerUseExecutor
+      && (context?.isSubagent || context?.enforceComputerUseExecutor)
+    ) {
+      return blocked(name, {
+        code: "ACTION_BLOCKED_BY_POLICY",
+        layer: "computer_use_executor",
+        message: 'Direct computer actions are restricted to the dedicated Computer Use executor subagent. Dispatch GUI tasks using computer({ action: "run_task", task: ... }).',
+      });
+    }
     return { action: "allow" };
   }
   if (normalized === SESSION_PERMISSION_MODES.OPERATE) return { action: "allow" };

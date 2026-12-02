@@ -198,6 +198,7 @@ import {
 } from "../lib/session-execution-registry.ts";
 import { PluginInstallRecords } from "../lib/plugin-install-records.ts";
 import { ComputerHost } from "./computer-use/computer-host.ts";
+import { ComputerUseExecutor } from "./computer-use/computer-use-executor.ts";
 import { ComputerProviderRegistry } from "./computer-use/provider-registry.ts";
 import { createMockComputerProvider } from "./computer-use/providers/mock-provider.ts";
 import { createMacosCuaProvider } from "./computer-use/providers/macos-cua-provider.ts";
@@ -274,6 +275,7 @@ export class HanaEngine {
   declare _channels: any;
   declare _checkpointStore: any;
   declare _fileHistory: any;
+  declare _computerExecutor: any;
   declare _computerHost: any;
   declare _computerProviders: any;
   declare _configCoord: any;
@@ -736,6 +738,7 @@ export class HanaEngine {
     // Computer Use endpoint/tool explicitly needs the host.
     this._computerProviders = null;
     this._computerHost = null;
+    this._computerExecutor = null;
 
     // ── Plugin Manager ──
     this._pluginManager = null;  // initialized async in initPlugins()
@@ -1227,6 +1230,9 @@ export class HanaEngine {
     }
     if (typeof this._computerHost?.abortSession === "function") {
       this._computerHost.abortSession(sessionRef);
+    }
+    if (typeof this._computerExecutor?.abortSession === "function") {
+      this._computerExecutor.abortSession(sessionRef);
     }
     return true;
   }
@@ -1889,6 +1895,34 @@ export class HanaEngine {
   }
   getComputerHost() { return this._ensureComputerRuntime().host; }
   getComputerProviders() { return this._ensureComputerRuntime().providers; }
+  getComputerUseExecutor() {
+    if (!this.isComputerUseSupported()) {
+      throw new Error("Computer Use is not supported on this platform.");
+    }
+    if (!this._computerExecutor) {
+      this._computerExecutor = new ComputerUseExecutor({
+        isSupported: () => this.isComputerUseSupported(),
+        getSettings: () => this.getComputerUseSettings(),
+        getPrimaryAgentId: () => this._prefs.getPrimaryAgent(),
+        getAgent: () => {
+          const primaryId = this._prefs.getPrimaryAgent();
+          return (primaryId ? this._agentMgr.getAgent(primaryId) : null) || this.agent || null;
+        },
+        executeIsolated: (prompt, opts) => this._sessionCoord.executeIsolated(prompt, opts),
+        getComputerHost: () => this._computerHost || this._ensureComputerRuntime().host,
+        getDeferredStore: () => this._deferredResultStore,
+        getSubagentRunStore: () => this._subagentRunStore,
+        getActivityHub: () => this._activityHub,
+        getTaskRegistry: () => this._taskRegistry,
+        setSubagentController: (id, ctrl) => this.setSubagentController(id, ctrl),
+        removeSubagentController: (id) => this.removeSubagentController(id),
+        getSessionIdForPath: (sessionPath) => this.getSessionIdForPath(sessionPath),
+        getSessionPermissionMode: (sessionPath) => this.getSessionPermissionMode(sessionPath),
+        emitEvent: (event, sessionPath) => this._emitEvent(event, sessionPath),
+      });
+    }
+    return this._computerExecutor;
+  }
   isComputerUseSupported(platform = process.platform) { return isComputerUsePlatformSupported(platform); }
   getComputerUseSettings() {
     return effectiveComputerUseSettings(this._prefs.getComputerUseSettings(), { platform: process.platform });
@@ -1910,10 +1944,13 @@ export class HanaEngine {
     return effectiveSettings;
   }
   async disposeComputerRuntime() {
+    const executor = this._computerExecutor;
     const host = this._computerHost;
     try {
+      await executor?.dispose?.();
       await host?.dispose?.();
     } finally {
+      this._computerExecutor = null;
       this._computerHost = null;
       this._computerProviders = null;
     }
@@ -3413,6 +3450,7 @@ export class HanaEngine {
     const readSessionGrants = (sessionPath) => this.getSessionAllowedInvocationCapabilities(sessionPath);
     const permissionContext = {
       ...(opts.permissionContext || {}),
+      enforceComputerUseExecutor: opts.permissionContext?.isComputerUseExecutor !== true,
       get preAuthorizedInvocationCapabilities() {
         return readSessionGrants(getSessionPath());
       },

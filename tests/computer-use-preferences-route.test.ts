@@ -225,4 +225,30 @@ describe("Computer Use preference routes", () => {
     expect(engine.setComputerUseSettings).not.toHaveBeenCalled();
   });
 
+  it("includes dedicated Computer Use executor and FIFO queue status when enabled", async () => {
+    const engine = makeEngine();
+    (engine as { getComputerUseExecutor?: () => unknown }).getComputerUseExecutor = () => ({
+      getStatus: () => ({
+        executorId: "computer-use-executor",
+        threadId: "computer-use-executor",
+        busy: true,
+        activeTask: { taskId: "t-1", appName: "Calculator", status: "running" },
+        queueLength: 2,
+        queue: [],
+      }),
+    });
+    const app = makeApp(engine);
+
+    const res = await app.request("/api/preferences/computer-use");
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.executor).toMatchObject({
+      executorId: "computer-use-executor",
+      busy: true,
+      queueLength: 2,
+      activeTask: { appName: "Calculator" },
+    });
+  });
+
 });

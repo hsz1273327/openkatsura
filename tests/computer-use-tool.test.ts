@@ -880,4 +880,137 @@ describe("computer tool", () => {
     expect((result.details as any).confirmed).toBe(false);
     expect(approve).not.toHaveBeenCalled();
   });
+
+  it("restricts direct actions to the dedicated executor and routes run_task to the queue", async () => {
+    const dispatchSpy = vi.fn(async () => ({
+      taskId: "cu-task-1",
+      executorId: "computer-use-executor",
+      threadId: "computer-use-executor",
+      queued: false,
+      queuePosition: 0,
+      status: "running",
+    }));
+    const providers = new ComputerProviderRegistry();
+    providers.register(createMockComputerProvider({ providerId: "mock" }));
+    const host = new ComputerHost({
+      providers,
+      defaultProviderId: "mock",
+      getSettings: () => ({ enabled: true }),
+    });
+    const tool = createComputerUseTool({
+      requireExecutor: true,
+      getComputerHost: () => host,
+      dispatchComputerUseTask: dispatchSpy,
+      getAgentId: () => "hana",
+    });
+    const ctx = {
+      sessionManager: { getSessionFile: () => "/tmp/main-session.jsonl" },
+      agentId: "hana",
+      model: { id: "gpt-5.5", provider: "openai", input: ["text", "image"] },
+    };
+
+    const blockedDirect = await tool.execute("call-1", { action: "start", appId: "app.notes" }, null, null, ctx);
+    expect((blockedDirect.details as { errorCode?: string; executorRequired?: boolean }).errorCode)
+      .toBe(COMPUTER_USE_ERRORS.ACTION_BLOCKED_BY_POLICY);
+    expect((blockedDirect.details as { executorRequired?: boolean }).executorRequired).toBe(true);
+
+    const dispatched = await tool.execute("call-2", {
+      action: "run_task",
+      task: "Open Notes and click Continue",
+      appId: "app.notes",
+    }, null, null, ctx);
+    expect(dispatchSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionPath: "/tmp/main-session.jsonl" }),
+      expect.objectContaining({ action: "run_task", task: "Open Notes and click Continue", appId: "app.notes" }),
+    );
+    expect((dispatched.details as { taskId?: string }).taskId).toBe("cu-task-1");
+
+    const nestedBlocked = await tool.execute("call-3", {
+      action: "run_task",
+      task: "Should not nest",
+    }, null, null, { ...ctx, isComputerUseExecutor: true });
+    expect((nestedBlocked.details as { errorCode?: string }).errorCode)
+      .toBe(COMPUTER_USE_ERRORS.ACTION_BLOCKED_BY_POLICY);
+  });
+
+  it("forwards app-approval cards and computer_overlay events to the requesting parent session", async () => {
+    const provider = createMockComputerProvider({ providerId: "windows:uia" });
+    provider.capabilities.isolated = false;
+    provider.capabilities.pointClick = "foreground";
+    const providers = new ComputerProviderRegistry();
+    providers.register(provider);
+    let settings = { enabled: true, app_approvals: [] as Array<Record<string, unknown>> };
+    const host = new ComputerHost({
+      providers,
+      defaultProviderId: "windows:uia",
+      getSettings: () => settings,
+    });
+    const emitted: Array<{ event: Record<string, unknown>; sessionPath?: string }> = [];
+    const confirmStore = {
+      create: vi.fn((_kind, _payload, _sessionPath) => ({
+        confirmId: "confirm-forwarded",
+        promise: Promise.resolve({ action: "confirmed" }),
+      })),
+    };
+    const tool = createComputerUseTool({
+      requireExecutor: true,
+      getComputerHost: () => host,
+      getConfirmStore: () => confirmStore,
+      getPermissionMode: () => "ask",
+      approveComputerUseApp: (approval: Record<string, unknown>) => {
+        settings = approveComputerUseApp(settings, approval);
+        return settings;
+      },
+      emitEvent: (event: Record<string, unknown>, sessionPath?: string) => {
+        emitted.push({ event, sessionPath });
+      },
+      getAgentId: () => "hana",
+    });
+
+    const executorCtx = {
+      sessionManager: { getSessionFile: () => "/tmp/subagent-computer-use.jsonl" },
+      parentSessionPath: "/tmp/parent-chat.jsonl",
+      isComputerUseExecutor: true,
+      agentId: "hana",
+      model: { id: "gpt-5.5", provider: "openai", input: ["text", "image"] },
+    };
+
+    const started = await tool.execute("call-start", {
+      action: "start",
+      appId: "app.notes",
+      appName: "Mock Notes",
+    }, null, null, executorCtx);
+
+    expect((started.details as { errorCode?: string }).errorCode).toBeUndefined();
+    expect(confirmStore.create).toHaveBeenCalledWith(
+      "computer_app_approval",
+      expect.any(Object),
+      "/tmp/parent-chat.jsonl",
+    );
+    expect(emitted).toContainEqual(expect.objectContaining({
+      sessionPath: "/tmp/parent-chat.jsonl",
+      event: expect.objectContaining({ type: "session_confirmation" }),
+    }));
+
+    const state = await tool.execute("call-state", { action: "get_app_state" }, null, null, executorCtx);
+    const snapshotId = (state.details as { snapshotId?: string }).snapshotId;
+    await tool.execute("call-click", {
+      action: "click_element",
+      snapshotId,
+      elementId: "mock-button",
+    }, null, null, executorCtx);
+
+    expect(emitted).toContainEqual(expect.objectContaining({
+      sessionPath: "/tmp/subagent-computer-use.jsonl",
+      event: expect.objectContaining({ type: "computer_overlay", action: "click_element" }),
+    }));
+    expect(emitted).toContainEqual(expect.objectContaining({
+      sessionPath: "/tmp/parent-chat.jsonl",
+      event: expect.objectContaining({
+        type: "computer_overlay",
+        action: "click_element",
+        childSessionPath: "/tmp/subagent-computer-use.jsonl",
+      }),
+    }));
+  });
 });

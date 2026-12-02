@@ -23,6 +23,7 @@
     "core/channel-manager.ts",
     "core/compaction-utils.ts",
     "core/computer-use/computer-host.ts",
+    "core/computer-use/computer-use-executor.ts",
     "core/computer-use/computer-use-queue.ts",
     "core/computer-use/errors.ts",
     "core/computer-use/lease-registry.ts",
