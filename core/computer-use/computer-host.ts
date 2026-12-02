@@ -88,6 +88,7 @@ export class ComputerHost {
   declare _leaseSlotLocked: boolean;
   declare _leases: any;
   declare _now: () => number;
+  declare _pendingTeardowns: number;
   declare _platform: any;
   declare _providers: any;
   declare _queue: ComputerUseQueue;
@@ -122,6 +123,7 @@ export class ComputerHost {
     this._getPrimaryAgentId = getPrimaryAgentId;
     this._now = now;
     this._leaseSlotLocked = false;
+    this._pendingTeardowns = 0;
     this._disposed = false;
     this._queue = new ComputerUseQueue({ now, defaultTimeoutMs: queueWaitTimeoutMs });
   }
@@ -171,6 +173,7 @@ export class ComputerHost {
   }
 
   async createLease(ctx, target: any = {}) {
+    this._assertNotAbortedOrDisposed(ctx);
     this._assertRuntimeAllowed(ctx);
     assertComputerUseModelSupported(ctx.model);
     const providerId = this._resolveProviderId(ctx, target);
@@ -179,17 +182,17 @@ export class ComputerHost {
 
     let reservedByQueue = false;
     for (;;) {
-      if (this._disposed) {
+      if (this._disposed || ctx?.signal?.aborted) {
         if (reservedByQueue) {
           this._leaseSlotLocked = false;
           this._pumpQueue();
         }
-        throw computerUseError(COMPUTER_USE_ERRORS.QUEUE_ABORTED, "ComputerHost has been disposed.");
+        this._assertNotAbortedOrDisposed(ctx);
       }
       const activeLease = this._leases.getActiveLease?.() || null;
       const isSameOwner = Boolean(activeLease && sameLeaseOwner(activeLease, ctx));
       if (!reservedByQueue) {
-        if (!this._leaseSlotLocked && (!activeLease || isSameOwner)) {
+        if (!this._leaseSlotLocked && this._pendingTeardowns === 0 && (!activeLease || isSameOwner)) {
           this._leaseSlotLocked = true;
           break;
         }
@@ -207,9 +210,7 @@ export class ComputerHost {
     }
 
     try {
-      if (this._disposed) {
-        throw computerUseError(COMPUTER_USE_ERRORS.QUEUE_ABORTED, "ComputerHost has been disposed.");
-      }
+      this._assertNotAbortedOrDisposed(ctx);
       this._assertRuntimeAllowed(ctx);
       assertComputerUseModelSupported(ctx.model);
       this._assertAppApproved(provider, providerId, target, ctx);
@@ -220,11 +221,34 @@ export class ComputerHost {
           return currentActive;
         }
         await this._releaseLeaseRecordAndProvider(currentActive);
+        this._assertNotAbortedOrDisposed(ctx);
       } else if (currentActive) {
         throw computerUseError(COMPUTER_USE_ERRORS.LEASE_RELEASED, "Computer lease slot remained busy.");
       }
 
       const providerLease = await provider.createLease?.(ctx, target);
+      if (this._disposed || ctx?.signal?.aborted) {
+        if (providerLease) {
+          const orphanLease = {
+            leaseId: null,
+            providerId,
+            appId: providerLease.appId || target.appId,
+            windowId: providerLease.windowId || target.windowId || null,
+            providerState: providerLease.providerState || {},
+          };
+          try {
+            await provider.stop?.(ctx, orphanLease);
+          } catch {
+            // Best-effort cleanup of a newly created provider lease when cancelled mid-flight.
+          }
+          try {
+            await provider.releaseLease?.(ctx, orphanLease);
+          } catch {
+            // Best-effort cleanup of a newly created provider lease when cancelled mid-flight.
+          }
+        }
+        this._assertNotAbortedOrDisposed(ctx);
+      }
       return this._leases.createLease(ctx, {
         providerId,
         appId: providerLease?.appId || target.appId,
@@ -372,9 +396,11 @@ export class ComputerHost {
     const wasActiveBefore = Boolean(activeLease && activeLease.status === "active");
     this._leases.releaseBySession(sessionRef);
     if (wasActiveBefore && activeLease && activeLease.status !== "active") {
+      this._pendingTeardowns += 1;
       this._queue.serializeCommand(async () => {
         await this._releaseLeaseRecordAndProvider(activeLease);
       }).finally(() => {
+        this._pendingTeardowns = Math.max(0, this._pendingTeardowns - 1);
         this._pumpQueue();
       }).catch(() => {});
     } else {
@@ -445,8 +471,17 @@ export class ComputerHost {
     );
   }
 
+  _assertNotAbortedOrDisposed(ctx: { signal?: AbortSignal | null } = {}) {
+    if (this._disposed) {
+      throw computerUseError(COMPUTER_USE_ERRORS.QUEUE_ABORTED, "ComputerHost has been disposed.");
+    }
+    if (ctx?.signal?.aborted) {
+      throw computerUseError(COMPUTER_USE_ERRORS.QUEUE_ABORTED, "Computer Use request was aborted.");
+    }
+  }
+
   _pumpQueue() {
-    if (this._disposed || this._leaseSlotLocked) return;
+    if (this._disposed || this._leaseSlotLocked || this._pendingTeardowns > 0) return;
     if (this._leases.getActiveLease?.()) return;
     if (!this._queue.hasWaiters()) return;
     this._leaseSlotLocked = true;

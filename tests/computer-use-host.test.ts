@@ -501,6 +501,99 @@ describe("ComputerHost", () => {
       .rejects.toMatchObject({ code: COMPUTER_USE_ERRORS.LEASE_RELEASED });
   });
 
+  it("rejects already-aborted or mid-flight aborted createLease calls without leaking provider leases", async () => {
+    const provider = createMockComputerProvider({ providerId: "mock" });
+    let createLeaseCalls = 0;
+    let stopCalls = 0;
+    let releaseCalls = 0;
+    const originalCreateLease = provider.createLease;
+    let resolveInFlight: (() => void) | null = null;
+    provider.createLease = async (leaseCtx, target) => {
+      createLeaseCalls += 1;
+      if (createLeaseCalls === 1) {
+        await new Promise<void>((resolve) => {
+          resolveInFlight = resolve;
+        });
+      }
+      return originalCreateLease(leaseCtx, target);
+    };
+    const originalStop = provider.stop;
+    provider.stop = async () => {
+      stopCalls += 1;
+      return originalStop();
+    };
+    const originalReleaseLease = provider.releaseLease;
+    provider.releaseLease = async () => {
+      releaseCalls += 1;
+      return originalReleaseLease ? originalReleaseLease() : { released: true };
+    };
+
+    const { host } = makeHost(provider);
+
+    // Pre-aborted signal must fail before invoking provider.createLease.
+    const preAborted = new AbortController();
+    preAborted.abort();
+    await expect(host.createLease({ ...ctx, signal: preAborted.signal }, { appId: "app.notes" }))
+      .rejects.toMatchObject({ code: COMPUTER_USE_ERRORS.QUEUE_ABORTED });
+    expect(createLeaseCalls).toBe(0);
+
+    // Mid-flight abort during provider.createLease must clean up and reject.
+    const midFlight = new AbortController();
+    const pendingLease = host.createLease({ ...ctx, signal: midFlight.signal }, { appId: "app.notes" });
+    await vi.waitFor(() => expect(resolveInFlight).not.toBeNull());
+    midFlight.abort();
+    resolveInFlight?.();
+
+    await expect(pendingLease).rejects.toMatchObject({ code: COMPUTER_USE_ERRORS.QUEUE_ABORTED });
+    expect(stopCalls).toBeGreaterThanOrEqual(1);
+    expect(releaseCalls).toBeGreaterThanOrEqual(1);
+    expect((await host.getStatus(ctx)).activeLease).toBeNull();
+  });
+
+  it("blocks new createLease calls until abortSession async provider teardown completes", async () => {
+    const provider = createMockComputerProvider({ providerId: "mock" });
+    let teardownDone = false;
+    let releaseTeardown: (() => void) | null = null;
+    const originalCreateLease = provider.createLease;
+    provider.createLease = async (leaseCtx, target) => {
+      if (leaseCtx.sessionPath === "/tmp/next-after-abort.jsonl") {
+        expect(teardownDone).toBe(true);
+      }
+      return originalCreateLease(leaseCtx, target);
+    };
+    provider.stop = async () => {
+      await new Promise<void>((resolve) => {
+        releaseTeardown = () => {
+          teardownDone = true;
+          resolve();
+        };
+      });
+      return { ok: true };
+    };
+
+    const { host } = makeHost(provider);
+    await host.createLease(ctx, { appId: "app.notes" });
+
+    host.abortSession(ctx.sessionPath);
+    await vi.waitFor(() => expect(releaseTeardown).not.toBeNull());
+
+    let nextResolved = false;
+    const nextLeasePromise = host.createLease(
+      { ...ctx, sessionPath: "/tmp/next-after-abort.jsonl" },
+      { appId: "app.notes" },
+    ).then((lease) => {
+      nextResolved = true;
+      return lease;
+    });
+
+    await Promise.resolve();
+    expect(nextResolved).toBe(false);
+
+    releaseTeardown?.();
+    const nextLease = await nextLeasePromise;
+    expect(nextLease.sessionPath).toBe("/tmp/next-after-abort.jsonl");
+  });
+
   it("reuses the active lease for the same session and target", async () => {
     const provider = createMockComputerProvider({ providerId: "mock" });
     let createLeaseCalls = 0;
