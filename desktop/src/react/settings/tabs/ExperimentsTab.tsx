@@ -356,7 +356,6 @@ function BooleanExperiment({ experiment, onValueChange }: {
 
 export function ExperimentsTab() {
   const showToast = useSettingsStore(s => s.showToast);
-  const platformName = useSettingsStore(s => s.platformName);
   const snapshotExperiments = useSettingsStore(s => s.settingsSnapshot?.data?.preferences?.experiments);
   const [experiments, setExperiments] = useState<ExperimentDefinition[]>(() => (
     Array.isArray(useSettingsStore.getState().settingsSnapshot?.data?.preferences?.experiments)
@@ -373,7 +372,6 @@ export function ExperimentsTab() {
   const cacheSnapshotExperiment = memoryExperiments.find((experiment) => (
     experiment.id === CACHE_SNAPSHOT_EXPERIMENT_ID
   ));
-  const showComputerUse = platformName !== 'linux';
 
   useEffect(() => {
     if (Array.isArray(snapshotExperiments)) {
@@ -418,7 +416,7 @@ export function ExperimentsTab() {
 
   return (
     <>
-      {showComputerUse && <ComputerUseSection />}
+      <ComputerUseSection />
       {!loading && sessionExperiments.length > 0 && (
         <SettingsSection
           title={t('settings.experiments.compactionTitle')}

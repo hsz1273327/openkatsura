@@ -61,6 +61,23 @@ describe("HanaEngine Computer Use lazy runtime", () => {
     expect(engine._computerHost).toBeTruthy();
   });
 
+  it("registers linux:atspi and persists Linux Portal restore tokens in preferences", async () => {
+    const engine = createEngine();
+    engine.setComputerUseSettings({
+      enabled: true,
+      allow_linux_input_injection: true,
+      linux_portal_restore_token: null,
+    });
+    const linuxProvider = engine.getComputerProviders().get("linux:atspi");
+    expect(linuxProvider).toBeTruthy();
+
+    engine.setComputerUseSettings({ linux_portal_restore_token: "portal-token-abc" });
+    expect(engine.getComputerUseSettings().linux_portal_restore_token).toBe("portal-token-abc");
+
+    await engine.updateComputerUseSettings({ linux_portal_restore_token: null });
+    expect(engine.getComputerUseSettings().linux_portal_restore_token).toBeNull();
+  });
+
   it("disposes the lazy Computer Use runtime during engine shutdown", async () => {
     const engine = createEngine();
     engine.setComputerUseSettings({ enabled: true });

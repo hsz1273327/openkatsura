@@ -8161,3 +8161,27 @@ a.about-link:hover {
     text-transform: uppercase;
     letter-spacing: 0.04em;
 }
+
+.computer-use-control-group {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-8);
+}
+
+.computer-use-modal-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+}
+
+.computer-use-modal-note {
+    color: var(--text-muted);
+    font-size: var(--fs-caption);
+    line-height: 1.5;
+}
+
+.computer-use-modal-secondary {
+    display: flex;
+    justify-content: flex-start;
+    padding-top: var(--space-4);
+}
