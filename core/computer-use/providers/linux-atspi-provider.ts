@@ -295,9 +295,49 @@ function ensureHelperFile(helperDir: string, helperScript: string): string {
   }
 }
 
+interface LinuxAppWindow {
+  windowId: string;
+  title: string;
+  bounds: Record<string, unknown> | null;
+}
+
+interface LinuxAppEntry {
+  appId: string;
+  name: string;
+  pid: number | null;
+  windows: LinuxAppWindow[];
+  providerData: {
+    processId: number | null;
+    desktopId: unknown;
+  };
+}
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 function parsePidAppId(appId: unknown): number | null {
   const match = /^pid:(\d+)$/.exec(String(appId || ""));
   return match ? Number(match[1]) : null;
+}
+
+function appMatchesTarget(app: LinuxAppEntry, target: LinuxLeaseTarget): boolean {
+  const pid = target.processId ?? target.pid ?? parsePidAppId(target.appId);
+  if (pid != null && app.pid != null && Number(pid) === Number(app.pid)) return true;
+  const desktopId = String(target.desktopId || "").trim().toLowerCase().replace(/\.desktop$/i, "");
+  const appDesktop = String(app.providerData?.desktopId || "").trim().toLowerCase().replace(/\.desktop$/i, "");
+  if (desktopId && appDesktop && desktopId === appDesktop) return true;
+  const queries = [target.appId, target.name, target.appName]
+    .map((v) => String(v || "").trim().toLowerCase())
+    .filter((v) => Boolean(v) && !v.startsWith("pid:"));
+  if (!queries.length) return false;
+  const haystacks = [
+    app.appId.toLowerCase(),
+    app.name.toLowerCase(),
+    appDesktop,
+    ...app.windows.map((w) => w.title.toLowerCase()),
+  ].filter(Boolean);
+  return queries.some((q) => haystacks.some((h) => h === q || h.includes(q) || q.includes(h)));
 }
 
 function normalizeTarget(target: LinuxLeaseTarget = {}) {
@@ -454,6 +494,8 @@ export function createLinuxAtspiProvider({
   helperDir = defaultHelperDir(),
   timeoutMs = 30000,
   permissionTimeoutMs = 60000,
+  launchRetryAttempts = 5,
+  launchRetryDelayMs = 400,
   maxResultBytes = DEFAULT_MAX_RESULT_BYTES,
   getSettings = () => ({} as LinuxAtspiSettingsSnapshot),
 }: {
@@ -465,6 +507,8 @@ export function createLinuxAtspiProvider({
   helperDir?: string;
   timeoutMs?: number;
   permissionTimeoutMs?: number;
+  launchRetryAttempts?: number;
+  launchRetryDelayMs?: number;
   maxResultBytes?: number;
   getSettings?: () => LinuxAtspiSettingsSnapshot;
 } = {}) {
@@ -548,13 +592,38 @@ export function createLinuxAtspiProvider({
     }
   }
 
+  function leaseFromMatchedApp(app: LinuxAppEntry, target: LinuxLeaseTarget) {
+    const requestedWinId = target.windowId != null ? String(target.windowId).trim() : "";
+    const matchedWindow = requestedWinId
+      ? app.windows.find((w) => w.windowId === requestedWinId) || app.windows[0]
+      : app.windows[0];
+    const windowId = matchedWindow?.windowId || requestedWinId || null;
+    const processId = app.pid ?? parsePidAppId(app.appId);
+    const desktopId = typeof app.providerData?.desktopId === "string"
+      ? app.providerData.desktopId
+      : (target.desktopId || null);
+    const resolvedAppId = app.appId || desktopId || (windowId ? `window:${windowId}` : null);
+    return {
+      appId: resolvedAppId,
+      windowId,
+      allowedActions: [...LINUX_ATSPI_ALLOWED_ACTIONS],
+      providerState: {
+        appId: resolvedAppId,
+        appName: app.name || target.appName || target.name || null,
+        desktopId,
+        processId,
+        windowId,
+      },
+    };
+  }
+
   return {
     providerId,
     capabilities: {
       platform: "linux",
       observationModes: ["vision-native", "semantic-only"],
-      screenshot: false,
-      accessibilityTree: false,
+      screenshot: true,
+      accessibilityTree: true,
       elementActions: false,
       elementDoubleClick: false,
       backgroundControl: "none",
@@ -579,9 +648,9 @@ export function createLinuxAtspiProvider({
         });
         return {
           providerId,
-          // Observation and action helper commands land in follow-up issues before reporting available: true.
+          // Action helper commands land in Issue #23 before reporting full availability.
           available: false,
-          reason: data.reason || "backend-incomplete",
+          reason: data.reason || "actions-pending",
           sessionType: data.sessionType || null,
           desktop: data.desktop || null,
           permissions: Array.isArray(data.permissions) ? data.permissions : [],
@@ -629,9 +698,12 @@ export function createLinuxAtspiProvider({
       };
     },
 
-    async listApps() {
+    async listApps({ includeDesktopEntries = true }: { includeDesktopEntries?: boolean } = {}) {
       ensureLinux();
-      return normalizeApps(await runHelper({ command: "list_apps" }));
+      return normalizeApps(await runHelper({
+        command: "list_apps",
+        ...(includeDesktopEntries ? {} : { includeDesktopEntries: false }),
+      }));
     },
 
     async createLease(_ctx: Record<string, unknown>, target: LinuxLeaseTarget = {}) {
@@ -640,28 +712,61 @@ export function createLinuxAtspiProvider({
       if (!nativeTarget.processId && !nativeTarget.windowId && !nativeTarget.appName && !nativeTarget.desktopId) {
         throw computerUseError(
           COMPUTER_USE_ERRORS.TARGET_NOT_FOUND,
-          "Linux AT-SPI lease target requires appId, app name, processId, or windowId.",
-          { target },
-        );
-      }
-      const resolvedAppId =
-        nativeTarget.appId
-        || nativeTarget.appName
-        || nativeTarget.desktopId
-        || (nativeTarget.windowId ? `window:${nativeTarget.windowId}` : null);
-      if (!resolvedAppId) {
-        throw computerUseError(
-          COMPUTER_USE_ERRORS.TARGET_NOT_FOUND,
           "Linux AT-SPI lease target requires appId, app name, desktopId, processId, or windowId.",
           { target },
         );
       }
-      return {
-        appId: resolvedAppId,
-        windowId: nativeTarget.windowId,
-        allowedActions: [...LINUX_ATSPI_ALLOWED_ACTIONS],
-        providerState: nativeTarget,
+
+      if (nativeTarget.processId && nativeTarget.windowId) {
+        return {
+          appId: nativeTarget.appId || nativeTarget.appName || nativeTarget.desktopId || `window:${nativeTarget.windowId}`,
+          windowId: nativeTarget.windowId,
+          allowedActions: [...LINUX_ATSPI_ALLOWED_ACTIONS],
+          providerState: nativeTarget,
+        };
+      }
+
+      const runningApps = await this.listApps();
+      const matched = runningApps.find((candidate) => appMatchesTarget(candidate, target));
+      if (matched) {
+        return leaseFromMatchedApp(matched, target);
+      }
+
+      if (nativeTarget.processId || nativeTarget.windowId) {
+        return {
+          appId: nativeTarget.appId || nativeTarget.appName || nativeTarget.desktopId || `window:${String(nativeTarget.windowId)}`,
+          windowId: nativeTarget.windowId,
+          allowedActions: [...LINUX_ATSPI_ALLOWED_ACTIONS],
+          providerState: nativeTarget,
+        };
+      }
+
+      const launched = await runHelper({
+        command: "launch_app",
+        target: nativeTarget,
+      });
+      const lookupTarget: LinuxLeaseTarget = {
+        ...target,
+        desktopId: (typeof launched?.desktopId === "string" && launched.desktopId) || target.desktopId,
+        appName: (typeof launched?.appName === "string" && launched.appName) || target.appName || target.name,
       };
+      const attempts = Math.max(1, Number(launchRetryAttempts) || 1);
+      for (let attempt = 0; attempt < attempts; attempt += 1) {
+        const afterLaunchApps = await this.listApps({ includeDesktopEntries: false });
+        const found = afterLaunchApps.find((candidate) => appMatchesTarget(candidate, lookupTarget));
+        if (found) {
+          return leaseFromMatchedApp(found, lookupTarget);
+        }
+        if (attempt < attempts - 1 && launchRetryDelayMs > 0) {
+          await sleep(launchRetryDelayMs);
+        }
+      }
+
+      throw computerUseError(
+        COMPUTER_USE_ERRORS.TARGET_NOT_FOUND,
+        `Launched Linux application did not expose an AT-SPI window: ${lookupTarget.appName || lookupTarget.desktopId || "unknown"}`,
+        { target: lookupTarget },
+      );
     },
 
     async getAppState(_ctx: Record<string, unknown>, lease: LinuxLease) {

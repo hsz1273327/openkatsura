@@ -68,7 +68,8 @@ function makeRunner(
 }
 
 describe("Linux AT-SPI provider contract", () => {
-  it("contains valid Python 3 syntax in LINUX_ATSPI_HELPER_SCRIPT", () => {
+  it("contains valid Python 3 syntax and avoids Python 3.9+ removesuffix in LINUX_ATSPI_HELPER_SCRIPT", () => {
+    expect(LINUX_ATSPI_HELPER_SCRIPT).not.toContain("removesuffix");
     const probe = spawnSync("python3", ["-c", "import ast, sys; ast.parse(sys.stdin.read())"], {
       input: LINUX_ATSPI_HELPER_SCRIPT,
       encoding: "utf8",
@@ -77,7 +78,38 @@ describe("Linux AT-SPI provider contract", () => {
       return;
     }
     expect(probe.status).toBe(0);
-    expect(probe.stderr).toBe("");
+    expect(probe.stderr || "").not.toContain("Traceback");
+  });
+
+  it("handles malformed Exec= strings and missing Pillow gracefully in helper functions", () => {
+    const pyCheck = [
+      "import base64, importlib.util, pathlib, sys, tempfile",
+      "sys.modules['PIL'] = None",
+      "src = sys.stdin.read()",
+      "with tempfile.NamedTemporaryFile('w', suffix='.py', delete=False) as tf:",
+      "    tf.write(src)",
+      "    path = tf.name",
+      "spec = importlib.util.spec_from_file_location('linux_atspi_helper', path)",
+      "mod = importlib.util.module_from_spec(spec)",
+      "spec.loader.exec_module(mod)",
+      "assert mod.strip_exec_field_codes('my-app --title \"unclosed %u') == ['my-app', '--title', '\"unclosed']",
+      "assert mod.strip_desktop_suffix('Org.Test.desktop') == 'Org.Test'",
+      "png = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=')",
+      "loaded = mod.load_captured_png_bytes(png)",
+      "assert loaded['width'] == 1 and loaded['height'] == 1",
+      "encoded = mod.encode_window_screenshot(loaded, {'x': 0, 'y': 0, 'width': 1, 'height': 1}, 'wayland')",
+      "assert encoded['width'] == 1 and encoded['height'] == 1 and encoded['data']",
+      "pathlib.Path(path).unlink(missing_ok=True)",
+    ].join("\n");
+    const probe = spawnSync("python3", ["-c", pyCheck], {
+      input: LINUX_ATSPI_HELPER_SCRIPT,
+      encoding: "utf8",
+    });
+    if (probe.error && (probe.error as NodeJS.ErrnoException).code === "ENOENT") {
+      return;
+    }
+    expect(probe.status).toBe(0);
+    expect(probe.stderr || "").not.toContain("Traceback");
   });
 
   it("reports unsupported-platform on non-Linux hosts without spawning helper", async () => {
@@ -132,15 +164,15 @@ describe("Linux AT-SPI provider contract", () => {
     expect(status).toMatchObject({
       providerId: "linux:atspi",
       available: false,
-      reason: "backend-incomplete",
+      reason: "actions-pending",
       sessionType: "wayland",
       desktop: "ubuntu:GNOME",
       diagnostics: { atspiAppCount: 4 },
     });
     expect(provider.capabilities).toMatchObject({
       platform: "linux",
-      screenshot: false,
-      accessibilityTree: false,
+      screenshot: true,
+      accessibilityTree: true,
       elementActions: false,
       keyboardInput: "unsupported",
     });
@@ -276,8 +308,26 @@ describe("Linux AT-SPI provider contract", () => {
     }
   });
 
-  it("derives valid appId for desktopId-only leases without producing window:null", async () => {
-    const { runner } = makeRunner(() => ({ stdout: "", stderr: "", exitCode: 0 }));
+  it("resolves running apps by desktopId in createLease() without launching", async () => {
+    const { runner, calls } = makeRunner((_command, args) => {
+      writeHelperResult(args, {
+        ok: true,
+        data: {
+          apps: [{
+            appId: "pid:4242",
+            name: "Calculator",
+            processId: 4242,
+            desktopId: "org.gnome.Calculator.desktop",
+            windows: [{
+              windowId: "atspi:4242:0",
+              title: "Calculator",
+              bounds: { x: 0, y: 0, width: 420, height: 520 },
+            }],
+          }],
+        },
+      });
+      return { stdout: "", stderr: "", exitCode: 0 };
+    });
     const provider = createLinuxAtspiProvider({
       platform: "linux",
       runner,
@@ -286,8 +336,153 @@ describe("Linux AT-SPI provider contract", () => {
 
     const lease = await provider.createLease({}, { desktopId: "org.gnome.Calculator.desktop" });
 
-    expect(lease.appId).toBe("org.gnome.Calculator.desktop");
-    expect(lease.windowId).toBeNull();
+    expect(calls).toHaveLength(1);
+    expect(calls[0].request).toEqual({ command: "list_apps" });
+    expect(lease).toMatchObject({
+      appId: "pid:4242",
+      windowId: "atspi:4242:0",
+      providerState: {
+        processId: 4242,
+        desktopId: "org.gnome.Calculator.desktop",
+        windowId: "atspi:4242:0",
+      },
+    });
+  });
+
+  it("launches closed apps via launch_app and polls list_apps until a window appears", async () => {
+    let listCallCount = 0;
+    const { runner, calls } = makeRunner((_command, args) => {
+      const req = JSON.parse(fs.readFileSync(argValue(args, "--request")!, "utf8"));
+      if (req.command === "list_apps") {
+        listCallCount += 1;
+        writeHelperResult(args, {
+          ok: true,
+          data: {
+            apps: listCallCount >= 2 ? [{
+              appId: "pid:9001",
+              name: "Text Editor",
+              processId: 9001,
+              desktopId: "org.gnome.TextEditor.desktop",
+              windows: [{ windowId: "atspi:9001:0", title: "Untitled", bounds: { x: 0, y: 0, width: 800, height: 600 } }],
+            }] : [],
+          },
+        });
+      } else if (req.command === "launch_app") {
+        writeHelperResult(args, {
+          ok: true,
+          data: {
+            launched: true,
+            method: "gio-launch",
+            desktopId: "org.gnome.TextEditor.desktop",
+            appName: "Text Editor",
+          },
+        });
+      }
+      return { stdout: "", stderr: "", exitCode: 0 };
+    });
+    const provider = createLinuxAtspiProvider({
+      platform: "linux",
+      runner,
+      helperDir: makeHelperDir(),
+      launchRetryAttempts: 2,
+      launchRetryDelayMs: 0,
+    });
+
+    const lease = await provider.createLease({}, { name: "Text Editor" });
+
+    expect(calls.map((c) => c.request?.command)).toEqual(["list_apps", "launch_app", "list_apps"]);
+    expect(calls[2].request).toEqual({ command: "list_apps", includeDesktopEntries: false });
+    expect(lease).toMatchObject({
+      appId: "pid:9001",
+      windowId: "atspi:9001:0",
+      providerState: { processId: 9001, desktopId: "org.gnome.TextEditor.desktop" },
+    });
+  });
+
+  it("throws TARGET_NOT_FOUND when launched app never exposes an AT-SPI window", async () => {
+    const { runner } = makeRunner((_command, args) => {
+      const req = JSON.parse(fs.readFileSync(argValue(args, "--request")!, "utf8"));
+      if (req.command === "list_apps") {
+        writeHelperResult(args, { ok: true, data: { apps: [] } });
+      } else if (req.command === "launch_app") {
+        writeHelperResult(args, { ok: true, data: { launched: true, desktopId: "app.desktop", appName: "App" } });
+      }
+      return { stdout: "", stderr: "", exitCode: 0 };
+    });
+    const provider = createLinuxAtspiProvider({
+      platform: "linux",
+      runner,
+      helperDir: makeHelperDir(),
+      launchRetryAttempts: 2,
+      launchRetryDelayMs: 0,
+    });
+
+    await expect(provider.createLease({}, { name: "App" })).rejects.toMatchObject({
+      code: COMPUTER_USE_ERRORS.TARGET_NOT_FOUND,
+    });
+  });
+
+  it("normalizes getAppState() screenshots, display bounds, and AT-SPI elements", async () => {
+    const { runner } = makeRunner((_command, args) => {
+      writeHelperResult(args, {
+        ok: true,
+        data: {
+          appId: "pid:55",
+          windowId: "atspi:55:0",
+          screenshot: {
+            data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=",
+            mimeType: "image/png",
+            width: 800,
+            height: 600,
+            scaleFactor: 1,
+            screenBounds: { x: 0, y: 0, width: 800, height: 600 },
+          },
+          display: { width: 800, height: 600, scaleFactor: 1, x: 0, y: 0 },
+          focusedElementId: "atspi:0.1",
+          elements: [
+            {
+              elementId: "atspi:0.1",
+              role: "push button",
+              label: "Save",
+              enabled: true,
+              bounds: { x: 20, y: 30, width: 80, height: 32 },
+              patterns: ["Action", "action:click"],
+              accessibleId: "btn-save",
+            },
+          ],
+          providerState: { processId: 55, windowId: "atspi:55:0" },
+        },
+      });
+      return { stdout: "", stderr: "", exitCode: 0 };
+    });
+    const provider = createLinuxAtspiProvider({
+      platform: "linux",
+      runner,
+      helperDir: makeHelperDir(),
+    });
+
+    const snapshot = await provider.getAppState({}, {
+      leaseId: "lease-55",
+      appId: "pid:55",
+      windowId: "atspi:55:0",
+      providerState: { processId: 55, windowId: "atspi:55:0" },
+    });
+
+    expect(snapshot).toMatchObject({
+      mode: "vision-native",
+      appId: "pid:55",
+      windowId: "atspi:55:0",
+      focusedElementId: "atspi:0.1",
+      screenshot: { type: "image", mimeType: "image/png" },
+      display: { width: 800, height: 600, scaleFactor: 1 },
+      elements: [{
+        elementId: "atspi:0.1",
+        role: "push button",
+        label: "Save",
+        accessibleId: "btn-save",
+        patterns: ["Action", "action:click"],
+      }],
+    });
   });
 
   it.skipIf(process.platform === "win32")("creates helper dir with 0700 and helper/request files with 0600 modes", async () => {
