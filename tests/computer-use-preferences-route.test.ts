@@ -2,13 +2,13 @@ import { Hono } from "hono";
 import { describe, expect, it, vi } from "vitest";
 import { createPreferencesRoute } from "../server/routes/preferences.ts";
 
-function makeApp(engine, options: any = {}) {
+function makeApp(engine: Record<string, unknown>, options: Record<string, unknown> = {}) {
   const app = new Hono();
   app.route("/api", createPreferencesRoute(engine, options));
   return app;
 }
 
-function makeEngine( options: any = {}) {
+function makeEngine(options: { computerUseSettings?: Record<string, unknown> } = {}) {
   const computerUseSettings = options.computerUseSettings || {
     enabled: true,
     provider_by_platform: { darwin: "macos:cua", win32: "windows:uia", linux: "mock" },
@@ -30,6 +30,7 @@ function makeEngine( options: any = {}) {
     emitEvent: vi.fn(),
     getComputerUseSettings: vi.fn(() => computerUseSettings),
     setComputerUseSettings: vi.fn((settings) => settings),
+    updateComputerUseSettings: undefined as undefined | ((settings: { enabled?: boolean }) => Promise<Record<string, unknown>>),
     approveComputerUseApp: vi.fn((approval) => ({ app_approvals: [approval] })),
     revokeComputerUseApp: vi.fn(() => ({ app_approvals: [] })),
     getComputerHost: vi.fn(() => computerHost),
@@ -90,13 +91,14 @@ describe("Computer Use preference routes", () => {
   });
 
   it("uses the async Computer Use settings updater when available", async () => {
-    const engine: any = makeEngine();
-    engine.updateComputerUseSettings = vi.fn(async (settings) => ({
+    const engine = makeEngine();
+    const updateSpy = vi.fn(async (settings: { enabled?: boolean }) => ({
       enabled: settings.enabled,
       provider_by_platform: { darwin: "macos:cua", win32: "windows:uia", linux: "mock" },
       allow_windows_input_injection: false,
       app_approvals: [],
     }));
+    engine.updateComputerUseSettings = updateSpy;
     const app = makeApp(engine);
 
     const res = await app.request("/api/preferences/computer-use", {
@@ -106,7 +108,7 @@ describe("Computer Use preference routes", () => {
     });
 
     expect(res.status).toBe(200);
-    expect((engine as any).updateComputerUseSettings).toHaveBeenCalledWith({ enabled: false });
+    expect(updateSpy).toHaveBeenCalledWith({ enabled: false });
     expect(engine.setComputerUseSettings).not.toHaveBeenCalled();
   });
 
@@ -148,9 +150,32 @@ describe("Computer Use preference routes", () => {
     expect(engine.computerHost.requestPermissions).toHaveBeenCalledWith({}, "mock");
   });
 
-  it("keeps Computer Use unavailable on Linux even if stored settings were enabled", async () => {
-    const engine = makeEngine();
+  it("exposes Computer Use on Linux with linux:atspi as default provider", async () => {
+    const engine = makeEngine({
+      computerUseSettings: {
+        enabled: true,
+        provider_by_platform: { darwin: "macos:cua", win32: "windows:uia", linux: "linux:atspi" },
+        allow_windows_input_injection: false,
+        allow_linux_input_injection: false,
+        linux_input_prompted: false,
+        linux_portal_restore_token: null,
+        app_approvals: [],
+      },
+    });
+    engine.computerHost.getStatus = vi.fn(async () => ({ selectedProviderId: "linux:atspi", providers: [] }));
     const app = makeApp(engine, { platform: "linux" });
+
+    const res = await app.request("/api/preferences/computer-use");
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.settings.enabled).toBe(true);
+    expect(body.selectedProviderId).toBe("linux:atspi");
+  });
+
+  it("keeps Computer Use unavailable on unsupported platforms even if stored settings were enabled", async () => {
+    const engine = makeEngine();
+    const app = makeApp(engine, { platform: "freebsd" });
 
     const res = await app.request("/api/preferences/computer-use");
     const body = await res.json();
@@ -160,7 +185,7 @@ describe("Computer Use preference routes", () => {
     expect(body.settings.enabled).toBe(false);
     expect(body.status).toMatchObject({
       enabled: false,
-      platform: "linux",
+      platform: "freebsd",
       supported: false,
       providers: [],
       activeLease: null,

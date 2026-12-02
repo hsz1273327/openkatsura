@@ -30,6 +30,8 @@
     "core/computer-use/provider-contract.ts",
     "core/computer-use/provider-registry.ts",
     "core/computer-use/providers/command-runner.ts",
+    "core/computer-use/providers/linux-atspi-provider.ts",
+    "core/computer-use/providers/linux-atspi-script.ts",
     "core/computer-use/providers/macos-cua-provider.ts",
     "core/computer-use/providers/mock-provider.ts",
     "core/computer-use/providers/windows-uia-provider.ts",

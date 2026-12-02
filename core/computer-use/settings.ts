@@ -3,9 +3,12 @@ export const COMPUTER_USE_DEFAULT_SETTINGS = Object.freeze({
   provider_by_platform: {
     darwin: "macos:cua",
     win32: "windows:uia",
-    linux: "mock",
+    linux: "linux:atspi",
   },
   allow_windows_input_injection: false,
+  allow_linux_input_injection: false,
+  linux_input_prompted: false,
+  linux_portal_restore_token: null as string | null,
   app_approvals: [],
 });
 
@@ -36,7 +39,7 @@ function normalizeApproval(item) {
   };
 }
 
-export function normalizeComputerUseSettings(input: any = {}) {
+export function normalizeComputerUseSettings(input: Record<string, unknown> = {}) {
   const approvals = Array.isArray(input.app_approvals)
     ? input.app_approvals.map(normalizeApproval).filter(Boolean)
     : [];
@@ -44,15 +47,24 @@ export function normalizeComputerUseSettings(input: any = {}) {
   for (const approval of approvals) {
     deduped.set(`${approval.providerId}\0${approval.appId}`, approval);
   }
+  const restoreToken = typeof input.linux_portal_restore_token === "string" && input.linux_portal_restore_token.trim()
+    ? input.linux_portal_restore_token.trim()
+    : null;
   return {
     enabled: input.enabled === true,
     provider_by_platform: normalizeProviderByPlatform(input.provider_by_platform),
     allow_windows_input_injection: input.allow_windows_input_injection === true,
+    allow_linux_input_injection: input.allow_linux_input_injection === true,
+    linux_input_prompted: input.linux_input_prompted === true,
+    linux_portal_restore_token: restoreToken,
     app_approvals: [...deduped.values()],
   };
 }
 
-export function isComputerUseAppApproved(settings, { providerId, appId }: any = {}) {
+export function isComputerUseAppApproved(
+  settings: Record<string, unknown>,
+  { providerId, appId }: { providerId?: string; appId?: string } = {},
+) {
   if (!providerId || !appId) return false;
   const normalized = normalizeComputerUseSettings(settings);
   return normalized.app_approvals.some((approval) =>
@@ -60,7 +72,11 @@ export function isComputerUseAppApproved(settings, { providerId, appId }: any = 
   );
 }
 
-export function approveComputerUseApp(settings, approval, { now = () => new Date().toISOString() } = {}) {
+export function approveComputerUseApp(
+  settings: Record<string, unknown>,
+  approval: Record<string, unknown>,
+  { now = () => new Date().toISOString() } = {},
+) {
   const normalized = normalizeComputerUseSettings(settings);
   const nextApproval = normalizeApproval({
     ...approval,
@@ -80,7 +96,10 @@ export function approveComputerUseApp(settings, approval, { now = () => new Date
   });
 }
 
-export function revokeComputerUseApp(settings, { providerId, appId }: any = {}) {
+export function revokeComputerUseApp(
+  settings: Record<string, unknown>,
+  { providerId, appId }: { providerId?: string; appId?: string } = {},
+) {
   const normalized = normalizeComputerUseSettings(settings);
   return normalizeComputerUseSettings({
     ...normalized,

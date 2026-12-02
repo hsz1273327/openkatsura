@@ -1,6 +1,6 @@
 import { normalizeComputerUseSettings } from "./settings.ts";
 
-const SUPPORTED_COMPUTER_USE_PLATFORMS = new Set(["darwin", "win32"]);
+const SUPPORTED_COMPUTER_USE_PLATFORMS = new Set(["darwin", "win32", "linux"]);
 
 export function isComputerUsePlatformSupported(platform = process.platform) {
   return SUPPORTED_COMPUTER_USE_PLATFORMS.has(platform);

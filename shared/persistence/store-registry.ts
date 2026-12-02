@@ -1553,6 +1553,13 @@ export const PERSISTENCE_EXEMPTIONS: readonly PersistenceExemption[] = Object.fr
     "2027-01-31",
   ),
   exemption(
+    "linux-atspi-request-temp",
+    "core/computer-use/providers/linux-atspi-provider.ts",
+    "core/computer-use/providers/linux-atspi-provider.ts",
+    "Creates helper/request files in the operating-system temporary directory for one Linux AT-SPI call.",
+    "2027-01-31",
+  ),
+  exemption(
     "generic-safe-fs-primitives",
     "shared/safe-fs.ts",
     "shared/safe-fs.ts",
