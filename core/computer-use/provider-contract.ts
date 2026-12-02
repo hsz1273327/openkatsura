@@ -1,7 +1,7 @@
 export const DEFAULT_COMPUTER_PROVIDER_BY_PLATFORM = Object.freeze({
   darwin: "macos:cua",
   win32: "windows:uia",
-  linux: "mock",
+  linux: "linux:atspi",
 });
 
 export const COMPUTER_PROVIDER_CAPABILITY_DEFAULTS = Object.freeze({
@@ -20,7 +20,7 @@ export const COMPUTER_PROVIDER_CAPABILITY_DEFAULTS = Object.freeze({
   isolated: false,
 });
 
-export function normalizeComputerProviderCapabilities(capabilities: Record<string, any> = {}) {
+export function normalizeComputerProviderCapabilities(capabilities: Record<string, unknown> = {}) {
   return {
     ...COMPUTER_PROVIDER_CAPABILITY_DEFAULTS,
     ...capabilities,
@@ -30,7 +30,9 @@ export function normalizeComputerProviderCapabilities(capabilities: Record<strin
   };
 }
 
-export function normalizeComputerProvider(provider: any) {
+export function normalizeComputerProvider<T extends { providerId?: string; capabilities?: Record<string, unknown> }>(
+  provider: T,
+) {
   if (!provider?.providerId) {
     throw new Error("Computer provider must declare providerId");
   }
@@ -45,8 +47,8 @@ export function resolveComputerProviderId({
   defaultProviderId = "mock",
   hasProvider = (_id: string) => false,
 }: {
-  explicitProviderId?: string;
-  settings?: Record<string, any>;
+  explicitProviderId?: string | null;
+  settings?: { provider_by_platform?: Record<string, string> };
   platform?: NodeJS.Platform;
   defaultProviderId?: string;
   hasProvider?: (id: string) => boolean;

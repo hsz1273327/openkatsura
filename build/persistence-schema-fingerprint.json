@@ -453,6 +453,26 @@
       "sourceFile": "server/index.ts"
     },
     {
+      "expiresOn": "2027-01-31",
+      "id": "linux-atspi-request-temp",
+      "kinds": [
+        "database-open",
+        "write-file",
+        "append-file",
+        "rename",
+        "copy-file",
+        "mkdir",
+        "remove-path",
+        "truncate-file",
+        "atomic-write",
+        "secret-write",
+        "persistent-store-constructor"
+      ],
+      "ownerModule": "core/computer-use/providers/linux-atspi-provider.ts",
+      "reason": "Creates helper/request files in the operating-system temporary directory for one Linux AT-SPI call.",
+      "sourceFile": "core/computer-use/providers/linux-atspi-provider.ts"
+    },
+    {
       "expiresOn": "2027-06-30",
       "id": "local-user-account-atomic-helper",
       "kinds": [
@@ -657,7 +677,7 @@
     ],
     "version": 3
   },
-  "payloadFingerprint": "sha256:da811ef0c4682dc372361a8b071f255701937e78ebb4971b18bfb82282b20a32",
+  "payloadFingerprint": "sha256:f905ba79c6bb36e9074cc61a6d3d731885a692df96dd7511bb04065dfa454656",
   "registry": [
     {
       "affectedByEpochMigration": true,
@@ -3072,8 +3092,8 @@
   ],
   "review": {
     "classification": "compatible",
-    "compatibilityReason": "Prefer pluginManager.getPlugin(..., { source: \"community\" }) in findDeclaredCapabilities; no persisted storage schema change.",
-    "payloadFingerprint": "sha256:da811ef0c4682dc372361a8b071f255701937e78ebb4971b18bfb82282b20a32"
+    "compatibilityReason": "Add Linux Computer Use settings fields and hardened linux-atspi-request-temp exemption",
+    "payloadFingerprint": "sha256:f905ba79c6bb36e9074cc61a6d3d731885a692df96dd7511bb04065dfa454656"
   },
   "schemas": [
     {
@@ -3881,6 +3901,38 @@
       "reason": "Creates the channel root or writes channel generations.",
       "sourceFile": "core/channel-manager.ts",
       "storeId": "channels"
+    },
+    {
+      "exemptionId": "linux-atspi-request-temp",
+      "kind": "mkdir",
+      "ordinal": 0,
+      "reason": "Creates helper/request files in the operating-system temporary directory for one Linux AT-SPI call.",
+      "sourceFile": "core/computer-use/providers/linux-atspi-provider.ts",
+      "storeId": null
+    },
+    {
+      "exemptionId": "linux-atspi-request-temp",
+      "kind": "remove-path",
+      "ordinal": 0,
+      "reason": "Creates helper/request files in the operating-system temporary directory for one Linux AT-SPI call.",
+      "sourceFile": "core/computer-use/providers/linux-atspi-provider.ts",
+      "storeId": null
+    },
+    {
+      "exemptionId": "linux-atspi-request-temp",
+      "kind": "write-file",
+      "ordinal": 0,
+      "reason": "Creates helper/request files in the operating-system temporary directory for one Linux AT-SPI call.",
+      "sourceFile": "core/computer-use/providers/linux-atspi-provider.ts",
+      "storeId": null
+    },
+    {
+      "exemptionId": "linux-atspi-request-temp",
+      "kind": "write-file",
+      "ordinal": 0,
+      "reason": "Creates helper/request files in the operating-system temporary directory for one Linux AT-SPI call.",
+      "sourceFile": "core/computer-use/providers/linux-atspi-provider.ts",
+      "storeId": null
     },
     {
       "exemptionId": "windows-uia-request-temp",

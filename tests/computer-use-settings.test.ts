@@ -11,17 +11,35 @@ describe("Computer Use settings", () => {
     const settings = normalizeComputerUseSettings({
       provider_by_platform: { darwin: "mock", unknown: "x" },
       allow_windows_input_injection: "yes",
+      allow_linux_input_injection: "yes",
+      linux_input_prompted: 1,
+      linux_portal_restore_token: "  ",
       app_approvals: [{ providerId: "macos:cua" }, { providerId: "mock", appId: "app.notes" }],
     });
 
     expect(settings.provider_by_platform).toMatchObject({
       darwin: "mock",
       win32: "windows:uia",
-      linux: "mock",
+      linux: "linux:atspi",
     });
     expect(settings.enabled).toBe(false);
     expect(settings.allow_windows_input_injection).toBe(false);
+    expect(settings.allow_linux_input_injection).toBe(false);
+    expect(settings.linux_input_prompted).toBe(false);
+    expect(settings.linux_portal_restore_token).toBeNull();
     expect(settings.app_approvals).toHaveLength(1);
+  });
+
+  it("normalizes explicit Linux authorization flags and portal restore token", () => {
+    const settings = normalizeComputerUseSettings({
+      allow_linux_input_injection: true,
+      linux_input_prompted: true,
+      linux_portal_restore_token: "  token-123  ",
+    });
+
+    expect(settings.allow_linux_input_injection).toBe(true);
+    expect(settings.linux_input_prompted).toBe(true);
+    expect(settings.linux_portal_restore_token).toBe("token-123");
   });
 
   it("persists the global enabled switch only when explicitly true", () => {

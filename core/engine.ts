@@ -202,6 +202,7 @@ import { ComputerProviderRegistry } from "./computer-use/provider-registry.ts";
 import { createMockComputerProvider } from "./computer-use/providers/mock-provider.ts";
 import { createMacosCuaProvider } from "./computer-use/providers/macos-cua-provider.ts";
 import { createWindowsUiaProvider } from "./computer-use/providers/windows-uia-provider.ts";
+import { createLinuxAtspiProvider } from "./computer-use/providers/linux-atspi-provider.ts";
 import {
   effectiveComputerUseSettings,
   isComputerUsePlatformSupported,
@@ -1870,6 +1871,9 @@ export class HanaEngine {
       this._computerProviders.register(createMockComputerProvider({ providerId: "mock" }));
       this._computerProviders.register(createMacosCuaProvider());
       this._computerProviders.register(createWindowsUiaProvider());
+      this._computerProviders.register(createLinuxAtspiProvider({
+        getSettings: () => this.getComputerUseSettings(),
+      }));
       this._computerHost = new ComputerHost({
         providers: this._computerProviders,
         defaultProviderId: "mock",

@@ -2693,6 +2693,42 @@
       "ordinal": 0
     },
     {
+      "sourceFile": "core/computer-use/providers/linux-atspi-provider.ts",
+      "kind": "mkdir",
+      "excerpt": "fs.mkdirSync(dirPath, { recursive: true, mode: 0o700 })",
+      "reason": "Creates helper/request files in the operating-system temporary directory for one Linux AT-SPI call.",
+      "storeId": null,
+      "exemptionId": "linux-atspi-request-temp",
+      "ordinal": 0
+    },
+    {
+      "sourceFile": "core/computer-use/providers/linux-atspi-provider.ts",
+      "kind": "remove-path",
+      "excerpt": "fs.unlinkSync(filePath)",
+      "reason": "Creates helper/request files in the operating-system temporary directory for one Linux AT-SPI call.",
+      "storeId": null,
+      "exemptionId": "linux-atspi-request-temp",
+      "ordinal": 0
+    },
+    {
+      "sourceFile": "core/computer-use/providers/linux-atspi-provider.ts",
+      "kind": "write-file",
+      "excerpt": "fs.writeFileSync(helperPath, helperScript, { encoding: \"utf8\", mode: 0o600 })",
+      "reason": "Creates helper/request files in the operating-system temporary directory for one Linux AT-SPI call.",
+      "storeId": null,
+      "exemptionId": "linux-atspi-request-temp",
+      "ordinal": 0
+    },
+    {
+      "sourceFile": "core/computer-use/providers/linux-atspi-provider.ts",
+      "kind": "write-file",
+      "excerpt": "fs.writeFileSync(requestPath, JSON.stringify(payload), { encoding: \"utf8\", mode: 0o600 })",
+      "reason": "Creates helper/request files in the operating-system temporary directory for one Linux AT-SPI call.",
+      "storeId": null,
+      "exemptionId": "linux-atspi-request-temp",
+      "ordinal": 0
+    },
+    {
       "sourceFile": "core/computer-use/providers/windows-uia-provider.ts",
       "kind": "mkdir",
       "excerpt": "fs.mkdirSync(helperDir, { recursive: true })",
@@ -9903,6 +9939,26 @@
         "persistent-store-constructor"
       ],
       "linePattern": "ConfirmStore"
+    },
+    {
+      "id": "linux-atspi-request-temp",
+      "ownerModule": "core/computer-use/providers/linux-atspi-provider.ts",
+      "sourceFile": "core/computer-use/providers/linux-atspi-provider.ts",
+      "reason": "Creates helper/request files in the operating-system temporary directory for one Linux AT-SPI call.",
+      "expiresOn": "2027-01-31",
+      "kinds": [
+        "database-open",
+        "write-file",
+        "append-file",
+        "rename",
+        "copy-file",
+        "mkdir",
+        "remove-path",
+        "truncate-file",
+        "atomic-write",
+        "secret-write",
+        "persistent-store-constructor"
+      ]
     },
     {
       "id": "local-user-account-atomic-helper",

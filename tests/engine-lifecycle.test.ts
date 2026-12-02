@@ -36,7 +36,7 @@ describe("HanaEngine Computer Use lazy runtime", () => {
       hanakoHome: tmpDir,
       productDir: tmpDir,
       agentId: "hana",
-    } as any));
+    } as unknown as ConstructorParameters<typeof HanaEngine>[0]));
   }
 
   it("does not construct the Computer Use runtime during engine construction", () => {
@@ -57,6 +57,7 @@ describe("HanaEngine Computer Use lazy runtime", () => {
     const enabled = engine.setComputerUseSettings({ enabled: true });
     expect(enabled.enabled).toBe(true);
     expect(engine._computerProviders).toBeTruthy();
+    expect(engine._computerProviders.has("linux:atspi")).toBe(true);
     expect(engine._computerHost).toBeTruthy();
   });
 
@@ -89,7 +90,7 @@ describe("HanaEngine Computer Use lazy runtime", () => {
       hanakoHome: tmpDir,
       productDir: tmpDir,
       agentId: "hana",
-    } as any));
+    } as unknown as ConstructorParameters<typeof HanaEngine>[0]));
 
     expect(restarted.usageLedger.list({}).entries).toMatchObject([
       {
