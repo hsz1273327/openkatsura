@@ -585,6 +585,15 @@ export function createLinuxAtspiProvider({
     }
   }
 
+  function syncRestoreToken(payload: Record<string, unknown>, currentToken: string | null | undefined) {
+    if (!Object.prototype.hasOwnProperty.call(payload, "restoreToken")) return;
+    const raw = payload.restoreToken;
+    const nextToken = typeof raw === "string" && raw.trim() ? raw.trim() : null;
+    if (nextToken !== (currentToken || null)) {
+      onRestoreTokenUpdate?.(nextToken);
+    }
+  }
+
   function ensureLinux() {
     if (platform !== "linux") {
       throw computerUseError(COMPUTER_USE_ERRORS.PROVIDER_UNAVAILABLE, "Linux AT-SPI is available only on Linux.", {
@@ -683,9 +692,7 @@ export function createLinuxAtspiProvider({
         },
         permissionTimeoutMs,
       );
-      if (typeof data.restoreToken === "string" && data.restoreToken && data.restoreToken !== settings.linux_portal_restore_token) {
-        onRestoreTokenUpdate?.(data.restoreToken);
-      }
+      syncRestoreToken(data, settings.linux_portal_restore_token);
       return {
         providerId,
         available: data.available !== false,
@@ -821,9 +828,7 @@ export function createLinuxAtspiProvider({
           ...(action.snapshotDisplay ? { snapshotDisplay: action.snapshotDisplay } : {}),
         },
       });
-      if (typeof res?.restoreToken === "string" && res.restoreToken && res.restoreToken !== settings.linux_portal_restore_token) {
-        onRestoreTokenUpdate?.(res.restoreToken);
-      }
+      syncRestoreToken(res, settings.linux_portal_restore_token);
       return res;
     },
 

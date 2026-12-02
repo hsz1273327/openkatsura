@@ -1901,7 +1901,7 @@ def execute_perform_action(req, window, atspi_mod):
         return {
             "ok": False,
             "errorCode": "ACTION_REQUIRES_FOREGROUND",
-            "message": "Element does not expose a scrollable AT-SPI Value or Scrollable interface.",
+            "message": "Element does not expose a scrollable AT-SPI Value, Scroll Action, or Component.scroll_to interface.",
             "details": {"elementId": element_id, "bounds": safe_bounds(el, atspi_mod)},
         }
 

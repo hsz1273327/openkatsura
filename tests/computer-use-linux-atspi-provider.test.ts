@@ -645,6 +645,23 @@ describe("Linux AT-SPI provider contract", () => {
       backend: "portal-remotedesktop",
     });
     expect(updatedTokens).toEqual(["rotated-tok"]);
+
+    const { runner: clearRunner } = makeRunner((_command, args) => {
+      writeHelperResult(args, {
+        ok: true,
+        data: { available: true, permissions: [], inputAuthorized: false, restoreToken: null },
+      });
+      return { stdout: "", stderr: "", exitCode: 0 };
+    });
+    const clearProvider = createLinuxAtspiProvider({
+      platform: "linux",
+      runner: clearRunner,
+      helperDir: makeHelperDir(),
+      getSettings: () => ({ allow_linux_input_injection: true, linux_portal_restore_token: "rotated-tok" }),
+      onRestoreTokenUpdate: (tok) => updatedTokens.push(tok),
+    });
+    await clearProvider.requestPermissions({ prompt: true });
+    expect(updatedTokens).toEqual(["rotated-tok", null]);
     expect(calls).toHaveLength(1);
   });
 });
