@@ -117,33 +117,38 @@ describe('PluginsTab Protocol 1.1 per-plugin permissions UI (#10)', () => {
         const payload = JSON.parse(String(opts.body || '{}'));
         bridgeGranted = payload.decision === 'allowed';
         return jsonResponse({
-          pluginId: 'feishu-bridge',
-          pluginVersion: '1.0.0',
-          capabilities: [
-            {
-              capability: 'app/bridge.provide',
-              group: 'providers',
-              risk: 'high',
-              requiresRestartOnChange: false,
-              summaryEn: 'Register a social-platform Bridge driver.',
-              summaryZh: '注册社交平台 Bridge 驱动。',
-              decision: payload.decision,
-              granted: bridgeGranted,
-              updatedAt: '2026-12-02T00:00:00.000Z',
-            },
-            {
-              capability: 'app/network.fetch',
-              group: 'network',
-              risk: 'medium',
-              requiresRestartOnChange: false,
-              summaryEn: 'Make outbound HTTP requests.',
-              summaryZh: '发起外部网络请求。',
-              decision: null,
-              granted: false,
-              updatedAt: null,
-            },
-          ],
-          pendingCapabilities: bridgeGranted ? ['app/network.fetch'] : ['app/bridge.provide', 'app/network.fetch'],
+          ok: true,
+          capability: payload.capability,
+          reloaded: payload.capability === 'app/bridge.provide',
+          permissions: {
+            pluginId: 'feishu-bridge',
+            pluginVersion: '1.0.0',
+            capabilities: [
+              {
+                capability: 'app/bridge.provide',
+                group: 'providers',
+                risk: 'high',
+                requiresRestartOnChange: false,
+                summaryEn: 'Register a social-platform Bridge driver.',
+                summaryZh: '注册社交平台 Bridge 驱动。',
+                decision: payload.decision,
+                granted: bridgeGranted,
+                updatedAt: '2026-12-02T00:00:00.000Z',
+              },
+              {
+                capability: 'app/network.fetch',
+                group: 'network',
+                risk: 'medium',
+                requiresRestartOnChange: false,
+                summaryEn: 'Make outbound HTTP requests.',
+                summaryZh: '发起外部网络请求。',
+                decision: null,
+                granted: false,
+                updatedAt: null,
+              },
+            ],
+            pendingCapabilities: bridgeGranted ? ['app/network.fetch'] : ['app/bridge.provide', 'app/network.fetch'],
+          },
         });
       }
       return jsonResponse({});

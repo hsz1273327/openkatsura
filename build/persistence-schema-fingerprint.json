@@ -657,7 +657,7 @@
     ],
     "version": 3
   },
-  "payloadFingerprint": "sha256:63785f7f452a3576769046cd5c7fe761f4a910ec1f1a88c124ac4401d7d7a14b",
+  "payloadFingerprint": "sha256:da811ef0c4682dc372361a8b071f255701937e78ebb4971b18bfb82282b20a32",
   "registry": [
     {
       "affectedByEpochMigration": true,
@@ -3072,8 +3072,8 @@
   ],
   "review": {
     "classification": "compatible",
-    "compatibilityReason": "Hardened _resolvePluginEntryScript in core/plugin-manager.ts with fs.realpathSync symlink containment; no persisted storage schema change.",
-    "payloadFingerprint": "sha256:63785f7f452a3576769046cd5c7fe761f4a910ec1f1a88c124ac4401d7d7a14b"
+    "compatibilityReason": "Prefer pluginManager.getPlugin(..., { source: \"community\" }) in findDeclaredCapabilities; no persisted storage schema change.",
+    "payloadFingerprint": "sha256:da811ef0c4682dc372361a8b071f255701937e78ebb4971b18bfb82282b20a32"
   },
   "schemas": [
     {
@@ -3396,7 +3396,7 @@
       "contract": "verified plugin release ZIP naming by pluginId/version and expected sha256",
       "kind": "directory-contract",
       "module": "server/routes/plugins.ts",
-      "sourceHash": "sha256:c2ac8c403d5a78ee578ff558ce648b1158b3b236e041d881131262fa1867f90e",
+      "sourceHash": "sha256:d405565c8f822630c385cc586a6c7ecb61c671ab8e4d644b41ea1c256a517273",
       "storeId": "plugin-download-cache"
     },
     {

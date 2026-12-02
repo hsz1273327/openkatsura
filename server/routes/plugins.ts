@@ -38,6 +38,7 @@ import {
   PLUGIN_HOST_ROUTE_PLUGIN_IDS,
   isLocalOwnerPrincipal,
 } from "../http/route-security.ts";
+import { PLUGIN_CAPABILITY_1_1 } from "../../packages/plugin-protocol/src/index.ts";
 
 const log = createModuleLogger("plugin-install");
 
@@ -1154,15 +1155,34 @@ export function createPluginsRoute(engine: any) {
   });
 
   // ── Plugin Protocol 1.1 per-plugin capability permissions ──
-  const findDeclaredCapabilities = (pluginId: string): { version: string | null; capabilities: string[] } => {
-    const list = engine.pluginManager?.listPlugins?.() || [];
-    const match = list.find((item: any) => item?.id === pluginId);
+  const findDeclaredCapabilities = (pluginId: string): { entry: any; version: string | null; capabilities: string[] } => {
+    const pm = engine.pluginManager;
+    let match: any = null;
+    if (typeof pm?.getPlugin === "function") {
+      match = pm.getPlugin(pluginId, { source: "community" }) || pm.getPlugin(pluginId) || null;
+    }
+    if (!match) {
+      const list = pm?.listPlugins?.() || [];
+      match = list.find((item: any) => item?.id === pluginId && item?.source === "community")
+        || list.find((item: any) => item?.id === pluginId && item?.source !== "builtin")
+        || list.find((item: any) => item?.id === pluginId)
+        || null;
+    }
     const manifestCaps = Array.isArray(match?.capabilities) ? match.capabilities : [];
     return {
+      entry: match,
       version: typeof match?.version === "string" ? match.version : null,
       capabilities: manifestCaps,
     };
   };
+
+  const shouldAutoReloadForCapability = (entry: any, capability: string): boolean => (
+    capability === PLUGIN_CAPABILITY_1_1.BRIDGE_PROVIDE
+    && !!entry
+    && entry.source !== "builtin"
+    && (entry.status === "loaded" || entry.status === "failed")
+    && typeof engine.pluginManager?.enablePlugin === "function"
+  );
 
   route.get("/plugins/:id/permissions", (c) => {
     const ledger = engine.pluginPermissionLedger;
@@ -1186,18 +1206,43 @@ export function createPluginsRoute(engine: any) {
     }
     const id = c.req.param("id");
     const decision = decisionRaw;
-    const { version, capabilities } = findDeclaredCapabilities(id);
+    const { entry, version, capabilities } = findDeclaredCapabilities(id);
+    const autoReload = shouldAutoReloadForCapability(entry, capabilityRaw);
+    const wasGranted = ledger.isGranted(id, capabilityRaw);
+    let reloaded = false;
     try {
+      // When revoking/denying app/bridge.provide on an active plugin, unload FIRST
+      // while the plugin's cleanup disposable can still invoke bridge:unregister-provider.
+      if (autoReload && decision === "denied" && wasGranted) {
+        try {
+          await engine.pluginManager?.unloadPlugin?.(id, { pluginKey: entry?.pluginKey });
+        } catch (unloadErr: any) {
+          log.warn(`bridge permission revoke pre-unload warning for "${id}": ${unloadErr?.message || unloadErr}`);
+        }
+      }
+
       const record = ledger.setDecision(id, capabilityRaw, decision as any, {
         pluginVersion: version,
         actor: readAuthPrincipal(c),
       });
+
+      if (autoReload && (decision === "allowed" || wasGranted)) {
+        try {
+          await engine.pluginManager.enablePlugin(id, { pluginKey: entry?.pluginKey });
+          await engine.syncPluginExtensions?.();
+          reloaded = true;
+        } catch (reloadErr: any) {
+          log.warn(`bridge permission auto-reload warning for "${id}": ${reloadErr?.message || reloadErr}`);
+        }
+      }
+
       const grantedKeys = Object.keys(ledger.getPluginPermissions(id).grants || {});
       const mergedCaps = [...new Set([...capabilities, ...grantedKeys])];
       return c.json({
         ok: true,
         capability: capabilityRaw,
         record,
+        reloaded,
         permissions: ledger.describePluginCapabilities(id, mergedCaps),
       });
     } catch (err: any) {
@@ -1221,21 +1266,44 @@ export function createPluginsRoute(engine: any) {
     return handleSetPermission(c, capability, body?.decision);
   });
 
-  route.delete("/plugins/:id/permissions/:capability", (c) => {
+  route.delete("/plugins/:id/permissions/:capability", async (c) => {
     const ledger = engine.pluginPermissionLedger;
     if (!ledger) return c.json({ error: "Plugin permission ledger not available" }, 500);
     const id = c.req.param("id");
     let capability = c.req.param("capability");
     try { capability = decodeURIComponent(capability); } catch {}
-    const { capabilities } = findDeclaredCapabilities(id);
+    const { entry, capabilities } = findDeclaredCapabilities(id);
+    const autoReload = shouldAutoReloadForCapability(entry, capability);
+    const wasGranted = ledger.isGranted(id, capability);
+    let reloaded = false;
     try {
+      if (autoReload && wasGranted) {
+        try {
+          await engine.pluginManager?.unloadPlugin?.(id, { pluginKey: entry?.pluginKey });
+        } catch (unloadErr: any) {
+          log.warn(`bridge permission revoke pre-unload warning for "${id}": ${unloadErr?.message || unloadErr}`);
+        }
+      }
+
       const revoked = ledger.revoke(id, capability, { actor: readAuthPrincipal(c) });
+
+      if (autoReload && wasGranted) {
+        try {
+          await engine.pluginManager.enablePlugin(id, { pluginKey: entry?.pluginKey });
+          await engine.syncPluginExtensions?.();
+          reloaded = true;
+        } catch (reloadErr: any) {
+          log.warn(`bridge permission auto-reload warning for "${id}": ${reloadErr?.message || reloadErr}`);
+        }
+      }
+
       const grantedKeys = Object.keys(ledger.getPluginPermissions(id).grants || {});
       const mergedCaps = [...new Set([...capabilities, ...grantedKeys])];
       return c.json({
         ok: true,
         revoked,
         capability,
+        reloaded,
         permissions: ledger.describePluginCapabilities(id, mergedCaps),
       });
     } catch (err: any) {

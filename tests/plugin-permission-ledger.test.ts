@@ -86,6 +86,7 @@ describe("Plugin permission REST routes", () => {
     const { dir, userDir, agentsDir } = makeTempHome();
     const prefs = new PreferencesManager({ userDir, agentsDir });
     const ledger = new PluginPermissionLedger({ preferencesManager: prefs, hanakoHome: dir });
+    const lifecycleOrder: string[] = [];
     const engine = {
       pluginPermissionLedger: ledger,
       syncPluginExtensions: vi.fn().mockResolvedValue(undefined),
@@ -94,6 +95,9 @@ describe("Plugin permission REST routes", () => {
         listPlugins: vi.fn(() => [
           {
             id: "bridge-qq",
+            pluginKey: "community:bridge-qq",
+            source: "community",
+            status: "loaded",
             version: "1.1.0",
             capabilities: [
               PLUGIN_CAPABILITY_1_1.BRIDGE_PROVIDE,
@@ -101,16 +105,22 @@ describe("Plugin permission REST routes", () => {
             ],
           },
         ]),
+        unloadPlugin: vi.fn(async () => {
+          lifecycleOrder.push(`unload:granted=${ledger.isGranted("bridge-qq", PLUGIN_CAPABILITY_1_1.BRIDGE_PROVIDE)}`);
+        }),
+        enablePlugin: vi.fn(async () => {
+          lifecycleOrder.push(`enable:granted=${ledger.isGranted("bridge-qq", PLUGIN_CAPABILITY_1_1.BRIDGE_PROVIDE)}`);
+        }),
         removePlugin: vi.fn().mockResolvedValue(null),
       },
     };
     const app = new Hono();
     app.route("/api", createPluginsRoute(engine));
-    return { app, ledger, engine };
+    return { app, ledger, engine, lifecycleOrder };
   }
 
-  it("supports GET, PUT (body & encoded param), DELETE revoke, and clears ledger on plugin uninstall", async () => {
-    const { app, ledger } = makeRouteApp();
+  it("supports GET, PUT (body & encoded param), DELETE revoke, auto-reloads Bridge plugins, and clears ledger on uninstall", async () => {
+    const { app, ledger, lifecycleOrder } = makeRouteApp();
 
     const getInitial = await app.request("/api/plugins/bridge-qq/permissions");
     expect(getInitial.status).toBe(200);
@@ -130,17 +140,20 @@ describe("Plugin permission REST routes", () => {
     expect((await missingDecisionRes.json()).code).toBe("INVALID_DECISION");
     expect(ledger.isGranted("bridge-qq", PLUGIN_CAPABILITY_1_1.BRIDGE_PROVIDE)).toBe(false);
 
-    // Grant via JSON body
+    // Grant app/bridge.provide via JSON body -> persists allowed, then reloads plugin
     const grantRes = await app.request("/api/plugins/bridge-qq/permissions", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ capability: PLUGIN_CAPABILITY_1_1.BRIDGE_PROVIDE, decision: "allowed" }),
     });
     expect(grantRes.status).toBe(200);
-    expect((await grantRes.json()).record.decision).toBe("allowed");
+    const grantBody = await grantRes.json();
+    expect(grantBody.record.decision).toBe("allowed");
+    expect(grantBody.reloaded).toBe(true);
     expect(ledger.isGranted("bridge-qq", PLUGIN_CAPABILITY_1_1.BRIDGE_PROVIDE)).toBe(true);
+    expect(lifecycleOrder).toEqual(["enable:granted=true"]);
 
-    // Deny via URL-encoded path parameter
+    // Deny non-bridge capability via URL-encoded path parameter -> no auto-reload needed
     const encodedCap = encodeURIComponent(PLUGIN_CAPABILITY_1_1.NETWORK_FETCH);
     const denyRes = await app.request(`/api/plugins/bridge-qq/permissions/${encodedCap}`, {
       method: "PUT",
@@ -148,6 +161,7 @@ describe("Plugin permission REST routes", () => {
       body: JSON.stringify({ decision: "denied" }),
     });
     expect(denyRes.status).toBe(200);
+    expect((await denyRes.json()).reloaded).toBe(false);
     expect(ledger.query("bridge-qq", PLUGIN_CAPABILITY_1_1.NETWORK_FETCH)?.decision).toBe("denied");
 
     // Reject unknown capability with 400
@@ -158,14 +172,21 @@ describe("Plugin permission REST routes", () => {
     });
     expect(badRes.status).toBe(400);
 
-    // Revoke via DELETE
+    // Revoke app/bridge.provide via DELETE -> unloads while still granted (for bridge:unregister-provider), then revokes, then reloads
     const encodedBridge = encodeURIComponent(PLUGIN_CAPABILITY_1_1.BRIDGE_PROVIDE);
     const revokeRes = await app.request(`/api/plugins/bridge-qq/permissions/${encodedBridge}`, {
       method: "DELETE",
     });
     expect(revokeRes.status).toBe(200);
-    expect((await revokeRes.json()).revoked).toBe(true);
+    const revokeBody = await revokeRes.json();
+    expect(revokeBody.revoked).toBe(true);
+    expect(revokeBody.reloaded).toBe(true);
     expect(ledger.isGranted("bridge-qq", PLUGIN_CAPABILITY_1_1.BRIDGE_PROVIDE)).toBe(false);
+    expect(lifecycleOrder).toEqual([
+      "enable:granted=true",
+      "unload:granted=true",
+      "enable:granted=false",
+    ]);
 
     // Uninstall clears remaining records
     const uninstallRes = await app.request("/api/plugins/bridge-qq", { method: "DELETE" });
