@@ -180,3 +180,4 @@ See [Contributing](CONTRIBUTING.md) for details.
 - [Security Policy](SECURITY.md)
 - [Plugin Development](PLUGINS.md)
 - [Contributing](CONTRIBUTING.md)
+- [Computer Use Guide (Linux & Queued Architecture)](docs/COMPUTER_USE_GUIDE.md)
