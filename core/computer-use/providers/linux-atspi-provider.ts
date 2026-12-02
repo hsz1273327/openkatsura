@@ -698,9 +698,12 @@ export function createLinuxAtspiProvider({
       };
     },
 
-    async listApps() {
+    async listApps({ includeDesktopEntries = true }: { includeDesktopEntries?: boolean } = {}) {
       ensureLinux();
-      return normalizeApps(await runHelper({ command: "list_apps" }));
+      return normalizeApps(await runHelper({
+        command: "list_apps",
+        ...(includeDesktopEntries ? {} : { includeDesktopEntries: false }),
+      }));
     },
 
     async createLease(_ctx: Record<string, unknown>, target: LinuxLeaseTarget = {}) {
@@ -749,7 +752,7 @@ export function createLinuxAtspiProvider({
       };
       const attempts = Math.max(1, Number(launchRetryAttempts) || 1);
       for (let attempt = 0; attempt < attempts; attempt += 1) {
-        const afterLaunchApps = await this.listApps();
+        const afterLaunchApps = await this.listApps({ includeDesktopEntries: false });
         const found = afterLaunchApps.find((candidate) => appMatchesTarget(candidate, lookupTarget));
         if (found) {
           return leaseFromMatchedApp(found, lookupTarget);

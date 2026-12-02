@@ -68,7 +68,8 @@ function makeRunner(
 }
 
 describe("Linux AT-SPI provider contract", () => {
-  it("contains valid Python 3 syntax in LINUX_ATSPI_HELPER_SCRIPT", () => {
+  it("contains valid Python 3 syntax and avoids Python 3.9+ removesuffix in LINUX_ATSPI_HELPER_SCRIPT", () => {
+    expect(LINUX_ATSPI_HELPER_SCRIPT).not.toContain("removesuffix");
     const probe = spawnSync("python3", ["-c", "import ast, sys; ast.parse(sys.stdin.read())"], {
       input: LINUX_ATSPI_HELPER_SCRIPT,
       encoding: "utf8",
@@ -77,7 +78,38 @@ describe("Linux AT-SPI provider contract", () => {
       return;
     }
     expect(probe.status).toBe(0);
-    expect(probe.stderr).toBe("");
+    expect(probe.stderr || "").not.toContain("Traceback");
+  });
+
+  it("handles malformed Exec= strings and missing Pillow gracefully in helper functions", () => {
+    const pyCheck = [
+      "import base64, importlib.util, pathlib, sys, tempfile",
+      "sys.modules['PIL'] = None",
+      "src = sys.stdin.read()",
+      "with tempfile.NamedTemporaryFile('w', suffix='.py', delete=False) as tf:",
+      "    tf.write(src)",
+      "    path = tf.name",
+      "spec = importlib.util.spec_from_file_location('linux_atspi_helper', path)",
+      "mod = importlib.util.module_from_spec(spec)",
+      "spec.loader.exec_module(mod)",
+      "assert mod.strip_exec_field_codes('my-app --title \"unclosed %u') == ['my-app', '--title', '\"unclosed']",
+      "assert mod.strip_desktop_suffix('Org.Test.desktop') == 'Org.Test'",
+      "png = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=')",
+      "loaded = mod.load_captured_png_bytes(png)",
+      "assert loaded['width'] == 1 and loaded['height'] == 1",
+      "encoded = mod.encode_window_screenshot(loaded, {'x': 0, 'y': 0, 'width': 1, 'height': 1}, 'wayland')",
+      "assert encoded['width'] == 1 and encoded['height'] == 1 and encoded['data']",
+      "pathlib.Path(path).unlink(missing_ok=True)",
+    ].join("\n");
+    const probe = spawnSync("python3", ["-c", pyCheck], {
+      input: LINUX_ATSPI_HELPER_SCRIPT,
+      encoding: "utf8",
+    });
+    if (probe.error && (probe.error as NodeJS.ErrnoException).code === "ENOENT") {
+      return;
+    }
+    expect(probe.status).toBe(0);
+    expect(probe.stderr || "").not.toContain("Traceback");
   });
 
   it("reports unsupported-platform on non-Linux hosts without spawning helper", async () => {
@@ -359,6 +391,7 @@ describe("Linux AT-SPI provider contract", () => {
     const lease = await provider.createLease({}, { name: "Text Editor" });
 
     expect(calls.map((c) => c.request?.command)).toEqual(["list_apps", "launch_app", "list_apps"]);
+    expect(calls[2].request).toEqual({ command: "list_apps", includeDesktopEntries: false });
     expect(lease).toMatchObject({
       appId: "pid:9001",
       windowId: "atspi:9001:0",

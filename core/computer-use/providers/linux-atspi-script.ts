@@ -8,6 +8,7 @@ import json
 import os
 import shlex
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -539,10 +540,20 @@ def desktop_search_dirs():
     return out
 
 
+def strip_desktop_suffix(value):
+    text = str(value or "")
+    if text.lower().endswith(".desktop"):
+        return text[:-8]
+    return text
+
+
 def strip_exec_field_codes(exec_cmd):
     if not exec_cmd:
         return []
-    parts = shlex.split(exec_cmd)
+    try:
+        parts = shlex.split(exec_cmd)
+    except ValueError:
+        parts = str(exec_cmd).split()
     cleaned = []
     for part in parts:
         if part in ("%f", "%F", "%u", "%U", "%i", "%c", "%k", "%d", "%D", "%n", "%N", "%v", "%m"):
@@ -601,7 +612,7 @@ def match_desktop_for_app(app_name, desktop_entries):
     for entry in desktop_entries:
         if query in (
             entry["desktopId"].lower(),
-            entry["desktopId"].lower().removesuffix(".desktop"),
+            strip_desktop_suffix(entry["desktopId"]).lower(),
             entry["wmClass"].lower(),
             entry["name"].lower(),
             entry["execBin"].lower(),
@@ -630,11 +641,11 @@ def match_desktop_target(target, desktop_entries):
         q = str(raw_q or "").strip().lower()
         if not q or q.startswith("pid:"):
             continue
-        q_no_ext = q.removesuffix(".desktop")
+        q_no_ext = strip_desktop_suffix(q).lower()
         for entry in desktop_entries:
             fields = [
                 entry["desktopId"].lower(),
-                entry["desktopId"].lower().removesuffix(".desktop"),
+                strip_desktop_suffix(entry["desktopId"]).lower(),
                 entry["name"].lower(),
                 entry["genericName"].lower(),
                 entry["wmClass"].lower(),
@@ -698,13 +709,13 @@ def safe_state_names(node, atspi_mod):
     return names
 
 
-def list_apps(atspi_mod):
+def list_apps(atspi_mod, include_desktop_entries=True):
     if not atspi_mod:
         return []
     desktop = atspi_mod.get_desktop(0)
     if desktop is None:
         return []
-    desktop_entries = scan_desktop_entries()
+    desktop_entries = scan_desktop_entries() if include_desktop_entries else []
     apps = []
     app_count = int(desktop.get_child_count())
     for i in range(app_count):
@@ -782,7 +793,7 @@ def find_window(atspi_mod, target):
             target_pid = int(parts[1])
 
     target_app_name = str(target.get("appName") or target.get("name") or "").strip().lower()
-    target_desktop = str(target.get("desktopId") or "").strip().lower().removesuffix(".desktop")
+    target_desktop = strip_desktop_suffix(target.get("desktopId") or "").strip().lower()
     target_app_id = str(target.get("appId") or "").strip().lower()
     if not target_pid and target_app_id.startswith("pid:") and target_app_id[4:].isdigit():
         target_pid = int(target_app_id[4:])
@@ -1040,12 +1051,54 @@ def capture_wayland_portal_screenshot(gio_mod, glib_mod):
     return file_path, None
 
 
-def capture_full_desktop_pil(session_type):
-    from PIL import Image
+def png_dimensions(png_bytes):
+    if len(png_bytes) >= 24 and png_bytes[:8] == b"\x89PNG\r\n\x1a\n":
+        w, h = struct.unpack(">II", png_bytes[16:24])
+        if w > 0 and h > 0:
+            return int(w), int(h)
+    return 0, 0
 
+
+def load_captured_png_bytes(png_bytes):
+    try:
+        from PIL import Image
+        img = Image.open(io.BytesIO(png_bytes))
+        img.load()
+        return {"kind": "pil", "image": img, "width": img.size[0], "height": img.size[1]}
+    except Exception:
+        pass
+    pixbuf_mod, _ = try_gi_namespace("GdkPixbuf", "2.0")
+    if pixbuf_mod is not None:
+        try:
+            loader = pixbuf_mod.PixbufLoader.new_with_type("png")
+            loader.write(png_bytes)
+            loader.close()
+            pixbuf = loader.get_pixbuf()
+            if pixbuf is not None:
+                return {
+                    "kind": "pixbuf",
+                    "pixbuf": pixbuf,
+                    "pixbuf_mod": pixbuf_mod,
+                    "width": int(pixbuf.get_width()),
+                    "height": int(pixbuf.get_height()),
+                }
+        except Exception:
+            pass
+    w, h = png_dimensions(png_bytes)
+    return {"kind": "raw_png", "bytes": png_bytes, "width": w, "height": h}
+
+
+def load_captured_image_file(file_path):
+    with open(file_path, "rb") as fh:
+        png_bytes = fh.read()
+    return load_captured_png_bytes(png_bytes)
+
+
+def capture_full_desktop_image(session_type):
     gio_mod, _ = try_gi_namespace("Gio", "2.0")
     glib_mod, _ = try_gi_namespace("GLib", "2.0")
     gdk_mod, _ = try_gi_namespace("Gdk", "3.0")
+    pixbuf_mod, _ = try_gi_namespace("GdkPixbuf", "2.0")
 
     temp_files = []
     try:
@@ -1057,11 +1110,17 @@ def capture_full_desktop_pil(session_type):
                     h = root_win.get_height()
                     pixbuf = gdk_mod.pixbuf_get_from_window(root_win, 0, 0, w, h)
                     if pixbuf is not None:
+                        if pixbuf_mod is not None:
+                            return {
+                                "kind": "pixbuf",
+                                "pixbuf": pixbuf,
+                                "pixbuf_mod": pixbuf_mod,
+                                "width": int(pixbuf.get_width()),
+                                "height": int(pixbuf.get_height()),
+                            }, "gdk", None
                         ok, buf = pixbuf.save_to_bufferv("png", [], [])
                         if ok and buf:
-                            img = Image.open(io.BytesIO(bytes(buf)))
-                            img.load()
-                            return img, "gdk", None
+                            return load_captured_png_bytes(bytes(buf)), "gdk", None
             except Exception:
                 pass
 
@@ -1069,9 +1128,7 @@ def capture_full_desktop_pil(session_type):
             portal_path, portal_err = capture_wayland_portal_screenshot(gio_mod, glib_mod)
             if portal_path and os.path.exists(portal_path):
                 temp_files.append(portal_path)
-                img = Image.open(portal_path)
-                img.load()
-                return img, "portal-screenshot", None
+                return load_captured_image_file(portal_path), "portal-screenshot", None
             last_error = portal_err
         else:
             last_error = None
@@ -1101,9 +1158,7 @@ def capture_full_desktop_pil(session_type):
             try:
                 proc = subprocess.run(argv, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=15, check=False)
                 if proc.returncode == 0 and os.path.exists(tmp_png) and os.path.getsize(tmp_png) > 0:
-                    img = Image.open(tmp_png)
-                    img.load()
-                    return img, name, None
+                    return load_captured_image_file(tmp_png), name, None
                 last_error = f"{name}-exit-{proc.returncode}"
             except Exception as exc:
                 last_error = f"{name}-{type(exc).__name__}"
@@ -1112,9 +1167,7 @@ def capture_full_desktop_pil(session_type):
             portal_path, portal_err = capture_wayland_portal_screenshot(gio_mod, glib_mod)
             if portal_path and os.path.exists(portal_path):
                 temp_files.append(portal_path)
-                img = Image.open(portal_path)
-                img.load()
-                return img, "portal-screenshot", None
+                return load_captured_image_file(portal_path), "portal-screenshot", None
             last_error = portal_err or last_error
 
         return None, None, last_error or "no-screenshot-backend"
@@ -1127,13 +1180,13 @@ def capture_full_desktop_pil(session_type):
                 pass
 
 
-def encode_window_screenshot(img, window_bounds, session_type):
-    from PIL import Image
-
-    img_w, img_h = img.size
+def encode_window_screenshot(captured, window_bounds, session_type):
+    img_w = int(captured.get("width") or 0)
+    img_h = int(captured.get("height") or 0)
     screen_bounds = {"x": 0, "y": 0, "width": img_w, "height": img_h}
 
-    if usable_bounds(window_bounds):
+    crop_box = None
+    if img_w > 0 and img_h > 0 and usable_bounds(window_bounds):
         wx = int(window_bounds["x"])
         wy = int(window_bounds["y"])
         ww = int(window_bounds["width"])
@@ -1147,7 +1200,7 @@ def encode_window_screenshot(img, window_bounds, session_type):
             right = max(left + 1, min(img_w, wx + ww))
             bottom = max(top + 1, min(img_h, wy + wh))
             if right - left >= 8 and bottom - top >= 8:
-                img = img.crop((left, top, right, bottom))
+                crop_box = (left, top, right, bottom)
                 screen_bounds = {
                     "x": left,
                     "y": top,
@@ -1155,22 +1208,65 @@ def encode_window_screenshot(img, window_bounds, session_type):
                     "height": bottom - top,
                 }
 
-    src_w, src_h = img.size
-    scale = min(1.0, float(MAX_SCREENSHOT_DIMENSION) / float(max(src_w, src_h, 1)))
-    dst_w = max(1, int(round(src_w * scale)))
-    dst_h = max(1, int(round(src_h * scale)))
-    if dst_w != src_w or dst_h != src_h:
-        resample = getattr(getattr(Image, "Resampling", Image), "LANCZOS", Image.BICUBIC)
-        img = img.resize((dst_w, dst_h), resample)
+    kind = captured.get("kind")
+    if kind == "pil":
+        from PIL import Image
+        img = captured["image"]
+        if crop_box:
+            img = img.crop(crop_box)
+        src_w, src_h = img.size
+        scale = min(1.0, float(MAX_SCREENSHOT_DIMENSION) / float(max(src_w, src_h, 1)))
+        dst_w = max(1, int(round(src_w * scale)))
+        dst_h = max(1, int(round(src_h * scale)))
+        if dst_w != src_w or dst_h != src_h:
+            resample = getattr(getattr(Image, "Resampling", Image), "LANCZOS", Image.BICUBIC)
+            img = img.resize((dst_w, dst_h), resample)
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        png_bytes = buf.getvalue()
+        return {
+            "data": base64.b64encode(png_bytes).decode("ascii"),
+            "mimeType": "image/png",
+            "width": dst_w,
+            "height": dst_h,
+            "scaleFactor": scale,
+            "screenBounds": screen_bounds,
+        }
 
-    buf = io.BytesIO()
-    img.save(buf, format="PNG")
+    if kind == "pixbuf":
+        pixbuf = captured["pixbuf"]
+        pixbuf_mod = captured["pixbuf_mod"]
+        if crop_box:
+            left, top, right, bottom = crop_box
+            pixbuf = pixbuf.new_subpixbuf(left, top, right - left, bottom - top)
+        src_w = int(pixbuf.get_width())
+        src_h = int(pixbuf.get_height())
+        scale = min(1.0, float(MAX_SCREENSHOT_DIMENSION) / float(max(src_w, src_h, 1)))
+        dst_w = max(1, int(round(src_w * scale)))
+        dst_h = max(1, int(round(src_h * scale)))
+        if dst_w != src_w or dst_h != src_h:
+            interp = getattr(getattr(pixbuf_mod, "InterpType", None), "BILINEAR", 2)
+            scaled = pixbuf.scale_simple(dst_w, dst_h, interp)
+            if scaled is not None:
+                pixbuf = scaled
+        ok, buf = pixbuf.save_to_bufferv("png", [], [])
+        if ok and buf:
+            return {
+                "data": base64.b64encode(bytes(buf)).decode("ascii"),
+                "mimeType": "image/png",
+                "width": dst_w,
+                "height": dst_h,
+                "scaleFactor": scale,
+                "screenBounds": screen_bounds,
+            }
+
+    raw_bytes = captured.get("bytes") or b""
     return {
-        "data": base64.b64encode(buf.getvalue()).decode("ascii"),
+        "data": base64.b64encode(raw_bytes).decode("ascii"),
         "mimeType": "image/png",
-        "width": dst_w,
-        "height": dst_h,
-        "scaleFactor": scale,
+        "width": img_w,
+        "height": img_h,
+        "scaleFactor": 1.0,
         "screenBounds": screen_bounds,
     }
 
@@ -1292,7 +1388,8 @@ def main():
                     },
                 )
                 return
-            write_result(result_path, {"ok": True, "data": {"apps": list_apps(atspi_mod)}})
+            include_desktop = bool(req.get("includeDesktopEntries", True))
+            write_result(result_path, {"ok": True, "data": {"apps": list_apps(atspi_mod, include_desktop_entries=include_desktop)}})
             return
 
         if cmd == "launch_app":
@@ -1331,7 +1428,7 @@ def main():
             session_type = detect_session_type()
             win_bounds = safe_bounds(window, atspi_mod)
             elements, focused_id = walk_elements(window, atspi_mod)
-            img, backend_name, shot_err = capture_full_desktop_pil(session_type)
+            img, backend_name, shot_err = capture_full_desktop_image(session_type)
             if img is None:
                 is_denied = isinstance(shot_err, str) and shot_err.startswith("portal-screenshot-code-")
                 write_result(
