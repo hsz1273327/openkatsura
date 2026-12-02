@@ -548,9 +548,10 @@ export function createComputerUseTool(options: Record<string, any> = {}) {
       amount: Type.Optional(Type.Number()),
     }),
 
-    execute: async (_toolCallId, params, _signal, _onUpdate, ctx) => {
+    execute: async (_toolCallId, params, signal, _onUpdate, ctx) => {
       try {
-        const toolCtx = resolveToolCtx(ctx, options);
+        const baseToolCtx = resolveToolCtx(ctx, options);
+        const toolCtx = signal ? { ...baseToolCtx, signal } : baseToolCtx;
         if (options.isAgentToolEnabled && !options.isAgentToolEnabled(toolCtx)) {
           throw computerUseError(
             COMPUTER_USE_ERRORS.DISABLED,

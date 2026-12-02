@@ -1,4 +1,5 @@
 import { COMPUTER_USE_ERRORS, computerUseError } from "./errors.ts";
+import { ComputerUseQueue } from "./computer-use-queue.ts";
 import { assertComputerUseModelSupported } from "./model-policy.ts";
 import { ComputerLeaseRegistry } from "./lease-registry.ts";
 import { resolveComputerProviderId } from "./provider-contract.ts";
@@ -80,20 +81,37 @@ function capabilityKeyForAction(capabilities, action: any = {}) {
 
 export class ComputerHost {
   declare _defaultProviderId: any;
+  declare _disposed: boolean;
   declare _getAccessMode: any;
   declare _getPrimaryAgentId: any;
   declare _getSettings: any;
+  declare _leaseSlotLocked: boolean;
   declare _leases: any;
+  declare _now: () => number;
+  declare _pendingTeardowns: number;
   declare _platform: any;
   declare _providers: any;
+  declare _queue: ComputerUseQueue;
   constructor({
     providers,
     defaultProviderId,
     leases = new ComputerLeaseRegistry(),
     platform = process.platform,
     getSettings = () => ({}),
-    getAccessMode = (_sessionPath?: any) => "operate" as any,
+    getAccessMode = () => "operate",
     getPrimaryAgentId = () => null,
+    queueWaitTimeoutMs = 5 * 60 * 1000,
+    now = () => Date.now(),
+  }: {
+    providers: unknown;
+    defaultProviderId?: string;
+    leases?: unknown;
+    platform?: NodeJS.Platform | string;
+    getSettings?: () => unknown;
+    getAccessMode?: (_sessionPath?: unknown) => unknown;
+    getPrimaryAgentId?: () => string | null;
+    queueWaitTimeoutMs?: number;
+    now?: () => number;
   }) {
     if (!providers) throw new Error("ComputerHost requires providers");
     this._providers = providers;
@@ -103,6 +121,11 @@ export class ComputerHost {
     this._getSettings = getSettings;
     this._getAccessMode = getAccessMode;
     this._getPrimaryAgentId = getPrimaryAgentId;
+    this._now = now;
+    this._leaseSlotLocked = false;
+    this._pendingTeardowns = 0;
+    this._disposed = false;
+    this._queue = new ComputerUseQueue({ now, defaultTimeoutMs: queueWaitTimeoutMs });
   }
 
   async getStatus( ctx: any = {}) {
@@ -117,12 +140,14 @@ export class ComputerHost {
     const settings = this._settings();
     const selectedProviderId = this._resolveProviderId(ctx, {});
     const activeLease = this._leases.getActiveLease?.() || null;
+    const queue = this._queue.getSnapshot(this._now());
     return {
       enabled: settings.enabled === true,
       platform: this._platform,
       defaultProviderId: this._defaultProviderId,
       selectedProviderId,
       providers,
+      queue,
       activeLease: activeLease ? {
         leaseId: activeLease.leaseId,
         ...(activeLease.sessionId ? { sessionId: activeLease.sessionId } : {}),
@@ -148,79 +173,168 @@ export class ComputerHost {
   }
 
   async createLease(ctx, target: any = {}) {
+    this._assertNotAbortedOrDisposed(ctx);
     this._assertRuntimeAllowed(ctx);
     assertComputerUseModelSupported(ctx.model);
     const providerId = this._resolveProviderId(ctx, target);
-    const activeLease = await this._reuseOrReplaceActiveLease(ctx, providerId, target);
-    if (activeLease) return activeLease;
     const provider = this._providers.require(providerId);
     this._assertAppApproved(provider, providerId, target, ctx);
-    const providerLease = await provider.createLease?.(ctx, target);
-    return this._leases.createLease(ctx, {
-      providerId,
-      appId: providerLease?.appId || target.appId,
-      windowId: providerLease?.windowId || target.windowId || null,
-      allowedActions: providerLease?.allowedActions || ["click_element", "type_text", "press_key", "scroll", "perform_secondary_action", "stop"],
-      providerState: providerLease?.providerState || {},
-    });
+
+    let reservedByQueue = false;
+    for (;;) {
+      if (this._disposed || ctx?.signal?.aborted) {
+        if (reservedByQueue) {
+          this._leaseSlotLocked = false;
+          this._pumpQueue();
+        }
+        this._assertNotAbortedOrDisposed(ctx);
+      }
+      const activeLease = this._leases.getActiveLease?.() || null;
+      const isSameOwner = Boolean(activeLease && sameLeaseOwner(activeLease, ctx));
+      if (!reservedByQueue) {
+        if (!this._leaseSlotLocked && this._pendingTeardowns === 0 && (!activeLease || isSameOwner)) {
+          this._leaseSlotLocked = true;
+          break;
+        }
+        await this._queue.enqueue({
+          owner: ctx,
+          providerId,
+          appId: targetAppId(target),
+          signal: ctx?.signal || null,
+          timeoutMs: target?.queueTimeoutMs ?? ctx?.queueTimeoutMs,
+        });
+        reservedByQueue = true;
+        continue;
+      }
+      break;
+    }
+
+    try {
+      this._assertNotAbortedOrDisposed(ctx);
+      this._assertRuntimeAllowed(ctx);
+      assertComputerUseModelSupported(ctx.model);
+      this._assertAppApproved(provider, providerId, target, ctx);
+
+      const currentActive = this._leases.getActiveLease?.() || null;
+      if (currentActive && sameLeaseOwner(currentActive, ctx)) {
+        if (this._leaseMatchesTarget(currentActive, providerId, target)) {
+          return currentActive;
+        }
+        await this._releaseLeaseRecordAndProvider(currentActive);
+        this._assertNotAbortedOrDisposed(ctx);
+      } else if (currentActive) {
+        throw computerUseError(COMPUTER_USE_ERRORS.LEASE_RELEASED, "Computer lease slot remained busy.");
+      }
+
+      const providerLease = await provider.createLease?.(ctx, target);
+      if (this._disposed || ctx?.signal?.aborted) {
+        if (providerLease) {
+          const orphanLease = {
+            leaseId: null,
+            providerId,
+            appId: providerLease.appId || target.appId,
+            windowId: providerLease.windowId || target.windowId || null,
+            providerState: providerLease.providerState || {},
+          };
+          try {
+            await provider.stop?.(ctx, orphanLease);
+          } catch {
+            // Best-effort cleanup of a newly created provider lease when cancelled mid-flight.
+          }
+          try {
+            await provider.releaseLease?.(ctx, orphanLease);
+          } catch {
+            // Best-effort cleanup of a newly created provider lease when cancelled mid-flight.
+          }
+        }
+        this._assertNotAbortedOrDisposed(ctx);
+      }
+      return this._leases.createLease(ctx, {
+        providerId,
+        appId: providerLease?.appId || target.appId,
+        windowId: providerLease?.windowId || target.windowId || null,
+        allowedActions: providerLease?.allowedActions || ["click_element", "type_text", "press_key", "scroll", "perform_secondary_action", "stop"],
+        providerState: providerLease?.providerState || {},
+      });
+    } finally {
+      this._leaseSlotLocked = false;
+      this._pumpQueue();
+    }
   }
 
   async releaseLease(ctx, leaseId) {
-    const lease = this._leases.getLease(ctx, leaseId);
-    if (!lease) return false;
-    const provider = this._providers.require(lease.providerId);
-    await provider.releaseLease?.(ctx, lease);
-    return this._leases.releaseLease(ctx, leaseId);
+    return this._queue.serializeCommand(async () => {
+      const lease = this._leases.getLease(ctx, leaseId);
+      if (!lease) return false;
+      let provider = null;
+      try {
+        provider = this._providers.require(lease.providerId);
+      } catch {
+        provider = null;
+      }
+      let released = false;
+      try {
+        await provider?.releaseLease?.(ctx, lease);
+      } finally {
+        released = this._leases.releaseLease(ctx, leaseId);
+        this._pumpQueue();
+      }
+      return released;
+    });
   }
 
   async getAppState(ctx, leaseId) {
-    this._assertRuntimeAllowed(ctx);
-    assertComputerUseModelSupported(ctx.model);
-    const lease = this._resolveActiveLease(ctx, leaseId);
-    const provider = this._providers.require(lease.providerId);
-    const raw = await provider.getAppState(ctx, lease);
-    return this._leases.recordSnapshot(ctx, lease.leaseId, {
-      ...raw,
-      leaseId: lease.leaseId,
-      providerId: lease.providerId,
-      allowedActions: Array.isArray(lease.allowedActions) ? [...lease.allowedActions] : [],
-      actionCapabilities: actionCapabilitiesFromProvider(provider.capabilities),
-      mode: raw.mode || "vision-native",
+    return this._queue.serializeCommand(async () => {
+      this._assertRuntimeAllowed(ctx);
+      assertComputerUseModelSupported(ctx.model);
+      const lease = this._resolveActiveLease(ctx, leaseId);
+      const provider = this._providers.require(lease.providerId);
+      const raw = await provider.getAppState(ctx, lease);
+      return this._leases.recordSnapshot(ctx, lease.leaseId, {
+        ...raw,
+        leaseId: lease.leaseId,
+        providerId: lease.providerId,
+        allowedActions: Array.isArray(lease.allowedActions) ? [...lease.allowedActions] : [],
+        actionCapabilities: actionCapabilitiesFromProvider(provider.capabilities),
+        mode: raw.mode || "vision-native",
+      });
     });
   }
 
   async performAction(ctx, leaseId, action) {
-    this._assertRuntimeAllowed(ctx);
-    assertComputerUseModelSupported(ctx.model);
-    const lease = this._resolveActiveLease(ctx, leaseId);
-    const snapshotId = action?.snapshotId || lease.lastSnapshotId;
-    const snapshot = this._leases.validateSnapshot(ctx, lease.leaseId, snapshotId);
-    if (lease.allowedActions.length && !lease.allowedActions.includes(action?.type)) {
-      throw computerUseError(COMPUTER_USE_ERRORS.ACTION_BLOCKED_BY_POLICY, `Action blocked by lease policy: ${action?.type}`, {
-        action: action?.type,
-        allowedActions: lease.allowedActions,
-      });
-    }
-
-    const provider = this._providers.require(lease.providerId);
-    this._assertCapability(provider.capabilities, action);
-    const providerAction = {
-      ...action,
-      snapshotId,
-      snapshotDisplay: snapshot?.display || null,
-    };
-    if (action?.elementId) {
-      const snapshotElement = findSnapshotElement(snapshot, action.elementId);
-      if (!snapshotElement) {
-        throw computerUseError(
-          COMPUTER_USE_ERRORS.TARGET_NOT_FOUND,
-          `Element not found in snapshot: ${action.elementId}`,
-          { leaseId: lease.leaseId, snapshotId, elementId: action.elementId },
-        );
+    return this._queue.serializeCommand(async () => {
+      this._assertRuntimeAllowed(ctx);
+      assertComputerUseModelSupported(ctx.model);
+      const lease = this._resolveActiveLease(ctx, leaseId);
+      const snapshotId = action?.snapshotId || lease.lastSnapshotId;
+      const snapshot = this._leases.validateSnapshot(ctx, lease.leaseId, snapshotId);
+      if (lease.allowedActions.length && !lease.allowedActions.includes(action?.type)) {
+        throw computerUseError(COMPUTER_USE_ERRORS.ACTION_BLOCKED_BY_POLICY, `Action blocked by lease policy: ${action?.type}`, {
+          action: action?.type,
+          allowedActions: lease.allowedActions,
+        });
       }
-      providerAction.snapshotElement = snapshotElement;
-    }
-    return await provider.performAction(ctx, lease, providerAction);
+
+      const provider = this._providers.require(lease.providerId);
+      this._assertCapability(provider.capabilities, action);
+      const providerAction = {
+        ...action,
+        snapshotId,
+        snapshotDisplay: snapshot?.display || null,
+      };
+      if (action?.elementId) {
+        const snapshotElement = findSnapshotElement(snapshot, action.elementId);
+        if (!snapshotElement) {
+          throw computerUseError(
+            COMPUTER_USE_ERRORS.TARGET_NOT_FOUND,
+            `Element not found in snapshot: ${action.elementId}`,
+            { leaseId: lease.leaseId, snapshotId, elementId: action.elementId },
+          );
+        }
+        providerAction.snapshotElement = snapshotElement;
+      }
+      return await provider.performAction(ctx, lease, providerAction);
+    });
   }
 
   getActionPresentation(ctx, leaseId, actionType) {
@@ -242,43 +356,29 @@ export class ComputerHost {
   }
 
   async stop(ctx, leaseId) {
-    const lease = leaseId
-      ? this._leases.getLease(ctx, leaseId)
-      : this._leases.getActiveLeaseFor?.(ctx);
-    if (!lease) return false;
-    const provider = this._providers.require(lease.providerId);
-    await provider.stop?.(ctx, lease);
-    return this._leases.releaseLease(ctx, lease.leaseId);
+    return this._queue.serializeCommand(async () => {
+      const lease = leaseId
+        ? this._leases.getLease(ctx, leaseId)
+        : this._leases.getActiveLeaseFor?.(ctx);
+      if (!lease) return false;
+      const provider = this._providers.require(lease.providerId);
+      let released = false;
+      try {
+        await provider.stop?.(ctx, lease);
+      } finally {
+        released = this._leases.releaseLease(ctx, lease.leaseId);
+        this._pumpQueue();
+      }
+      return released;
+    });
   }
 
   async dispose() {
+    this._disposed = true;
+    this._queue.cancelAll("ComputerHost disposed.");
     const activeLease = this._leases.getActiveLease?.() || null;
     if (activeLease) {
-      let provider = null;
-      try {
-        provider = this._providers.require(activeLease.providerId);
-      } catch {
-        provider = null;
-      }
-      const leaseCtx = {
-        ...(activeLease.sessionId ? { sessionId: activeLease.sessionId } : {}),
-        sessionPath: activeLease.sessionPath || null,
-        agentId: activeLease.agentId || null,
-      };
-      if (provider) {
-        try {
-          await provider.stop?.(leaseCtx, activeLease);
-        } catch {
-          // Shutdown cleanup is best effort; releasing Hana's lease record
-          // must not depend on provider-specific teardown succeeding.
-        }
-        try {
-          await provider.releaseLease?.(leaseCtx, activeLease);
-        } catch {
-          // Same best-effort cleanup policy as provider.stop above.
-        }
-      }
-      this._leases.releaseLeaseRecord?.(activeLease);
+      await this._releaseLeaseRecordAndProvider(activeLease);
     }
 
     for (const provider of this._providers.list()) {
@@ -291,7 +391,21 @@ export class ComputerHost {
   }
 
   abortSession(sessionRef) {
+    this._queue.cancelMatching(sessionRef);
+    const activeLease = this._leases.getActiveLease?.() || null;
+    const wasActiveBefore = Boolean(activeLease && activeLease.status === "active");
     this._leases.releaseBySession(sessionRef);
+    if (wasActiveBefore && activeLease && activeLease.status !== "active") {
+      this._pendingTeardowns += 1;
+      this._queue.serializeCommand(async () => {
+        await this._releaseLeaseRecordAndProvider(activeLease);
+      }).finally(() => {
+        this._pendingTeardowns = Math.max(0, this._pendingTeardowns - 1);
+        this._pumpQueue();
+      }).catch(() => {});
+    } else {
+      this._pumpQueue();
+    }
   }
 
   async requestPermissions( ctx: any = {}, providerId = null) {
@@ -357,20 +471,27 @@ export class ComputerHost {
     );
   }
 
-  async _reuseOrReplaceActiveLease( ctx: any = {}, providerId, target: any = {}) {
-    const activeLease = this._leases.getActiveLease?.();
-    if (!activeLease) return;
-    if (
-      sameLeaseOwner(activeLease, ctx)
-      && this._leaseMatchesTarget(activeLease, providerId, target)
-    ) {
-      return activeLease;
+  _assertNotAbortedOrDisposed(ctx: { signal?: AbortSignal | null } = {}) {
+    if (this._disposed) {
+      throw computerUseError(COMPUTER_USE_ERRORS.QUEUE_ABORTED, "ComputerHost has been disposed.");
     }
-    await this._releaseLeaseForTakeover(activeLease);
-    return null;
+    if (ctx?.signal?.aborted) {
+      throw computerUseError(COMPUTER_USE_ERRORS.QUEUE_ABORTED, "Computer Use request was aborted.");
+    }
   }
 
-  async _releaseLeaseForTakeover(lease) {
+  _pumpQueue() {
+    if (this._disposed || this._leaseSlotLocked || this._pendingTeardowns > 0) return;
+    if (this._leases.getActiveLease?.()) return;
+    if (!this._queue.hasWaiters()) return;
+    this._leaseSlotLocked = true;
+    const woke = this._queue.popNext();
+    if (!woke) {
+      this._leaseSlotLocked = false;
+    }
+  }
+
+  async _releaseLeaseRecordAndProvider(lease) {
     this._leases.releaseLeaseRecord?.(lease);
     let provider = null;
     try {
@@ -386,13 +507,13 @@ export class ComputerHost {
     try {
       await provider.stop?.(leaseCtx, lease);
     } catch {
-      // Takeover cleanup is fail-open, but it must run before the next
-      // lease starts so provider-level daemons cannot be stopped late.
+      // Teardown is best effort, but must complete before the next
+      // queued lease begins so provider-level daemons cannot collide.
     }
     try {
       await provider.releaseLease?.(leaseCtx, lease);
     } catch {
-      // Same fail-open policy as provider.stop above.
+      // Same best-effort cleanup policy as provider.stop above.
     }
   }
 
