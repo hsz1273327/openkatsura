@@ -131,10 +131,18 @@ describe("Linux AT-SPI provider contract", () => {
 
     expect(status).toMatchObject({
       providerId: "linux:atspi",
-      available: true,
+      available: false,
+      reason: "backend-incomplete",
       sessionType: "wayland",
       desktop: "ubuntu:GNOME",
       diagnostics: { atspiAppCount: 4 },
+    });
+    expect(provider.capabilities).toMatchObject({
+      platform: "linux",
+      screenshot: false,
+      accessibilityTree: false,
+      elementActions: false,
+      keyboardInput: "unsupported",
     });
     expect(calls[0].command).toBe("python3");
     expect(calls[0].args[0]).toMatch(/linux-atspi-helper-[a-f0-9]{16}\.py$/);
@@ -266,5 +274,46 @@ describe("Linux AT-SPI provider contract", () => {
     } finally {
       parseSpy.mockRestore();
     }
+  });
+
+  it("derives valid appId for desktopId-only leases without producing window:null", async () => {
+    const { runner } = makeRunner(() => ({ stdout: "", stderr: "", exitCode: 0 }));
+    const provider = createLinuxAtspiProvider({
+      platform: "linux",
+      runner,
+      helperDir: makeHelperDir(),
+    });
+
+    const lease = await provider.createLease({}, { desktopId: "org.gnome.Calculator.desktop" });
+
+    expect(lease.appId).toBe("org.gnome.Calculator.desktop");
+    expect(lease.windowId).toBeNull();
+  });
+
+  it.skipIf(process.platform === "win32")("creates helper dir with 0700 and helper/request files with 0600 modes", async () => {
+    const helperDir = makeHelperDir();
+    let seenHelperMode: number | null = null;
+    let seenRequestMode: number | null = null;
+    const provider = createLinuxAtspiProvider({
+      platform: "linux",
+      helperDir,
+      runner: {
+        run: vi.fn(async (_command, args = []) => {
+          seenHelperMode = fs.statSync(args[0]).mode & 0o777;
+          const requestPath = argValue(args, "--request");
+          if (requestPath) {
+            seenRequestMode = fs.statSync(requestPath).mode & 0o777;
+          }
+          writeHelperResult(args, { ok: true, data: { available: true, permissions: [] } });
+          return { stdout: "", stderr: "", exitCode: 0 };
+        }),
+      },
+    });
+
+    await provider.getStatus();
+
+    expect(fs.statSync(helperDir).mode & 0o777).toBe(0o700);
+    expect(seenHelperMode).toBe(0o600);
+    expect(seenRequestMode).toBe(0o600);
   });
 });

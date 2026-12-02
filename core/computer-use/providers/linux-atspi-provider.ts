@@ -100,8 +100,16 @@ function defaultPythonCommand(
   return "python3";
 }
 
-function defaultHelperDir(): string {
-  return path.join(os.tmpdir(), "hana-computer-use", "linux-atspi");
+function defaultHelperDir(
+  env: NodeJS.ProcessEnv = process.env,
+  getuid: (() => number) | undefined = process.getuid,
+): string {
+  const runtimeDir = typeof env.XDG_RUNTIME_DIR === "string" ? env.XDG_RUNTIME_DIR.trim() : "";
+  if (runtimeDir) {
+    return path.join(runtimeDir, "hana-computer-use", "linux-atspi");
+  }
+  const uidSuffix = typeof getuid === "function" ? String(getuid()) : "user";
+  return path.join(os.tmpdir(), `hana-computer-use-${uidSuffix}`, "linux-atspi");
 }
 
 function helperScriptHash(script: string): string {
@@ -248,11 +256,23 @@ function readHelperResultFile(
   }
 }
 
+function ensurePrivateDir(dirPath: string) {
+  fs.mkdirSync(dirPath, { recursive: true, mode: 0o700 });
+  const stat = fs.lstatSync(dirPath);
+  if (stat.isSymbolicLink() || !stat.isDirectory()) {
+    throw new Error(`Helper directory is not a regular directory: ${dirPath}`);
+  }
+  if (typeof process.getuid === "function" && stat.uid !== process.getuid()) {
+    throw new Error(`Helper directory is not owned by the current user: ${dirPath}`);
+  }
+  fs.chmodSync(dirPath, 0o700);
+}
+
 function ensureHelperFile(helperDir: string, helperScript: string): string {
   const hash = helperScriptHash(helperScript);
   const helperPath = path.join(helperDir, `linux-atspi-helper-${hash.slice(0, 16)}.py`);
   try {
-    fs.mkdirSync(helperDir, { recursive: true });
+    ensurePrivateDir(helperDir);
     let current: string | null = null;
     try {
       current = fs.readFileSync(helperPath, "utf8");
@@ -261,8 +281,9 @@ function ensureHelperFile(helperDir: string, helperScript: string): string {
       if (error?.code !== "ENOENT") throw err;
     }
     if (current !== helperScript) {
-      fs.writeFileSync(helperPath, helperScript, "utf8");
+      fs.writeFileSync(helperPath, helperScript, { encoding: "utf8", mode: 0o600 });
     }
+    fs.chmodSync(helperPath, 0o600);
     return helperPath;
   } catch (err) {
     const error = err as NodeJS.ErrnoException;
@@ -455,7 +476,8 @@ export function createLinuxAtspiProvider({
     let result: HelperRunResult;
     try {
       try {
-        fs.writeFileSync(requestPath, JSON.stringify(payload), "utf8");
+        fs.writeFileSync(requestPath, JSON.stringify(payload), { encoding: "utf8", mode: 0o600 });
+        fs.chmodSync(requestPath, 0o600);
       } catch (err) {
         const error = err as NodeJS.ErrnoException;
         throw computerUseError(
@@ -531,15 +553,15 @@ export function createLinuxAtspiProvider({
     capabilities: {
       platform: "linux",
       observationModes: ["vision-native", "semantic-only"],
-      screenshot: true,
-      accessibilityTree: true,
-      elementActions: true,
+      screenshot: false,
+      accessibilityTree: false,
+      elementActions: false,
       elementDoubleClick: false,
-      backgroundControl: "partial",
+      backgroundControl: "none",
       pointClick: "unsupported",
       drag: "unsupported",
-      textInput: "semantic",
-      keyboardInput: "allowed",
+      textInput: "unsupported",
+      keyboardInput: "unsupported",
       requiresForegroundForInput: false,
       isolated: false,
     },
@@ -557,8 +579,9 @@ export function createLinuxAtspiProvider({
         });
         return {
           providerId,
-          available: data.available !== false,
-          reason: data.reason || null,
+          // Observation and action helper commands land in follow-up issues before reporting available: true.
+          available: false,
+          reason: data.reason || "backend-incomplete",
           sessionType: data.sessionType || null,
           desktop: data.desktop || null,
           permissions: Array.isArray(data.permissions) ? data.permissions : [],
@@ -621,8 +644,20 @@ export function createLinuxAtspiProvider({
           { target },
         );
       }
+      const resolvedAppId =
+        nativeTarget.appId
+        || nativeTarget.appName
+        || nativeTarget.desktopId
+        || (nativeTarget.windowId ? `window:${nativeTarget.windowId}` : null);
+      if (!resolvedAppId) {
+        throw computerUseError(
+          COMPUTER_USE_ERRORS.TARGET_NOT_FOUND,
+          "Linux AT-SPI lease target requires appId, app name, desktopId, processId, or windowId.",
+          { target },
+        );
+      }
       return {
-        appId: nativeTarget.appId || nativeTarget.appName || `window:${String(nativeTarget.windowId)}`,
+        appId: resolvedAppId,
         windowId: nativeTarget.windowId,
         allowedActions: [...LINUX_ATSPI_ALLOWED_ACTIONS],
         providerState: nativeTarget,

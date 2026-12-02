@@ -3092,7 +3092,7 @@
   ],
   "review": {
     "classification": "compatible",
-    "compatibilityReason": "Add Linux Computer Use settings fields and linux-atspi-request-temp transient helper exemption",
+    "compatibilityReason": "Add Linux Computer Use settings fields and hardened linux-atspi-request-temp exemption",
     "payloadFingerprint": "sha256:f905ba79c6bb36e9074cc61a6d3d731885a692df96dd7511bb04065dfa454656"
   },
   "schemas": [
