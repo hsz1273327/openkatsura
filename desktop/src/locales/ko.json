@@ -1158,6 +1158,7 @@
       "approvalsEmpty": "없음",
       "activeSession": "현재 점유",
       "executor": "실행기 모드",
+      "executorDisabled": "비활성화됨",
       "executorReady": "전용 서브에이전트 · FIFO 대기 가능",
       "executorBusy": "실행 중(대기 {count}건)",
       "queueWaiting": "대기 {count}건",

@@ -1158,6 +1158,7 @@
       "approvalsEmpty": "なし",
       "activeSession": "現在の保持",
       "executor": "エグゼキューター",
+      "executorDisabled": "無効",
       "executorReady": "専用サブエージェント · FIFO 待機可",
       "executorBusy": "実行中（待機 {count} 件）",
       "queueWaiting": "待機 {count} 件",

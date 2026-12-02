@@ -1158,6 +1158,7 @@
       "approvalsEmpty": "暫無",
       "activeSession": "目前佔用",
       "executor": "執行器模式",
+      "executorDisabled": "未啟用",
       "executorReady": "專屬單實例子代理 · 佇列空閒",
       "executorBusy": "執行中（{count} 個排隊）",
       "queueWaiting": "{count} 個排隊",

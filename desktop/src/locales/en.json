@@ -1306,6 +1306,7 @@
       "approvalsEmpty": "None",
       "activeSession": "Current Holder",
       "executor": "Executor Mode",
+      "executorDisabled": "Disabled",
       "executorReady": "Dedicated subagent · FIFO ready",
       "executorBusy": "Running ({count} queued)",
       "queueWaiting": "{count} queued",

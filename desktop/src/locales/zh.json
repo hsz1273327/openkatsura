@@ -1306,6 +1306,7 @@
       "approvalsEmpty": "暂无",
       "activeSession": "当前占用",
       "executor": "执行器模式",
+      "executorDisabled": "未启用",
       "executorReady": "专属单实例子代理 · 队列空闲",
       "executorBusy": "执行中（{count} 个排队）",
       "queueWaiting": "{count} 个排队",

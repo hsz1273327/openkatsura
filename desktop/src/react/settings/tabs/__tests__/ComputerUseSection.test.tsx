@@ -410,4 +410,37 @@ describe('ComputerUseSection', () => {
     await waitFor(() => expect(screen.getByText('settings.computerUse.executorBusy')).toBeTruthy());
     expect(screen.getByText('Calculator · settings.computerUse.queueWaiting')).toBeTruthy();
   });
+
+  it('does not show executor as ready when Computer Use is disabled or executor is missing', async () => {
+    hanaFetchMock.mockResolvedValueOnce(jsonResponse({
+      selectedProviderId: 'linux:atspi',
+      executor: null,
+      settings: { enabled: false, app_approvals: [] },
+      status: { enabled: false, platform: 'linux', queue: { length: 0, waiters: [] }, providers: [], activeLease: null },
+    }));
+
+    const { rerender } = render(<ComputerUseSection />);
+    await waitFor(() => expect(screen.getByText('settings.computerUse.executorDisabled')).toBeTruthy());
+    expect(screen.queryByText('settings.computerUse.executorReady')).toBeNull();
+
+    hanaFetchMock.mockResolvedValueOnce(jsonResponse({
+      selectedProviderId: 'linux:atspi',
+      executor: null,
+      settings: { enabled: true, app_approvals: [] },
+      status: {
+        enabled: true,
+        platform: 'linux',
+        queue: { length: 0, waiters: [] },
+        providers: [{ providerId: 'linux:atspi', status: { available: true, permissions: [] } }],
+        activeLease: null,
+      },
+    }));
+
+    rerender(<ComputerUseSection key="enabled-missing-executor" />);
+    await waitFor(() => {
+      expect(screen.getByText('settings.computerUse.executor')).toBeTruthy();
+      expect(screen.getByText('settings.computerUse.unavailable')).toBeTruthy();
+    });
+    expect(screen.queryByText('settings.computerUse.executorReady')).toBeNull();
+  });
 });

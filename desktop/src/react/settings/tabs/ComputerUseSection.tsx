@@ -225,9 +225,14 @@ export function ComputerUseSection() {
   const activeLeaseText = activeHolderBase
     ? (queueLabel ? `${activeHolderBase} · ${queueLabel}` : activeHolderBase)
     : queueLabel || t('settings.computerUse.idle');
-  const executorText = executor?.busy
-    ? t('settings.computerUse.executorBusy', { count: queueLength })
-    : t('settings.computerUse.executorReady');
+  const executorAvailable = Boolean(enabled && executor);
+  const executorText = !enabled
+    ? t('settings.computerUse.executorDisabled')
+    : !executor
+      ? t('settings.computerUse.unavailable')
+      : executor.busy
+        ? t('settings.computerUse.executorBusy', { count: queueLength })
+        : t('settings.computerUse.executorReady');
 
   const saveSettingsPatch = async (patch: Record<string, unknown>) => {
     if (!data) return;
@@ -412,7 +417,7 @@ export function ComputerUseSection() {
         />
         <SettingsRow
           label={t('settings.computerUse.executor')}
-          control={<StatusText ok={!executor?.busy} text={executorText} />}
+          control={<StatusText ok={executorAvailable && !executor?.busy} text={executorText} />}
         />
         <SettingsRow
           label={t('settings.computerUse.activeSession')}
