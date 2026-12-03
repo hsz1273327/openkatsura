@@ -884,10 +884,15 @@ INTERACTIVE_ROLES = {
 
 
 def read_action_name(ai, index):
-    getter = getattr(ai, "get_action_name", None)
-    if callable(getter):
-        return (getter(index) or "").strip()
-    return (ai.get_name(index) or "").strip()
+    for method_name in ("get_action_name", "get_name"):
+        getter = getattr(ai, method_name, None)
+        if not callable(getter):
+            continue
+        try:
+            return (getter(index) or "").strip()
+        except Exception:
+            continue
+    return ""
 
 
 def element_patterns(node):
