@@ -186,4 +186,5 @@ Issue 只描述问题或需求，不接受代码实现（修复建议、补丁�
 - [安全政策](SECURITY.md)
 - [插件开发指南](PLUGINS.md)
 - [贡献指南](CONTRIBUTING.md)
+- [Computer Use 指南（Linux 适配与队列执行架构）](docs/COMPUTER_USE_GUIDE.md)
 - [国内 AtomGit 托管](https://gitcode.com/liliMozi/OpenHanako)

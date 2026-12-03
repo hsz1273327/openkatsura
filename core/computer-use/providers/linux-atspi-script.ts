@@ -883,6 +883,18 @@ INTERACTIVE_ROLES = {
 }
 
 
+def read_action_name(ai, index):
+    for method_name in ("get_action_name", "get_name"):
+        getter = getattr(ai, method_name, None)
+        if not callable(getter):
+            continue
+        try:
+            return (getter(index) or "").strip()
+        except Exception:
+            continue
+    return ""
+
+
 def element_patterns(node):
     patterns = []
     try:
@@ -891,7 +903,7 @@ def element_patterns(node):
             patterns.append("Action")
             n_actions = int(ai.get_n_actions())
             for k in range(n_actions):
-                action_name = (ai.get_name(k) or "").strip()
+                action_name = read_action_name(ai, k)
                 if action_name:
                     patterns.append(f"action:{action_name}")
     except Exception:
@@ -1505,7 +1517,7 @@ def invoke_element_action(el, preferred_names, allow_default_fallback=True):
         return False, None
     actions = []
     for k in range(n):
-        actions.append((k, (ai.get_name(k) or "").strip().lower()))
+        actions.append((k, read_action_name(ai, k).lower()))
     for pref in preferred_names:
         for idx, name in actions:
             if name == pref or pref in name:
