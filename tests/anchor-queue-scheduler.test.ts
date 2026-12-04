@@ -121,6 +121,56 @@ describe("AnchorQueueScheduler", () => {
     expect(events.indexOf("end:a-1")).toBeLessThan(events.indexOf("start:a-2"));
   });
 
+  it("prevents a newly arriving task from barging ahead of a promoted FIFO waiter", async () => {
+    const scheduler = new AnchorQueueScheduler();
+    const order: string[] = [];
+    const gate1 = createDeferred();
+    const gate2 = createDeferred();
+
+    const t1 = scheduler.schedule(
+      { policy: "keyed", anchorKey: "git:/repo/barge", taskId: "t-1" },
+      async () => {
+        order.push("start:t-1");
+        await gate1.promise;
+        order.push("end:t-1");
+      },
+    );
+    const t2 = scheduler.schedule(
+      { policy: "keyed", anchorKey: "git:/repo/barge", taskId: "t-2" },
+      async () => {
+        order.push("start:t-2");
+        await gate2.promise;
+        order.push("end:t-2");
+      },
+    );
+
+    await vi.waitFor(() => expect(order).toEqual(["start:t-1"]));
+    // Complete t-1 and immediately schedule t-3 in the same turn to test slot reservation.
+    gate1.resolve();
+    await t1;
+    const t3 = scheduler.schedule(
+      { policy: "keyed", anchorKey: "git:/repo/barge", taskId: "t-3" },
+      async () => {
+        order.push("start:t-3");
+        order.push("end:t-3");
+      },
+    );
+
+    await vi.waitFor(() => expect(order).toContain("start:t-2"));
+    expect(order).not.toContain("start:t-3");
+
+    gate2.resolve();
+    await Promise.all([t2, t3]);
+    expect(order).toEqual([
+      "start:t-1",
+      "end:t-1",
+      "start:t-2",
+      "end:t-2",
+      "start:t-3",
+      "end:t-3",
+    ]);
+  });
+
   it("serializes singleton policy tasks globally (e.g. global:desktop)", async () => {
     const scheduler = new AnchorQueueScheduler();
     const order: string[] = [];
@@ -290,7 +340,7 @@ describe("AnchorQueueScheduler", () => {
         owner: { sessionId: "sess-a", sessionPath: "/tmp/a.jsonl", agentId: "hana" },
       },
       async ({ signal }) => {
-        await new Promise<void>((res, rej) => {
+        await new Promise<void>((_res, rej) => {
           gateA.resolve();
           signal.addEventListener("abort", () => rej(new Error("session-aborted")), { once: true });
         });

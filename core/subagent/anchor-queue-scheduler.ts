@@ -125,6 +125,7 @@ interface InternalWaiter {
 }
 
 interface InternalActiveTask {
+  entryId: string;
   meta: AnchorQueueTaskMeta;
   anchorKey: string;
   policy: AnchorQueuePolicy;
@@ -141,6 +142,7 @@ interface AnchorBucket {
   anchorKey: string;
   policy: AnchorQueuePolicy;
   maxConcurrency: number;
+  reservedSlots: number;
   active: Map<string, InternalActiveTask>;
   waiters: InternalWaiter[];
 }
@@ -254,9 +256,18 @@ export class AnchorQueueScheduler {
     const enqueuedAt = new Date(enqueuedMs).toISOString();
     const bucket = this._getOrCreateBucket(anchorKey, options.policy, maxConcurrency);
 
-    if (bucket.active.size >= bucket.maxConcurrency || bucket.waiters.length > 0) {
+    let reservedByPromotion = false;
+    if (
+      bucket.active.size + bucket.reservedSlots >= bucket.maxConcurrency ||
+      bucket.waiters.length > 0
+    ) {
       const waitTimeoutMs = resolvePositiveTimeout(options.waitTimeoutMs, this._defaultWaitTimeoutMs);
       await this._enqueueWaiter(bucket, meta, enqueuedMs, enqueuedAt, signal, waitTimeoutMs);
+      reservedByPromotion = true;
+    }
+
+    if (reservedByPromotion) {
+      bucket.reservedSlots = Math.max(0, bucket.reservedSlots - 1);
     }
 
     if (this._disposed || signal?.aborted) {
@@ -434,6 +445,7 @@ export class AnchorQueueScheduler {
       anchorKey,
       policy,
       maxConcurrency,
+      reservedSlots: 0,
       active: new Map(),
       waiters: [],
     };
@@ -515,6 +527,7 @@ export class AnchorQueueScheduler {
     runTimeoutOverride: number | undefined,
     runner: (ctx: AnchorQueueRunContext) => Promise<T> | T,
   ): Promise<T> {
+    const entryId = crypto.randomUUID();
     const taskController = new AbortController();
     const startedMs = this._now();
     const startedAt = new Date(startedMs).toISOString();
@@ -526,6 +539,7 @@ export class AnchorQueueScheduler {
     });
 
     const activeTask: InternalActiveTask = {
+      entryId,
       meta,
       anchorKey: bucket.anchorKey,
       policy: bucket.policy,
@@ -537,13 +551,13 @@ export class AnchorQueueScheduler {
       abortMessage: null,
       donePromise,
     };
-    bucket.active.set(meta.taskId, activeTask);
+    bucket.active.set(entryId, activeTask);
 
     let slotReleased = false;
     const releaseSlot = () => {
       if (slotReleased) return;
       slotReleased = true;
-      bucket.active.delete(meta.taskId);
+      bucket.active.delete(entryId);
       this._pumpBucket(bucket);
       this._pruneBucketIfEmpty(bucket);
     };
@@ -669,15 +683,16 @@ export class AnchorQueueScheduler {
 
   private _pumpBucket(bucket: AnchorBucket): void {
     if (this._disposed) return;
-    while (bucket.active.size < bucket.maxConcurrency && bucket.waiters.length > 0) {
+    while (
+      bucket.active.size + bucket.reservedSlots < bucket.maxConcurrency &&
+      bucket.waiters.length > 0
+    ) {
       const waiter = bucket.waiters.shift();
       if (!waiter || waiter.settled) continue;
       waiter.settled = true;
+      bucket.reservedSlots += 1;
       this._cleanupWaiter(waiter);
       waiter.resolve();
-      // Only promote one waiter per freed slot; once it registers into bucket.active,
-      // remaining capacity (if any) will still be bounded cleanly.
-      break;
     }
   }
 
@@ -703,7 +718,7 @@ export class AnchorQueueScheduler {
   }
 
   private _pruneBucketIfEmpty(bucket: AnchorBucket): void {
-    if (bucket.active.size === 0 && bucket.waiters.length === 0) {
+    if (bucket.active.size === 0 && bucket.waiters.length === 0 && bucket.reservedSlots === 0) {
       this._buckets.delete(bucket.anchorKey);
     }
   }
