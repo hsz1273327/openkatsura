@@ -328,6 +328,72 @@ describe("AnchorQueueScheduler", () => {
     await expect(nextAfterTimeout).resolves.toBe("recovered");
   });
 
+  it("resolves donePromise and cleans up listeners when runTimeoutMs fires on a non-cooperative runner", async () => {
+    const scheduler = new AnchorQueueScheduler();
+    const callerController = new AbortController();
+    const removeSpy = vi.spyOn(callerController.signal, "removeEventListener");
+
+    const hungTask = scheduler.schedule(
+      {
+        policy: "keyed",
+        anchorKey: "dir:/tmp/hung",
+        taskId: "hung-task",
+        signal: callerController.signal,
+        runTimeoutMs: 25,
+      },
+      () => new Promise<string>(() => {
+        // Deliberately ignores AbortSignal and never settles.
+      }),
+    );
+
+    await expect(hungTask).rejects.toMatchObject({ code: ANCHOR_QUEUE_ERRORS.RUN_TIMEOUT });
+    expect(removeSpy).toHaveBeenCalledWith("abort", expect.any(Function));
+
+    // dispose() must complete promptly without hanging on the uncooperative timed-out runner.
+    await expect(scheduler.dispose()).resolves.toBeUndefined();
+  });
+
+  it("rejects conflicting policies on the same active anchor and honors parallel maxConcurrency overrides", async () => {
+    const scheduler = new AnchorQueueScheduler({ defaultParallelConcurrency: 1 });
+    const gate1 = createDeferred();
+    const gate2 = createDeferred();
+    const started: string[] = [];
+
+    const p1 = scheduler.schedule(
+      { policy: "parallel", anchorKey: "shared-pool", taskId: "p-1", maxConcurrency: 1 },
+      async () => {
+        started.push("p-1");
+        await gate1.promise;
+        return "p-1";
+      },
+    );
+
+    await vi.waitFor(() => expect(started).toEqual(["p-1"]));
+
+    // Scheduling a conflicting policy on the same active anchorKey must fail fast.
+    await expect(
+      scheduler.schedule(
+        { policy: "keyed", anchorKey: "shared-pool", taskId: "conflict" },
+        async () => "nope",
+      ),
+    ).rejects.toMatchObject({ code: ANCHOR_QUEUE_ERRORS.INVALID_POLICY });
+
+    // Increasing maxConcurrency via a subsequent parallel schedule wakes waiting work.
+    const p2 = scheduler.schedule(
+      { policy: "parallel", anchorKey: "shared-pool", taskId: "p-2", maxConcurrency: 2 },
+      async () => {
+        started.push("p-2");
+        await gate2.promise;
+        return "p-2";
+      },
+    );
+
+    await vi.waitFor(() => expect(started).toEqual(["p-1", "p-2"]));
+    gate1.resolve();
+    gate2.resolve();
+    await expect(Promise.all([p1, p2])).resolves.toEqual(["p-1", "p-2"]);
+  });
+
   it("cancels both queued and active tasks for a matching session via abortSession(sessionRef)", async () => {
     const scheduler = new AnchorQueueScheduler();
     const gateA = createDeferred();

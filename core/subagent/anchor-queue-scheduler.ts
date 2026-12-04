@@ -242,7 +242,7 @@ export class AnchorQueueScheduler {
       );
     }
 
-    const { anchorKey, maxConcurrency } = this._resolveBucketSpec(options);
+    const { anchorKey, maxConcurrency, explicitMaxConcurrency } = this._resolveBucketSpec(options);
     const signal = options.signal ?? null;
     if (signal?.aborted) {
       throw new AnchorQueueError(
@@ -254,7 +254,12 @@ export class AnchorQueueScheduler {
 
     const enqueuedMs = this._now();
     const enqueuedAt = new Date(enqueuedMs).toISOString();
-    const bucket = this._getOrCreateBucket(anchorKey, options.policy, maxConcurrency);
+    const bucket = this._getOrCreateBucket(
+      anchorKey,
+      options.policy,
+      maxConcurrency,
+      explicitMaxConcurrency,
+    );
 
     let reservedByPromotion = false;
     if (
@@ -395,22 +400,24 @@ export class AnchorQueueScheduler {
   private _resolveBucketSpec(options: AnchorQueueScheduleOptions): {
     anchorKey: string;
     maxConcurrency: number;
+    explicitMaxConcurrency: boolean;
   } {
     switch (options.policy) {
       case "parallel": {
         const key = nonEmpty(options.anchorKey) || "parallel";
-        const cap =
+        const hasExplicitCap =
           typeof options.maxConcurrency === "number" &&
           Number.isFinite(options.maxConcurrency) &&
-          options.maxConcurrency >= 1
-            ? Math.floor(options.maxConcurrency)
-            : this._defaultParallelConcurrency;
-        return { anchorKey: key, maxConcurrency: cap };
+          options.maxConcurrency >= 1;
+        const cap = hasExplicitCap
+          ? Math.floor(options.maxConcurrency!)
+          : this._defaultParallelConcurrency;
+        return { anchorKey: key, maxConcurrency: cap, explicitMaxConcurrency: hasExplicitCap };
       }
 
       case "singleton": {
         const key = nonEmpty(options.anchorKey) || this._defaultSingletonKey;
-        return { anchorKey: key, maxConcurrency: 1 };
+        return { anchorKey: key, maxConcurrency: 1, explicitMaxConcurrency: false };
       }
 
       case "keyed": {
@@ -422,7 +429,7 @@ export class AnchorQueueScheduler {
             { policy: options.policy },
           );
         }
-        return { anchorKey: key, maxConcurrency: 1 };
+        return { anchorKey: key, maxConcurrency: 1, explicitMaxConcurrency: false };
       }
 
       default:
@@ -438,9 +445,26 @@ export class AnchorQueueScheduler {
     anchorKey: string,
     policy: AnchorQueuePolicy,
     maxConcurrency: number,
+    explicitMaxConcurrency: boolean,
   ): AnchorBucket {
     const existing = this._buckets.get(anchorKey);
-    if (existing) return existing;
+    if (existing) {
+      if (existing.policy !== policy) {
+        throw new AnchorQueueError(
+          ANCHOR_QUEUE_ERRORS.INVALID_POLICY,
+          `Anchor "${anchorKey}" is already active with policy "${existing.policy}" and cannot be scheduled with policy "${policy}".`,
+          { anchorKey, existingPolicy: existing.policy, requestedPolicy: policy },
+        );
+      }
+      if (policy === "parallel" && explicitMaxConcurrency && existing.maxConcurrency !== maxConcurrency) {
+        const increased = maxConcurrency > existing.maxConcurrency;
+        existing.maxConcurrency = maxConcurrency;
+        if (increased) {
+          this._pumpBucket(existing);
+        }
+      }
+      return existing;
+    }
     const bucket: AnchorBucket = {
       anchorKey,
       policy,
@@ -608,7 +632,9 @@ export class AnchorQueueScheduler {
           if (!taskController.signal.aborted) {
             taskController.abort();
           }
+          cleanupListeners();
           releaseSlot();
+          resolveDone();
           settleReject(
             new AnchorQueueError(
               ANCHOR_QUEUE_ERRORS.RUN_TIMEOUT,
