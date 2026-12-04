@@ -1,0 +1,369 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  ANCHOR_QUEUE_ERRORS,
+  AnchorQueueScheduler,
+} from "../core/subagent/anchor-queue-scheduler.ts";
+
+interface Deferred<T = void> {
+  promise: Promise<T>;
+  resolve: (value: T) => void;
+  reject: (err: unknown) => void;
+}
+
+function createDeferred<T = void>(): Deferred<T> {
+  let resolve!: (value: T) => void;
+  let reject!: (err: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+describe("AnchorQueueScheduler", () => {
+  it("supports bounded parallel fan-out and queues excess tasks in FIFO order", async () => {
+    const scheduler = new AnchorQueueScheduler({ defaultParallelConcurrency: 2 });
+    const started: string[] = [];
+    const gates = [createDeferred(), createDeferred(), createDeferred(), createDeferred()];
+
+    const tasks = gates.map((gate, idx) =>
+      scheduler.schedule(
+        {
+          policy: "parallel",
+          taskId: `p-${idx + 1}`,
+          role: "research",
+          owner: { sessionPath: "/tmp/s1.jsonl" },
+        },
+        async () => {
+          started.push(`p-${idx + 1}`);
+          await gate.promise;
+          return idx + 1;
+        },
+      ),
+    );
+
+    await vi.waitFor(() => expect(started).toEqual(["p-1", "p-2"]));
+    const snap = scheduler.getSnapshot();
+    expect(snap.totalActive).toBe(2);
+    expect(snap.totalQueued).toBe(2);
+    expect(snap.anchors.parallel?.waiters.map((w) => w.taskId)).toEqual(["p-3", "p-4"]);
+    expect(snap.anchors.parallel?.waiters.map((w) => w.position)).toEqual([1, 2]);
+
+    gates[0].resolve();
+    await vi.waitFor(() => expect(started).toEqual(["p-1", "p-2", "p-3"]));
+
+    gates[1].resolve();
+    await vi.waitFor(() => expect(started).toEqual(["p-1", "p-2", "p-3", "p-4"]));
+
+    gates[2].resolve();
+    gates[3].resolve();
+
+    await expect(Promise.all(tasks)).resolves.toEqual([1, 2, 3, 4]);
+    expect(scheduler.getSnapshot()).toMatchObject({ totalActive: 0, totalQueued: 0 });
+  });
+
+  it("serializes same-anchor keyed tasks in strict FIFO order while running distinct anchors in parallel", async () => {
+    const scheduler = new AnchorQueueScheduler();
+    const events: string[] = [];
+    const gateA1 = createDeferred();
+    const gateA2 = createDeferred();
+    const gateB1 = createDeferred();
+
+    const taskA1 = scheduler.schedule(
+      { policy: "keyed", anchorKey: "git:/repo/alpha", taskId: "a-1", role: "coding" },
+      async () => {
+        events.push("start:a-1");
+        await gateA1.promise;
+        events.push("end:a-1");
+        return "a-1";
+      },
+    );
+    const taskA2 = scheduler.schedule(
+      { policy: "keyed", anchorKey: "git:/repo/alpha", taskId: "a-2", role: "coding" },
+      async () => {
+        events.push("start:a-2");
+        await gateA2.promise;
+        events.push("end:a-2");
+        return "a-2";
+      },
+    );
+    const taskB1 = scheduler.schedule(
+      { policy: "keyed", anchorKey: "git:/repo/beta", taskId: "b-1", role: "coding" },
+      async () => {
+        events.push("start:b-1");
+        await gateB1.promise;
+        events.push("end:b-1");
+        return "b-1";
+      },
+    );
+
+    // Alpha #1 and Beta #1 run concurrently; Alpha #2 waits behind Alpha #1.
+    await vi.waitFor(() => expect(events).toContain("start:a-1"));
+    await vi.waitFor(() => expect(events).toContain("start:b-1"));
+    expect(events).not.toContain("start:a-2");
+
+    const alphaSnap = scheduler.getAnchorSnapshot("git:/repo/alpha");
+    expect(alphaSnap?.activeCount).toBe(1);
+    expect(alphaSnap?.queueLength).toBe(1);
+    expect(alphaSnap?.holders[0]?.taskId).toBe("a-1");
+    expect(alphaSnap?.waiters[0]?.taskId).toBe("a-2");
+
+    gateB1.resolve();
+    await expect(taskB1).resolves.toBe("b-1");
+    expect(events).not.toContain("start:a-2");
+
+    gateA1.resolve();
+    await vi.waitFor(() => expect(events).toContain("start:a-2"));
+    gateA2.resolve();
+
+    await expect(taskA1).resolves.toBe("a-1");
+    await expect(taskA2).resolves.toBe("a-2");
+    expect(events.indexOf("end:a-1")).toBeLessThan(events.indexOf("start:a-2"));
+  });
+
+  it("serializes singleton policy tasks globally (e.g. global:desktop)", async () => {
+    const scheduler = new AnchorQueueScheduler();
+    const order: string[] = [];
+    const gate1 = createDeferred();
+
+    const t1 = scheduler.schedule(
+      { policy: "singleton", anchorKey: "global:desktop", taskId: "cu-1", role: "computer_use" },
+      async () => {
+        order.push("start:cu-1");
+        await gate1.promise;
+        order.push("end:cu-1");
+        return "done-1";
+      },
+    );
+    const t2 = scheduler.schedule(
+      { policy: "singleton", taskId: "cu-2", role: "computer_use" },
+      async () => {
+        order.push("start:cu-2");
+        order.push("end:cu-2");
+        return "done-2";
+      },
+    );
+
+    await vi.waitFor(() => expect(order).toEqual(["start:cu-1"]));
+    expect(scheduler.getAnchorSnapshot("global:desktop")?.queueLength).toBe(1);
+
+    gate1.resolve();
+    await expect(Promise.all([t1, t2])).resolves.toEqual(["done-1", "done-2"]);
+    expect(order).toEqual(["start:cu-1", "end:cu-1", "start:cu-2", "end:cu-2"]);
+  });
+
+  it("handles pre-aborted, queued-aborted, and in-flight AbortSignal cancellation cleanly", async () => {
+    const scheduler = new AnchorQueueScheduler();
+
+    // Pre-aborted signal rejects before invoking runner.
+    const preAborted = new AbortController();
+    preAborted.abort();
+    const preRunner = vi.fn(async () => "never");
+    await expect(
+      scheduler.schedule(
+        { policy: "keyed", anchorKey: "git:/repo/x", signal: preAborted.signal },
+        preRunner,
+      ),
+    ).rejects.toMatchObject({ code: ANCHOR_QUEUE_ERRORS.QUEUE_ABORTED });
+    expect(preRunner).not.toHaveBeenCalled();
+
+    // Active task + aborted waiter + surviving waiter.
+    const activeController = new AbortController();
+    const queuedController = new AbortController();
+    const activeStarted = createDeferred();
+    let activeSignalAborted = false;
+
+    const activeTask = scheduler.schedule(
+      {
+        policy: "keyed",
+        anchorKey: "git:/repo/x",
+        taskId: "active",
+        signal: activeController.signal,
+      },
+      async ({ signal }) => {
+        activeStarted.resolve();
+        await new Promise<void>((_res, rej) => {
+          signal.addEventListener("abort", () => {
+            activeSignalAborted = true;
+            rej(new Error("aborted-in-runner"));
+          }, { once: true });
+        });
+      },
+    );
+
+    await activeStarted.promise;
+
+    const queuedRunner = vi.fn(async () => "should-not-run");
+    const queuedTask = scheduler.schedule(
+      {
+        policy: "keyed",
+        anchorKey: "git:/repo/x",
+        taskId: "queued-aborted",
+        signal: queuedController.signal,
+      },
+      queuedRunner,
+    );
+    const survivorTask = scheduler.schedule(
+      {
+        policy: "keyed",
+        anchorKey: "git:/repo/x",
+        taskId: "survivor",
+      },
+      async () => "survived",
+    );
+
+    queuedController.abort();
+    await expect(queuedTask).rejects.toMatchObject({ code: ANCHOR_QUEUE_ERRORS.QUEUE_ABORTED });
+    expect(queuedRunner).not.toHaveBeenCalled();
+
+    // Aborting active task propagates signal and lets survivor proceed.
+    activeController.abort();
+    await expect(activeTask).rejects.toMatchObject({ code: ANCHOR_QUEUE_ERRORS.QUEUE_ABORTED });
+    expect(activeSignalAborted).toBe(true);
+    await expect(survivorTask).resolves.toBe("survived");
+  });
+
+  it("recovers cleanly from waitTimeoutMs and runTimeoutMs without stalling subsequent FIFO waiters", async () => {
+    const scheduler = new AnchorQueueScheduler();
+    const holderGate = createDeferred();
+    let timedOutSignalAborted = false;
+
+    const holder = scheduler.schedule(
+      { policy: "keyed", anchorKey: "dir:/tmp/work", taskId: "holder" },
+      async () => {
+        await holderGate.promise;
+        return "holder-ok";
+      },
+    );
+
+    const waitTimeoutTask = scheduler.schedule(
+      {
+        policy: "keyed",
+        anchorKey: "dir:/tmp/work",
+        taskId: "wait-timeout",
+        waitTimeoutMs: 25,
+      },
+      async () => "never",
+    );
+
+    const runTimeoutTask = scheduler.schedule(
+      {
+        policy: "keyed",
+        anchorKey: "dir:/tmp/work",
+        taskId: "run-timeout",
+        runTimeoutMs: 30,
+      },
+      async ({ signal }) => {
+        await new Promise<void>((resolve) => {
+          signal.addEventListener("abort", () => {
+            timedOutSignalAborted = true;
+            resolve();
+          }, { once: true });
+        });
+        return "late";
+      },
+    );
+
+    const nextAfterTimeout = scheduler.schedule(
+      { policy: "keyed", anchorKey: "dir:/tmp/work", taskId: "after-timeout" },
+      async () => "recovered",
+    );
+
+    await expect(waitTimeoutTask).rejects.toMatchObject({ code: ANCHOR_QUEUE_ERRORS.QUEUE_TIMEOUT });
+
+    holderGate.resolve();
+    await expect(holder).resolves.toBe("holder-ok");
+    await expect(runTimeoutTask).rejects.toMatchObject({ code: ANCHOR_QUEUE_ERRORS.RUN_TIMEOUT });
+    expect(timedOutSignalAborted).toBe(true);
+    await expect(nextAfterTimeout).resolves.toBe("recovered");
+  });
+
+  it("cancels both queued and active tasks for a matching session via abortSession(sessionRef)", async () => {
+    const scheduler = new AnchorQueueScheduler();
+    const gateA = createDeferred();
+
+    const taskA = scheduler.schedule(
+      {
+        policy: "keyed",
+        anchorKey: "git:/repo/shared",
+        taskId: "sess-a-active",
+        owner: { sessionId: "sess-a", sessionPath: "/tmp/a.jsonl", agentId: "hana" },
+      },
+      async ({ signal }) => {
+        await new Promise<void>((res, rej) => {
+          gateA.resolve();
+          signal.addEventListener("abort", () => rej(new Error("session-aborted")), { once: true });
+        });
+      },
+    );
+    await gateA.promise;
+
+    const taskAQueued = scheduler.schedule(
+      {
+        policy: "keyed",
+        anchorKey: "git:/repo/shared",
+        taskId: "sess-a-queued",
+        owner: { sessionId: "sess-a", sessionPath: "/tmp/a.jsonl", agentId: "hana" },
+      },
+      async () => "never",
+    );
+
+    const taskBOther = scheduler.schedule(
+      {
+        policy: "keyed",
+        anchorKey: "git:/repo/shared",
+        taskId: "sess-b-queued",
+        owner: { sessionId: "sess-b", sessionPath: "/tmp/b.jsonl", agentId: "hana" },
+      },
+      async () => "sess-b-ok",
+    );
+
+    const abortedCount = scheduler.abortSession({ sessionId: "sess-a", sessionPath: "/tmp/a.jsonl" });
+    expect(abortedCount).toBe(2);
+
+    await expect(taskA).rejects.toMatchObject({ code: ANCHOR_QUEUE_ERRORS.QUEUE_ABORTED });
+    await expect(taskAQueued).rejects.toMatchObject({ code: ANCHOR_QUEUE_ERRORS.QUEUE_ABORTED });
+    await expect(taskBOther).resolves.toBe("sess-b-ok");
+  });
+
+  it("disposes gracefully, cancels waiters, aborts active tasks, and rejects future dispatches", async () => {
+    const scheduler = new AnchorQueueScheduler();
+    const started = createDeferred();
+    let drained = false;
+
+    const active = scheduler.schedule(
+      { policy: "singleton", taskId: "active-before-dispose" },
+      async ({ signal }) => {
+        started.resolve();
+        await new Promise<void>((resolve) => {
+          signal.addEventListener("abort", () => {
+            drained = true;
+            resolve();
+          }, { once: true });
+        });
+      },
+    );
+    await started.promise;
+
+    const waiter = scheduler.schedule(
+      { policy: "singleton", taskId: "waiter-before-dispose" },
+      async () => "never",
+    );
+
+    await scheduler.dispose("shutting down");
+    expect(drained).toBe(true);
+    await expect(waiter).rejects.toMatchObject({ code: ANCHOR_QUEUE_ERRORS.QUEUE_ABORTED });
+    await expect(active).rejects.toMatchObject({ code: ANCHOR_QUEUE_ERRORS.QUEUE_ABORTED });
+
+    await expect(
+      scheduler.schedule({ policy: "parallel" }, async () => "never"),
+    ).rejects.toMatchObject({ code: ANCHOR_QUEUE_ERRORS.QUEUE_ABORTED });
+  });
+
+  it("rejects keyed policy without a non-empty anchorKey", async () => {
+    const scheduler = new AnchorQueueScheduler();
+    await expect(
+      scheduler.schedule({ policy: "keyed", anchorKey: "   " }, async () => "nope"),
+    ).rejects.toMatchObject({ code: ANCHOR_QUEUE_ERRORS.INVALID_POLICY });
+  });
+});
