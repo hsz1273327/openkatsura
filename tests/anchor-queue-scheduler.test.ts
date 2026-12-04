@@ -312,6 +312,45 @@ describe("AnchorQueueScheduler", () => {
     expect(scheduler.getSnapshot()).toMatchObject({ totalActive: 0, totalQueued: 0 });
   });
 
+  it("immediately releases the anchor slot on abort when abortGraceMs is 0", async () => {
+    const scheduler = new AnchorQueueScheduler();
+    const controller = new AbortController();
+    const started = createDeferred();
+
+    const hungTask = scheduler.schedule(
+      {
+        policy: "keyed",
+        anchorKey: "git:/repo/abort-grace-zero",
+        taskId: "hung-zero-grace",
+        signal: controller.signal,
+        abortGraceMs: 0,
+      },
+      () => {
+        started.resolve();
+        return new Promise<string>(() => {
+          // Deliberately ignores AbortSignal and never settles.
+        });
+      },
+    );
+    await started.promise;
+
+    const nextTask = scheduler.schedule(
+      {
+        policy: "keyed",
+        anchorKey: "git:/repo/abort-grace-zero",
+        taskId: "next-immediate",
+      },
+      async () => "immediate-next",
+    );
+
+    controller.abort();
+    await expect(hungTask).rejects.toMatchObject({
+      code: ANCHOR_QUEUE_ERRORS.QUEUE_ABORTED,
+      details: expect.objectContaining({ forcedRelease: true, abortGraceMs: 0 }),
+    });
+    await expect(nextTask).resolves.toBe("immediate-next");
+  });
+
   it("releases the anchor slot after abortGraceMs when abortSession() aborts an uncooperative runner", async () => {
     const scheduler = new AnchorQueueScheduler();
     const started = createDeferred();
@@ -489,6 +528,32 @@ describe("AnchorQueueScheduler", () => {
 
     await expect(scheduler.dispose("forced shutdown")).resolves.toBeUndefined();
     await expect(hungTask).rejects.toMatchObject({ code: ANCHOR_QUEUE_ERRORS.QUEUE_ABORTED });
+    expect(scheduler.getSnapshot()).toMatchObject({ disposed: true, totalActive: 0, totalQueued: 0 });
+  });
+
+  it("force-settles immediately without hanging when dispose() is called with drainTimeoutMs = 0", async () => {
+    const scheduler = new AnchorQueueScheduler({ defaultDisposeDrainTimeoutMs: 0 });
+    const started = createDeferred();
+
+    const hungTask = scheduler.schedule(
+      {
+        policy: "singleton",
+        taskId: "uncooperative-drain-zero",
+      },
+      () => {
+        started.resolve();
+        return new Promise<string>(() => {
+          // Deliberately ignores AbortSignal and never settles.
+        });
+      },
+    );
+    await started.promise;
+
+    await expect(scheduler.dispose("immediate shutdown", { drainTimeoutMs: 0 })).resolves.toBeUndefined();
+    await expect(hungTask).rejects.toMatchObject({
+      code: ANCHOR_QUEUE_ERRORS.QUEUE_ABORTED,
+      details: expect.objectContaining({ forcedRelease: true }),
+    });
     expect(scheduler.getSnapshot()).toMatchObject({ disposed: true, totalActive: 0, totalQueued: 0 });
   });
 

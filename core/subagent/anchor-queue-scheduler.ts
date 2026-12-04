@@ -190,7 +190,7 @@ function matchesSessionRef(meta: AnchorQueueTaskMeta, sessionRef: unknown): bool
   return Boolean(target.sessionPath && meta.sessionPath === target.sessionPath);
 }
 
-function resolvePositiveTimeout(override: number | undefined, fallback: number): number {
+function resolveNonNegativeTimeout(override: number | undefined, fallback: number): number {
   if (typeof override === "number" && Number.isFinite(override) && override >= 0) {
     return override;
   }
@@ -220,13 +220,13 @@ export class AnchorQueueScheduler {
       1,
       Math.floor(options.defaultParallelConcurrency ?? DEFAULT_PARALLEL_CONCURRENCY),
     );
-    this._defaultWaitTimeoutMs = resolvePositiveTimeout(options.defaultWaitTimeoutMs, 0);
-    this._defaultRunTimeoutMs = resolvePositiveTimeout(options.defaultRunTimeoutMs, 0);
-    this._defaultAbortGraceMs = resolvePositiveTimeout(
+    this._defaultWaitTimeoutMs = resolveNonNegativeTimeout(options.defaultWaitTimeoutMs, 0);
+    this._defaultRunTimeoutMs = resolveNonNegativeTimeout(options.defaultRunTimeoutMs, 0);
+    this._defaultAbortGraceMs = resolveNonNegativeTimeout(
       options.defaultAbortGraceMs,
       DEFAULT_ABORT_GRACE_MS,
     );
-    this._defaultDisposeDrainTimeoutMs = resolvePositiveTimeout(
+    this._defaultDisposeDrainTimeoutMs = resolveNonNegativeTimeout(
       options.defaultDisposeDrainTimeoutMs,
       DEFAULT_DISPOSE_DRAIN_TIMEOUT_MS,
     );
@@ -287,7 +287,7 @@ export class AnchorQueueScheduler {
       bucket.active.size + bucket.reservedSlots >= bucket.maxConcurrency ||
       bucket.waiters.length > 0
     ) {
-      const waitTimeoutMs = resolvePositiveTimeout(options.waitTimeoutMs, this._defaultWaitTimeoutMs);
+      const waitTimeoutMs = resolveNonNegativeTimeout(options.waitTimeoutMs, this._defaultWaitTimeoutMs);
       await this._enqueueWaiter(bucket, meta, enqueuedMs, enqueuedAt, signal, waitTimeoutMs);
       reservedByPromotion = true;
     }
@@ -366,7 +366,7 @@ export class AnchorQueueScheduler {
 
   /**
    * Gracefully dispose the scheduler: cancel all queued waiters, abort active tasks,
-   * and wait up to drainTimeoutMs for active tasks to settle before force-completing.
+   * and wait up to drainTimeoutMs (0 = force-settle immediately) for active tasks to settle.
    */
   async dispose(
     message = "AnchorQueueScheduler is shutting down.",
@@ -403,31 +403,33 @@ export class AnchorQueueScheduler {
 
     if (activeDonePromises.length === 0) return;
 
-    const drainTimeoutMs = resolvePositiveTimeout(
+    const drainTimeoutMs = resolveNonNegativeTimeout(
       options.drainTimeoutMs,
       this._defaultDisposeDrainTimeoutMs,
     );
-    if (drainTimeoutMs > 0 && Number.isFinite(drainTimeoutMs)) {
-      let drainTimer: ReturnType<typeof setTimeout> | null = null;
-      await Promise.race([
-        Promise.allSettled(activeDonePromises),
-        new Promise<void>((resolve) => {
-          drainTimer = setTimeout(() => {
-            for (const active of activeTasks) {
-              active.forceSettleDispose();
-            }
-            resolve();
-          }, drainTimeoutMs);
-          drainTimer.unref?.();
-        }),
-      ]);
-      if (drainTimer) {
-        clearTimeout(drainTimer);
+    if (drainTimeoutMs === 0) {
+      for (const active of activeTasks) {
+        active.forceSettleDispose();
       }
       return;
     }
 
-    await Promise.allSettled(activeDonePromises);
+    let drainTimer: ReturnType<typeof setTimeout> | null = null;
+    await Promise.race([
+      Promise.allSettled(activeDonePromises),
+      new Promise<void>((resolve) => {
+        drainTimer = setTimeout(() => {
+          for (const active of activeTasks) {
+            active.forceSettleDispose();
+          }
+          resolve();
+        }, drainTimeoutMs);
+        drainTimer.unref?.();
+      }),
+    ]);
+    if (drainTimer) {
+      clearTimeout(drainTimer);
+    }
   }
 
   getAnchorSnapshot(anchorKey: string, now = this._now()): AnchorQueueBucketSnapshot | null {
@@ -624,8 +626,8 @@ export class AnchorQueueScheduler {
     const taskController = new AbortController();
     const startedMs = this._now();
     const startedAt = new Date(startedMs).toISOString();
-    const runTimeoutMs = resolvePositiveTimeout(runTimeoutOverride, this._defaultRunTimeoutMs);
-    const abortGraceMs = resolvePositiveTimeout(abortGraceOverride, this._defaultAbortGraceMs);
+    const runTimeoutMs = resolveNonNegativeTimeout(runTimeoutOverride, this._defaultRunTimeoutMs);
+    const abortGraceMs = resolveNonNegativeTimeout(abortGraceOverride, this._defaultAbortGraceMs);
 
     let resolveDone!: () => void;
     const donePromise = new Promise<void>((res) => {
@@ -694,12 +696,14 @@ export class AnchorQueueScheduler {
 
       const startAbortGraceTimer = () => {
         if (slotReleased || outerSettled || abortGraceTimer) return;
-        if (abortGraceMs > 0 && Number.isFinite(abortGraceMs)) {
-          abortGraceTimer = setTimeout(() => {
-            forceSettleAborted("abort-grace-timeout", { abortGraceMs, forcedRelease: true });
-          }, abortGraceMs);
-          abortGraceTimer.unref?.();
+        if (abortGraceMs === 0) {
+          forceSettleAborted("abort-grace-timeout", { abortGraceMs: 0, forcedRelease: true });
+          return;
         }
+        abortGraceTimer = setTimeout(() => {
+          forceSettleAborted("abort-grace-timeout", { abortGraceMs, forcedRelease: true });
+        }, abortGraceMs);
+        abortGraceTimer.unref?.();
       };
 
       const activeTask: InternalActiveTask = {
