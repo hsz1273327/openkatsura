@@ -6,6 +6,7 @@ import {
   type SubagentExecutionInput,
   type SubagentExecutionResult,
   type SubagentProgressEvent,
+  type SubagentProgressListener,
 } from "../core/subagent/execution-backend.ts";
 import { SubagentRoleRegistry } from "../core/subagent/role-profiles.ts";
 
@@ -19,40 +20,45 @@ describe("SubagentExecutionBackend contract and SubagentBackendRegistry", () => 
       id: "builtin-isolated",
       type: "builtin",
       supports: (role) => role.backend.type === "builtin",
-      execute: vi.fn(async (input: SubagentExecutionInput, onProgress) => {
-        onProgress?.({
-          type: "started",
-          taskId: input.taskId || "t-1",
-          roleId: input.role.id,
-          anchorKey: input.anchorKey,
-          timestamp: new Date().toISOString(),
-        });
-        onProgress?.({
-          type: "status",
-          taskId: input.taskId || "t-1",
-          message: "Analyzing codebase",
-          timestamp: new Date().toISOString(),
-        });
-        const result: SubagentExecutionResult = {
-          status: "completed",
-          summary: `Completed ${input.role.id} task`,
-          artifacts: [
-            {
-              kind: "text",
-              label: "Summary",
-              content: "All checks passed",
-            },
-          ],
-          durationMs: 42,
-        };
-        onProgress?.({
-          type: "completed",
-          taskId: input.taskId || "t-1",
-          summary: result.summary,
-          timestamp: new Date().toISOString(),
-        });
-        return result;
-      }),
+      execute: vi.fn(
+        async (
+          input: SubagentExecutionInput,
+          onProgress?: SubagentProgressListener,
+        ): Promise<SubagentExecutionResult> => {
+          onProgress?.({
+            type: "started",
+            taskId: input.taskId || "t-1",
+            roleId: input.role.id,
+            anchorKey: input.anchorKey,
+            timestamp: new Date().toISOString(),
+          });
+          onProgress?.({
+            type: "status",
+            taskId: input.taskId || "t-1",
+            message: "Analyzing codebase",
+            timestamp: new Date().toISOString(),
+          });
+          const result: SubagentExecutionResult = {
+            status: "completed",
+            summary: `Completed ${input.role.id} task`,
+            artifacts: [
+              {
+                kind: "text",
+                label: "Summary",
+                content: "All checks passed",
+              },
+            ],
+            durationMs: 42,
+          };
+          onProgress?.({
+            type: "completed",
+            taskId: input.taskId || "t-1",
+            summary: result.summary,
+            timestamp: new Date().toISOString(),
+          });
+          return result;
+        },
+      ),
     };
 
     const cliBackend: SubagentExecutionBackend = {
@@ -60,11 +66,13 @@ describe("SubagentExecutionBackend contract and SubagentBackendRegistry", () => 
       type: "cli",
       driverId: "opencode",
       supports: (role) => role.backend.type === "cli" && role.backend.driverId === "opencode",
-      execute: vi.fn(async (input: SubagentExecutionInput) => ({
-        status: "completed",
-        summary: `CLI opencode ran in ${input.cwd}`,
-        artifacts: [{ kind: "diff", label: "git diff", content: "+const x = 1;" }],
-      })),
+      execute: vi.fn(
+        async (input: SubagentExecutionInput): Promise<SubagentExecutionResult> => ({
+          status: "completed",
+          summary: `CLI opencode ran in ${input.cwd}`,
+          artifacts: [{ kind: "diff", label: "git diff", content: "+const x = 1;" }],
+        }),
+      ),
     };
 
     registry.register(builtinBackend);
