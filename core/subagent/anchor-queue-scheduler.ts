@@ -421,13 +421,18 @@ export class AnchorQueueScheduler {
   getSnapshot(now = this._now()): AnchorQueueSnapshot {
     let totalActive = 0;
     let totalQueued = 0;
-    const anchors: Record<string, AnchorQueueBucketSnapshot> = {};
+    const anchors: Record<string, AnchorQueueBucketSnapshot> = Object.create(null);
 
     for (const [key, bucket] of this._buckets.entries()) {
       const snap = this._snapshotBucket(bucket, now);
       totalActive += snap.activeCount;
       totalQueued += snap.queueLength;
-      anchors[key] = snap;
+      Object.defineProperty(anchors, key, {
+        value: snap,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
     }
 
     return {

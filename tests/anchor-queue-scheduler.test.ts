@@ -414,6 +414,29 @@ describe("AnchorQueueScheduler", () => {
     expect(scheduler.getSnapshot()).toMatchObject({ disposed: true, totalActive: 0, totalQueued: 0 });
   });
 
+  it("safely exposes prototype-sensitive anchor keys in getSnapshot() without prototype pollution", async () => {
+    const scheduler = new AnchorQueueScheduler();
+    const gate = createDeferred();
+
+    const task = scheduler.schedule(
+      { policy: "keyed", anchorKey: "__proto__", taskId: "proto-task" },
+      async () => {
+        await gate.promise;
+        return "ok";
+      },
+    );
+
+    const snap = scheduler.getSnapshot();
+    expect(Object.getPrototypeOf(snap.anchors)).toBeNull();
+    expect(Object.prototype.hasOwnProperty.call(snap.anchors, "__proto__")).toBe(true);
+    expect(snap.anchors["__proto__"]?.activeCount).toBe(1);
+    expect(snap.anchors["__proto__"]?.holders[0]?.taskId).toBe("proto-task");
+    expect(({} as Record<string, unknown>).activeCount).toBeUndefined();
+
+    gate.resolve();
+    await expect(task).resolves.toBe("ok");
+  });
+
   it("rejects conflicting policies on the same active anchor and honors parallel maxConcurrency overrides", async () => {
     const scheduler = new AnchorQueueScheduler({ defaultParallelConcurrency: 1 });
     const gate1 = createDeferred();
