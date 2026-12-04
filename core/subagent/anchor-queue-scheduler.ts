@@ -53,6 +53,7 @@ export interface AnchorQueueScheduleOptions {
   signal?: AbortSignal | null;
   waitTimeoutMs?: number;
   runTimeoutMs?: number;
+  abortGraceMs?: number;
   maxConcurrency?: number;
 }
 
@@ -101,6 +102,7 @@ export interface AnchorQueueSchedulerOptions {
   defaultParallelConcurrency?: number;
   defaultWaitTimeoutMs?: number;
   defaultRunTimeoutMs?: number;
+  defaultAbortGraceMs?: number;
   defaultDisposeDrainTimeoutMs?: number;
   defaultSingletonKey?: string;
 }
@@ -141,6 +143,7 @@ interface InternalActiveTask {
   abortedReason: string | null;
   abortMessage: string | null;
   donePromise: Promise<void>;
+  onAborted: () => void;
   forceSettleDispose: () => void;
 }
 
@@ -154,6 +157,7 @@ interface AnchorBucket {
 }
 
 const DEFAULT_PARALLEL_CONCURRENCY = 4;
+const DEFAULT_ABORT_GRACE_MS = 5000;
 const DEFAULT_DISPOSE_DRAIN_TIMEOUT_MS = 5000;
 const DEFAULT_SINGLETON_KEY = "global:desktop";
 
@@ -204,6 +208,7 @@ export class AnchorQueueScheduler {
   private readonly _defaultParallelConcurrency: number;
   private readonly _defaultWaitTimeoutMs: number;
   private readonly _defaultRunTimeoutMs: number;
+  private readonly _defaultAbortGraceMs: number;
   private readonly _defaultDisposeDrainTimeoutMs: number;
   private readonly _defaultSingletonKey: string;
   private readonly _buckets = new Map<string, AnchorBucket>();
@@ -217,6 +222,10 @@ export class AnchorQueueScheduler {
     );
     this._defaultWaitTimeoutMs = resolvePositiveTimeout(options.defaultWaitTimeoutMs, 0);
     this._defaultRunTimeoutMs = resolvePositiveTimeout(options.defaultRunTimeoutMs, 0);
+    this._defaultAbortGraceMs = resolvePositiveTimeout(
+      options.defaultAbortGraceMs,
+      DEFAULT_ABORT_GRACE_MS,
+    );
     this._defaultDisposeDrainTimeoutMs = resolvePositiveTimeout(
       options.defaultDisposeDrainTimeoutMs,
       DEFAULT_DISPOSE_DRAIN_TIMEOUT_MS,
@@ -303,7 +312,15 @@ export class AnchorQueueScheduler {
       );
     }
 
-    return await this._runActiveTask(bucket, meta, enqueuedAt, signal, options.runTimeoutMs, runner);
+    return await this._runActiveTask(
+      bucket,
+      meta,
+      enqueuedAt,
+      signal,
+      options.runTimeoutMs,
+      options.abortGraceMs,
+      runner,
+    );
   }
 
   /**
@@ -338,6 +355,7 @@ export class AnchorQueueScheduler {
           active.abortedReason = "session-aborted";
           active.abortMessage = message;
           active.controller.abort();
+          active.onAborted();
           aborted += 1;
         }
       }
@@ -599,6 +617,7 @@ export class AnchorQueueScheduler {
     enqueuedAt: string,
     callerSignal: AbortSignal | null,
     runTimeoutOverride: number | undefined,
+    abortGraceOverride: number | undefined,
     runner: (ctx: AnchorQueueRunContext) => Promise<T> | T,
   ): Promise<T> {
     const entryId = crypto.randomUUID();
@@ -606,6 +625,7 @@ export class AnchorQueueScheduler {
     const startedMs = this._now();
     const startedAt = new Date(startedMs).toISOString();
     const runTimeoutMs = resolvePositiveTimeout(runTimeoutOverride, this._defaultRunTimeoutMs);
+    const abortGraceMs = resolvePositiveTimeout(abortGraceOverride, this._defaultAbortGraceMs);
 
     let resolveDone!: () => void;
     const donePromise = new Promise<void>((res) => {
@@ -624,12 +644,17 @@ export class AnchorQueueScheduler {
     return new Promise<T>((resolveOuter, rejectOuter) => {
       let outerSettled = false;
       let runTimer: ReturnType<typeof setTimeout> | null = null;
+      let abortGraceTimer: ReturnType<typeof setTimeout> | null = null;
       let callerAbortHandler: (() => void) | null = null;
 
       const cleanupListeners = () => {
         if (runTimer) {
           clearTimeout(runTimer);
           runTimer = null;
+        }
+        if (abortGraceTimer) {
+          clearTimeout(abortGraceTimer);
+          abortGraceTimer = null;
         }
         if (callerSignal && callerAbortHandler) {
           callerSignal.removeEventListener("abort", callerAbortHandler);
@@ -649,6 +674,34 @@ export class AnchorQueueScheduler {
         rejectOuter(err);
       };
 
+      const forceSettleAborted = (fallbackReason: string, extraDetails?: Record<string, unknown>) => {
+        cleanupListeners();
+        releaseSlot();
+        resolveDone();
+        settleReject(
+          new AnchorQueueError(
+            ANCHOR_QUEUE_ERRORS.QUEUE_ABORTED,
+            activeTask.abortMessage || `Task aborted on anchor "${bucket.anchorKey}".`,
+            {
+              reason: activeTask.abortedReason || fallbackReason,
+              anchorKey: bucket.anchorKey,
+              ...meta,
+              ...extraDetails,
+            },
+          ),
+        );
+      };
+
+      const startAbortGraceTimer = () => {
+        if (slotReleased || outerSettled || abortGraceTimer) return;
+        if (abortGraceMs > 0 && Number.isFinite(abortGraceMs)) {
+          abortGraceTimer = setTimeout(() => {
+            forceSettleAborted("abort-grace-timeout", { abortGraceMs, forcedRelease: true });
+          }, abortGraceMs);
+          abortGraceTimer.unref?.();
+        }
+      };
+
       const activeTask: InternalActiveTask = {
         entryId,
         meta,
@@ -661,21 +714,9 @@ export class AnchorQueueScheduler {
         abortedReason: null,
         abortMessage: null,
         donePromise,
+        onAborted: startAbortGraceTimer,
         forceSettleDispose: () => {
-          cleanupListeners();
-          releaseSlot();
-          resolveDone();
-          settleReject(
-            new AnchorQueueError(
-              ANCHOR_QUEUE_ERRORS.QUEUE_ABORTED,
-              activeTask.abortMessage || `Task aborted during dispose on anchor "${bucket.anchorKey}".`,
-              {
-                reason: activeTask.abortedReason || "scheduler-disposed",
-                anchorKey: bucket.anchorKey,
-                ...meta,
-              },
-            ),
-          );
+          forceSettleAborted("scheduler-disposed", { forcedRelease: true });
         },
       };
       bucket.active.set(entryId, activeTask);
@@ -686,9 +727,13 @@ export class AnchorQueueScheduler {
             activeTask.abortedReason = "signal-aborted";
             activeTask.abortMessage = `Task aborted while running on anchor "${bucket.anchorKey}".`;
             taskController.abort();
+            startAbortGraceTimer();
           }
         };
         callerSignal.addEventListener("abort", callerAbortHandler, { once: true });
+        if (callerSignal.aborted) {
+          callerAbortHandler();
+        }
       }
 
       if (runTimeoutMs > 0 && Number.isFinite(runTimeoutMs)) {

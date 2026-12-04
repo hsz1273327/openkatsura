@@ -273,6 +273,84 @@ describe("AnchorQueueScheduler", () => {
     await expect(survivorTask).resolves.toBe("survived");
   });
 
+  it("releases the anchor slot after abortGraceMs if an aborted runner ignores AbortSignal", async () => {
+    const scheduler = new AnchorQueueScheduler({ defaultAbortGraceMs: 25 });
+    const controller = new AbortController();
+    const started = createDeferred();
+
+    const hungTask = scheduler.schedule(
+      {
+        policy: "keyed",
+        anchorKey: "git:/repo/abort-grace",
+        taskId: "hung-aborted",
+        signal: controller.signal,
+      },
+      () => {
+        started.resolve();
+        return new Promise<string>(() => {
+          // Deliberately ignores AbortSignal and never settles.
+        });
+      },
+    );
+    await started.promise;
+
+    const nextTask = scheduler.schedule(
+      {
+        policy: "keyed",
+        anchorKey: "git:/repo/abort-grace",
+        taskId: "next-after-grace",
+      },
+      async () => "unblocked",
+    );
+
+    controller.abort();
+    await expect(hungTask).rejects.toMatchObject({
+      code: ANCHOR_QUEUE_ERRORS.QUEUE_ABORTED,
+      details: expect.objectContaining({ forcedRelease: true }),
+    });
+    await expect(nextTask).resolves.toBe("unblocked");
+    expect(scheduler.getSnapshot()).toMatchObject({ totalActive: 0, totalQueued: 0 });
+  });
+
+  it("releases the anchor slot after abortGraceMs when abortSession() aborts an uncooperative runner", async () => {
+    const scheduler = new AnchorQueueScheduler();
+    const started = createDeferred();
+
+    const hungSessionTask = scheduler.schedule(
+      {
+        policy: "keyed",
+        anchorKey: "git:/repo/session-grace",
+        taskId: "hung-sess-a",
+        owner: { sessionId: "sess-a", sessionPath: "/tmp/a.jsonl" },
+        abortGraceMs: 25,
+      },
+      () => {
+        started.resolve();
+        return new Promise<string>(() => {
+          // Deliberately ignores AbortSignal and never settles.
+        });
+      },
+    );
+    await started.promise;
+
+    const otherSessionTask = scheduler.schedule(
+      {
+        policy: "keyed",
+        anchorKey: "git:/repo/session-grace",
+        taskId: "sess-b-next",
+        owner: { sessionId: "sess-b", sessionPath: "/tmp/b.jsonl" },
+      },
+      async () => "sess-b-ran",
+    );
+
+    expect(scheduler.abortSession({ sessionId: "sess-a" })).toBe(1);
+    await expect(hungSessionTask).rejects.toMatchObject({
+      code: ANCHOR_QUEUE_ERRORS.QUEUE_ABORTED,
+      details: expect.objectContaining({ forcedRelease: true, abortGraceMs: 25 }),
+    });
+    await expect(otherSessionTask).resolves.toBe("sess-b-ran");
+  });
+
   it("does not leave a stale waiter in the queue if AbortSignal fires synchronously during listener registration", async () => {
     const scheduler = new AnchorQueueScheduler();
     const holderGate = createDeferred();
