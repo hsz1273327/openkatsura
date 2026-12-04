@@ -105,7 +105,7 @@ const BUILTIN_ROLE_DEFINITIONS: readonly SubagentRoleProfile[] = Object.freeze([
     systemPrompt:
       "You are a read-only research subagent. Inspect code, documentation, and search results thoroughly without modifying files, and return a concise, citation-backed summary.",
     access: "read",
-    toolFilter: ["read", "search", "web_search", "web_fetch", "session_find"],
+    toolFilter: ["web_search", "web_fetch"],
     builtinFilter: ["read", "grep", "find", "ls"],
     anchorStrategy: "parallel",
     backend: { type: "builtin" },

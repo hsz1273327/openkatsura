@@ -107,7 +107,7 @@ describe("SubagentExecutionBackend contract and SubagentBackendRegistry", () => 
     expect(cliRes.artifacts[0]?.kind).toBe("diff");
   });
 
-  it("throws typed errors when no backend matches or when registering duplicate backend ids", () => {
+  it("throws typed errors when no backend matches, when registering duplicate ids, or when backend shape is invalid", () => {
     const roles = new SubagentRoleRegistry();
     const registry = new SubagentBackendRegistry();
 
@@ -124,6 +124,31 @@ describe("SubagentExecutionBackend contract and SubagentBackendRegistry", () => 
     expect(() => registry.resolveForRole(cliRole)).toThrowError(
       expect.objectContaining({ code: SUBAGENT_BACKEND_ERRORS.BACKEND_NOT_FOUND }),
     );
+
+    expect(() =>
+      registry.register({
+        id: "bad-type",
+        type: "unknown",
+        supports: () => true,
+        execute: async () => ({ status: "completed", summary: "ok", artifacts: [] }),
+      } as unknown as SubagentExecutionBackend),
+    ).toThrowError(expect.objectContaining({ code: SUBAGENT_BACKEND_ERRORS.INVALID_BACKEND }));
+
+    expect(() =>
+      registry.register({
+        id: "bad-cli",
+        type: "cli",
+        supports: () => true,
+        execute: async () => ({ status: "completed", summary: "ok", artifacts: [] }),
+      } as unknown as SubagentExecutionBackend),
+    ).toThrowError(expect.objectContaining({ code: SUBAGENT_BACKEND_ERRORS.INVALID_BACKEND }));
+
+    expect(() =>
+      registry.register({
+        id: "missing-methods",
+        type: "builtin",
+      } as unknown as SubagentExecutionBackend),
+    ).toThrowError(expect.objectContaining({ code: SUBAGENT_BACKEND_ERRORS.INVALID_BACKEND }));
 
     const backend: SubagentExecutionBackend = {
       id: "builtin",

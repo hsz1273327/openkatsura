@@ -153,13 +153,40 @@ export class SubagentBackendRegistry {
   private readonly _backends = new Map<string, SubagentExecutionBackend>();
 
   register(backend: SubagentExecutionBackend): void {
-    if (!backend || typeof backend.id !== "string" || !backend.id.trim()) {
+    if (!backend || typeof backend !== "object") {
+      throw new SubagentBackendError(
+        SUBAGENT_BACKEND_ERRORS.INVALID_BACKEND,
+        "SubagentExecutionBackend must be an object.",
+      );
+    }
+    const id = typeof backend.id === "string" ? backend.id.trim() : "";
+    if (!id) {
       throw new SubagentBackendError(
         SUBAGENT_BACKEND_ERRORS.INVALID_BACKEND,
         "SubagentExecutionBackend requires a non-empty id.",
       );
     }
-    const id = backend.id.trim();
+    if (backend.type !== "builtin" && backend.type !== "cli") {
+      throw new SubagentBackendError(
+        SUBAGENT_BACKEND_ERRORS.INVALID_BACKEND,
+        `SubagentExecutionBackend "${id}" must have type "builtin" or "cli".`,
+        { id, type: (backend as { type?: unknown }).type },
+      );
+    }
+    if (backend.type === "cli" && (typeof backend.driverId !== "string" || !backend.driverId.trim())) {
+      throw new SubagentBackendError(
+        SUBAGENT_BACKEND_ERRORS.INVALID_BACKEND,
+        `CLI SubagentExecutionBackend "${id}" requires a non-empty driverId.`,
+        { id },
+      );
+    }
+    if (typeof backend.supports !== "function" || typeof backend.execute !== "function") {
+      throw new SubagentBackendError(
+        SUBAGENT_BACKEND_ERRORS.INVALID_BACKEND,
+        `SubagentExecutionBackend "${id}" must implement supports() and execute() methods.`,
+        { id },
+      );
+    }
     if (this._backends.has(id)) {
       throw new SubagentBackendError(
         SUBAGENT_BACKEND_ERRORS.DUPLICATE_BACKEND,

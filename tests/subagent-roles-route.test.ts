@@ -112,8 +112,8 @@ describe("Subagent roles preference REST routes (/api/preferences/subagent-roles
     expect(deleteBuiltinRes.status).toBe(400);
   });
 
-  it("resets overridden built-in roles back to defaults via POST /reset", async () => {
-    const { app } = makeTestApp();
+  it("resets overridden built-in roles via POST /reset and rejects malformed JSON without wiping customizations", async () => {
+    const { app, registry } = makeTestApp();
 
     const overrideRes = await app.request("/api/preferences/subagent-roles/coding", {
       method: "PUT",
@@ -128,6 +128,15 @@ describe("Subagent roles preference REST routes (/api/preferences/subagent-roles
       }),
     });
     expect(overrideRes.status).toBe(200);
+
+    // Malformed JSON must return 400 and leave existing customizations intact
+    const badResetRes = await app.request("/api/preferences/subagent-roles/reset", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{ bad json",
+    });
+    expect(badResetRes.status).toBe(400);
+    expect(registry.get("coding")?.backend).toEqual({ type: "cli", driverId: "codex" });
 
     const resetRes = await app.request("/api/preferences/subagent-roles/reset", {
       method: "POST",

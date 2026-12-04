@@ -34,6 +34,29 @@ async function parseJsonObject(req: Request): Promise<Record<string, unknown> | 
   }
 }
 
+async function parseOptionalJsonObject(
+  req: Request,
+): Promise<{ ok: true; value: Record<string, unknown> } | { ok: false }> {
+  let rawText = "";
+  try {
+    rawText = await req.text();
+  } catch {
+    return { ok: false };
+  }
+  if (!rawText.trim()) {
+    return { ok: true, value: {} };
+  }
+  try {
+    const parsed = JSON.parse(rawText);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return { ok: false };
+    }
+    return { ok: true, value: parsed as Record<string, unknown> };
+  } catch {
+    return { ok: false };
+  }
+}
+
 /**
  * REST CRUD routes for customizable SubagentRoleProfile preferences:
  * - GET    /api/preferences/subagent-roles
@@ -105,8 +128,15 @@ export function createSubagentRolesRoute(engine: SubagentRolesRouteEngine) {
 
   route.post("/preferences/subagent-roles/reset", async (c) => {
     const registry = requireRegistry();
-    const body = (await parseJsonObject(c.req.raw)) ?? {};
-    const targetId = typeof body.id === "string" && body.id.trim() ? body.id.trim() : null;
+    const parsed = await parseOptionalJsonObject(c.req.raw);
+    if (!parsed.ok) {
+      return c.json(
+        { error: "Request body must be empty or a valid JSON object.", code: SUBAGENT_ROLE_ERRORS.INVALID_PROFILE },
+        400,
+      );
+    }
+    const targetId =
+      typeof parsed.value.id === "string" && parsed.value.id.trim() ? parsed.value.id.trim() : null;
     try {
       const roles = registry.reset(targetId);
       await engine.saveSubagentRoleCustomizations?.(registry.exportCustomizations());
