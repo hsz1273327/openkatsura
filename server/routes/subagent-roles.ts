@@ -1,0 +1,166 @@
+import { Hono } from "hono";
+import {
+  SUBAGENT_ROLE_ERRORS,
+  SubagentRoleError,
+  type SubagentRoleProfile,
+  type SubagentRoleRegistry,
+} from "../../core/subagent/role-profiles.ts";
+
+export interface SubagentRolesRouteEngine {
+  getSubagentRoleRegistry?: () => SubagentRoleRegistry | null | undefined;
+  saveSubagentRoleCustomizations?: (
+    customizations: Record<string, SubagentRoleProfile>,
+  ) => void | Promise<void>;
+}
+
+function mapRoleErrorStatus(err: SubagentRoleError): 400 | 404 | 409 {
+  switch (err.code) {
+    case SUBAGENT_ROLE_ERRORS.ROLE_NOT_FOUND:
+      return 404;
+    case SUBAGENT_ROLE_ERRORS.ROLE_ALREADY_EXISTS:
+      return 409;
+    default:
+      return 400;
+  }
+}
+
+async function parseJsonObject(req: Request): Promise<Record<string, unknown> | null> {
+  try {
+    const parsed = await req.json();
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    return parsed as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * REST CRUD routes for customizable SubagentRoleProfile preferences:
+ * - GET    /api/preferences/subagent-roles
+ * - GET    /api/preferences/subagent-roles/:id
+ * - POST   /api/preferences/subagent-roles
+ * - PUT    /api/preferences/subagent-roles/:id
+ * - DELETE /api/preferences/subagent-roles/:id
+ * - POST   /api/preferences/subagent-roles/reset
+ */
+export function createSubagentRolesRoute(engine: SubagentRolesRouteEngine) {
+  const route = new Hono();
+
+  const requireRegistry = () => {
+    const registry = engine?.getSubagentRoleRegistry?.();
+    if (!registry) {
+      throw new Error("SubagentRoleRegistry is unavailable.");
+    }
+    return registry;
+  };
+
+  route.get("/preferences/subagent-roles", (c) => {
+    const registry = requireRegistry();
+    return c.json({ roles: registry.list() });
+  });
+
+  route.get("/preferences/subagent-roles/:id", (c) => {
+    const registry = requireRegistry();
+    const id = c.req.param("id");
+    const role = registry.get(id);
+    if (!role) {
+      return c.json(
+        { error: `Subagent role "${id}" not found.`, code: SUBAGENT_ROLE_ERRORS.ROLE_NOT_FOUND },
+        404,
+      );
+    }
+    return c.json({ role });
+  });
+
+  route.post("/preferences/subagent-roles", async (c) => {
+    const registry = requireRegistry();
+    const body = await parseJsonObject(c.req.raw);
+    if (!body) {
+      return c.json(
+        { error: "Request body must be a JSON object.", code: SUBAGENT_ROLE_ERRORS.INVALID_PROFILE },
+        400,
+      );
+    }
+    const candidateId = typeof body.id === "string" ? body.id.trim() : "";
+    if (candidateId && registry.has(candidateId)) {
+      return c.json(
+        {
+          error: `Subagent role "${candidateId}" already exists. Use PUT to update it.`,
+          code: SUBAGENT_ROLE_ERRORS.ROLE_ALREADY_EXISTS,
+        },
+        409,
+      );
+    }
+    try {
+      const role = registry.upsert(body);
+      await engine.saveSubagentRoleCustomizations?.(registry.exportCustomizations());
+      return c.json({ role, roles: registry.list() }, 201);
+    } catch (err) {
+      if (err instanceof SubagentRoleError) {
+        return c.json({ error: err.message, code: err.code, details: err.details }, mapRoleErrorStatus(err));
+      }
+      throw err;
+    }
+  });
+
+  route.post("/preferences/subagent-roles/reset", async (c) => {
+    const registry = requireRegistry();
+    const body = (await parseJsonObject(c.req.raw)) ?? {};
+    const targetId = typeof body.id === "string" && body.id.trim() ? body.id.trim() : null;
+    try {
+      const roles = registry.reset(targetId);
+      await engine.saveSubagentRoleCustomizations?.(registry.exportCustomizations());
+      return c.json({ roles });
+    } catch (err) {
+      if (err instanceof SubagentRoleError) {
+        return c.json({ error: err.message, code: err.code, details: err.details }, mapRoleErrorStatus(err));
+      }
+      throw err;
+    }
+  });
+
+  route.put("/preferences/subagent-roles/:id", async (c) => {
+    const registry = requireRegistry();
+    const id = c.req.param("id");
+    const body = await parseJsonObject(c.req.raw);
+    if (!body) {
+      return c.json(
+        { error: "Request body must be a JSON object.", code: SUBAGENT_ROLE_ERRORS.INVALID_PROFILE },
+        400,
+      );
+    }
+    try {
+      const role = registry.upsert({ ...body, id });
+      await engine.saveSubagentRoleCustomizations?.(registry.exportCustomizations());
+      return c.json({ role, roles: registry.list() });
+    } catch (err) {
+      if (err instanceof SubagentRoleError) {
+        return c.json({ error: err.message, code: err.code, details: err.details }, mapRoleErrorStatus(err));
+      }
+      throw err;
+    }
+  });
+
+  route.delete("/preferences/subagent-roles/:id", async (c) => {
+    const registry = requireRegistry();
+    const id = c.req.param("id");
+    try {
+      const outcome = registry.delete(id);
+      if (!outcome.deleted) {
+        return c.json(
+          { error: `Subagent role "${id}" not found.`, code: SUBAGENT_ROLE_ERRORS.ROLE_NOT_FOUND },
+          404,
+        );
+      }
+      await engine.saveSubagentRoleCustomizations?.(registry.exportCustomizations());
+      return c.json({ ...outcome, roles: registry.list() });
+    } catch (err) {
+      if (err instanceof SubagentRoleError) {
+        return c.json({ error: err.message, code: err.code, details: err.details }, mapRoleErrorStatus(err));
+      }
+      throw err;
+    }
+  });
+
+  return route;
+}
