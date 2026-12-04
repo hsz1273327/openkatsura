@@ -273,6 +273,44 @@ describe("AnchorQueueScheduler", () => {
     await expect(survivorTask).resolves.toBe("survived");
   });
 
+  it("does not leave a stale waiter in the queue if AbortSignal fires synchronously during listener registration", async () => {
+    const scheduler = new AnchorQueueScheduler();
+    const holderGate = createDeferred();
+
+    const holder = scheduler.schedule(
+      { policy: "keyed", anchorKey: "git:/repo/sync-abort", taskId: "holder" },
+      async () => {
+        await holderGate.promise;
+        return "holder-ok";
+      },
+    );
+
+    const syntheticSignal = {
+      aborted: false,
+      addEventListener(_event: string, listener: () => void) {
+        this.aborted = true;
+        listener();
+      },
+      removeEventListener() {},
+    } as unknown as AbortSignal;
+
+    await expect(
+      scheduler.schedule(
+        {
+          policy: "keyed",
+          anchorKey: "git:/repo/sync-abort",
+          taskId: "sync-aborted-waiter",
+          signal: syntheticSignal,
+        },
+        async () => "never",
+      ),
+    ).rejects.toMatchObject({ code: ANCHOR_QUEUE_ERRORS.QUEUE_ABORTED });
+
+    expect(scheduler.getAnchorSnapshot("git:/repo/sync-abort")?.queueLength).toBe(0);
+    holderGate.resolve();
+    await expect(holder).resolves.toBe("holder-ok");
+  });
+
   it("recovers cleanly from waitTimeoutMs and runTimeoutMs without stalling subsequent FIFO waiters", async () => {
     const scheduler = new AnchorQueueScheduler();
     const holderGate = createDeferred();
@@ -351,6 +389,29 @@ describe("AnchorQueueScheduler", () => {
 
     // dispose() must complete promptly without hanging on the uncooperative timed-out runner.
     await expect(scheduler.dispose()).resolves.toBeUndefined();
+  });
+
+  it("bounds dispose() drain wait even when an active runner ignores AbortSignal and has no runTimeoutMs", async () => {
+    const scheduler = new AnchorQueueScheduler({ defaultDisposeDrainTimeoutMs: 30 });
+    const started = createDeferred();
+
+    const hungTask = scheduler.schedule(
+      {
+        policy: "singleton",
+        taskId: "uncooperative-no-timeout",
+      },
+      () => {
+        started.resolve();
+        return new Promise<string>(() => {
+          // Deliberately ignores AbortSignal and never settles.
+        });
+      },
+    );
+    await started.promise;
+
+    await expect(scheduler.dispose("forced shutdown")).resolves.toBeUndefined();
+    await expect(hungTask).rejects.toMatchObject({ code: ANCHOR_QUEUE_ERRORS.QUEUE_ABORTED });
+    expect(scheduler.getSnapshot()).toMatchObject({ disposed: true, totalActive: 0, totalQueued: 0 });
   });
 
   it("rejects conflicting policies on the same active anchor and honors parallel maxConcurrency overrides", async () => {

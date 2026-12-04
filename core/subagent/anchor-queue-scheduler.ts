@@ -101,7 +101,12 @@ export interface AnchorQueueSchedulerOptions {
   defaultParallelConcurrency?: number;
   defaultWaitTimeoutMs?: number;
   defaultRunTimeoutMs?: number;
+  defaultDisposeDrainTimeoutMs?: number;
   defaultSingletonKey?: string;
+}
+
+export interface AnchorQueueDisposeOptions {
+  drainTimeoutMs?: number;
 }
 
 interface NormalizedOwner {
@@ -136,6 +141,7 @@ interface InternalActiveTask {
   abortedReason: string | null;
   abortMessage: string | null;
   donePromise: Promise<void>;
+  forceSettleDispose: () => void;
 }
 
 interface AnchorBucket {
@@ -148,6 +154,7 @@ interface AnchorBucket {
 }
 
 const DEFAULT_PARALLEL_CONCURRENCY = 4;
+const DEFAULT_DISPOSE_DRAIN_TIMEOUT_MS = 5000;
 const DEFAULT_SINGLETON_KEY = "global:desktop";
 
 function nonEmpty(value: unknown): string | null {
@@ -197,6 +204,7 @@ export class AnchorQueueScheduler {
   private readonly _defaultParallelConcurrency: number;
   private readonly _defaultWaitTimeoutMs: number;
   private readonly _defaultRunTimeoutMs: number;
+  private readonly _defaultDisposeDrainTimeoutMs: number;
   private readonly _defaultSingletonKey: string;
   private readonly _buckets = new Map<string, AnchorBucket>();
   private _disposed = false;
@@ -209,6 +217,10 @@ export class AnchorQueueScheduler {
     );
     this._defaultWaitTimeoutMs = resolvePositiveTimeout(options.defaultWaitTimeoutMs, 0);
     this._defaultRunTimeoutMs = resolvePositiveTimeout(options.defaultRunTimeoutMs, 0);
+    this._defaultDisposeDrainTimeoutMs = resolvePositiveTimeout(
+      options.defaultDisposeDrainTimeoutMs,
+      DEFAULT_DISPOSE_DRAIN_TIMEOUT_MS,
+    );
     this._defaultSingletonKey = nonEmpty(options.defaultSingletonKey) || DEFAULT_SINGLETON_KEY;
   }
 
@@ -336,10 +348,14 @@ export class AnchorQueueScheduler {
 
   /**
    * Gracefully dispose the scheduler: cancel all queued waiters, abort active tasks,
-   * and wait for active tasks to settle.
+   * and wait up to drainTimeoutMs for active tasks to settle before force-completing.
    */
-  async dispose(message = "AnchorQueueScheduler is shutting down."): Promise<void> {
+  async dispose(
+    message = "AnchorQueueScheduler is shutting down.",
+    options: AnchorQueueDisposeOptions = {},
+  ): Promise<void> {
     this._disposed = true;
+    const activeTasks: InternalActiveTask[] = [];
     const activeDonePromises: Promise<void>[] = [];
 
     for (const bucket of [...this._buckets.values()]) {
@@ -361,14 +377,39 @@ export class AnchorQueueScheduler {
           active.abortMessage = message;
           active.controller.abort();
         }
+        activeTasks.push(active);
         activeDonePromises.push(active.donePromise);
       }
       this._pruneBucketIfEmpty(bucket);
     }
 
-    if (activeDonePromises.length > 0) {
-      await Promise.allSettled(activeDonePromises);
+    if (activeDonePromises.length === 0) return;
+
+    const drainTimeoutMs = resolvePositiveTimeout(
+      options.drainTimeoutMs,
+      this._defaultDisposeDrainTimeoutMs,
+    );
+    if (drainTimeoutMs > 0 && Number.isFinite(drainTimeoutMs)) {
+      let drainTimer: ReturnType<typeof setTimeout> | null = null;
+      await Promise.race([
+        Promise.allSettled(activeDonePromises),
+        new Promise<void>((resolve) => {
+          drainTimer = setTimeout(() => {
+            for (const active of activeTasks) {
+              active.forceSettleDispose();
+            }
+            resolve();
+          }, drainTimeoutMs);
+          drainTimer.unref?.();
+        }),
+      ]);
+      if (drainTimer) {
+        clearTimeout(drainTimer);
+      }
+      return;
     }
+
+    await Promise.allSettled(activeDonePromises);
   }
 
   getAnchorSnapshot(anchorKey: string, now = this._now()): AnchorQueueBucketSnapshot | null {
@@ -500,6 +541,8 @@ export class AnchorQueueScheduler {
         reject,
       };
 
+      bucket.waiters.push(waiter);
+
       if (signal) {
         const onAbort = () => {
           const position = bucket.waiters.indexOf(waiter) + 1;
@@ -515,9 +558,13 @@ export class AnchorQueueScheduler {
         };
         waiter.abortHandler = onAbort;
         signal.addEventListener("abort", onAbort, { once: true });
+        if (signal.aborted && !waiter.settled) {
+          onAbort();
+          return;
+        }
       }
 
-      if (waitTimeoutMs > 0 && Number.isFinite(waitTimeoutMs)) {
+      if (!waiter.settled && waitTimeoutMs > 0 && Number.isFinite(waitTimeoutMs)) {
         waiter.timer = setTimeout(() => {
           const position = bucket.waiters.indexOf(waiter) + 1;
           this._rejectWaiter(
@@ -538,8 +585,6 @@ export class AnchorQueueScheduler {
         }, waitTimeoutMs);
         waiter.timer.unref?.();
       }
-
-      bucket.waiters.push(waiter);
     });
   }
 
@@ -561,21 +606,6 @@ export class AnchorQueueScheduler {
     const donePromise = new Promise<void>((res) => {
       resolveDone = res;
     });
-
-    const activeTask: InternalActiveTask = {
-      entryId,
-      meta,
-      anchorKey: bucket.anchorKey,
-      policy: bucket.policy,
-      enqueuedAt,
-      startedAt,
-      startedMs,
-      controller: taskController,
-      abortedReason: null,
-      abortMessage: null,
-      donePromise,
-    };
-    bucket.active.set(entryId, activeTask);
 
     let slotReleased = false;
     const releaseSlot = () => {
@@ -613,6 +643,37 @@ export class AnchorQueueScheduler {
         outerSettled = true;
         rejectOuter(err);
       };
+
+      const activeTask: InternalActiveTask = {
+        entryId,
+        meta,
+        anchorKey: bucket.anchorKey,
+        policy: bucket.policy,
+        enqueuedAt,
+        startedAt,
+        startedMs,
+        controller: taskController,
+        abortedReason: null,
+        abortMessage: null,
+        donePromise,
+        forceSettleDispose: () => {
+          cleanupListeners();
+          releaseSlot();
+          resolveDone();
+          settleReject(
+            new AnchorQueueError(
+              ANCHOR_QUEUE_ERRORS.QUEUE_ABORTED,
+              activeTask.abortMessage || `Task aborted during dispose on anchor "${bucket.anchorKey}".`,
+              {
+                reason: activeTask.abortedReason || "scheduler-disposed",
+                anchorKey: bucket.anchorKey,
+                ...meta,
+              },
+            ),
+          );
+        },
+      };
+      bucket.active.set(entryId, activeTask);
 
       if (callerSignal) {
         callerAbortHandler = () => {

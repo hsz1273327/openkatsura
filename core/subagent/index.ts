@@ -5,6 +5,7 @@ export {
 } from "./anchor-queue-scheduler.ts";
 export type {
   AnchorQueueBucketSnapshot,
+  AnchorQueueDisposeOptions,
   AnchorQueueErrorCode,
   AnchorQueueHolderSnapshot,
   AnchorQueueOwnerRef,
