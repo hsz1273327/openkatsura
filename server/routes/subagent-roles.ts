@@ -5,6 +5,7 @@ import {
   type SubagentRoleProfile,
   type SubagentRoleRegistry,
 } from "../../core/subagent/role-profiles.ts";
+import { denyWithoutScope } from "../http/capability-guard.ts";
 
 export interface SubagentRolesRouteEngine {
   getSubagentRoleRegistry?: () => SubagentRoleRegistry | null | undefined;
@@ -96,6 +97,9 @@ export function createSubagentRolesRoute(engine: SubagentRolesRouteEngine) {
   });
 
   route.post("/preferences/subagent-roles", async (c) => {
+    const settingsDenied = denyWithoutScope(c, "settings.write");
+    if (settingsDenied) return settingsDenied;
+
     const registry = requireRegistry();
     const body = await parseJsonObject(c.req.raw);
     if (!body) {
@@ -127,6 +131,9 @@ export function createSubagentRolesRoute(engine: SubagentRolesRouteEngine) {
   });
 
   route.post("/preferences/subagent-roles/reset", async (c) => {
+    const settingsDenied = denyWithoutScope(c, "settings.write");
+    if (settingsDenied) return settingsDenied;
+
     const registry = requireRegistry();
     const parsed = await parseOptionalJsonObject(c.req.raw);
     if (!parsed.ok) {
@@ -150,6 +157,9 @@ export function createSubagentRolesRoute(engine: SubagentRolesRouteEngine) {
   });
 
   route.put("/preferences/subagent-roles/:id", async (c) => {
+    const settingsDenied = denyWithoutScope(c, "settings.write");
+    if (settingsDenied) return settingsDenied;
+
     const registry = requireRegistry();
     const id = c.req.param("id");
     const body = await parseJsonObject(c.req.raw);
@@ -172,6 +182,9 @@ export function createSubagentRolesRoute(engine: SubagentRolesRouteEngine) {
   });
 
   route.delete("/preferences/subagent-roles/:id", async (c) => {
+    const settingsDenied = denyWithoutScope(c, "settings.write");
+    if (settingsDenied) return settingsDenied;
+
     const registry = requireRegistry();
     const id = c.req.param("id");
     try {

@@ -115,7 +115,7 @@ describe("SubagentExecutionBackend contract and SubagentBackendRegistry", () => 
     expect(cliRes.artifacts[0]?.kind).toBe("diff");
   });
 
-  it("throws typed errors when no backend matches, when registering duplicate ids, or when backend shape is invalid", () => {
+  it("throws typed errors when no backend matches, when registering duplicate ids, or when backend shape/normalization is invalid", () => {
     const roles = new SubagentRoleRegistry();
     const registry = new SubagentBackendRegistry();
 
@@ -132,6 +132,25 @@ describe("SubagentExecutionBackend contract and SubagentBackendRegistry", () => 
     expect(() => registry.resolveForRole(cliRole)).toThrowError(
       expect.objectContaining({ code: SUBAGENT_BACKEND_ERRORS.BACKEND_NOT_FOUND }),
     );
+
+    expect(() =>
+      registry.register({
+        id: " untrimmed-id ",
+        type: "builtin",
+        supports: () => true,
+        execute: async () => ({ status: "completed", summary: "ok", artifacts: [] }),
+      }),
+    ).toThrowError(expect.objectContaining({ code: SUBAGENT_BACKEND_ERRORS.INVALID_BACKEND }));
+
+    expect(() =>
+      registry.register({
+        id: "cli:untrimmed-driver",
+        type: "cli",
+        driverId: " opencode ",
+        supports: () => true,
+        execute: async () => ({ status: "completed", summary: "ok", artifacts: [] }),
+      }),
+    ).toThrowError(expect.objectContaining({ code: SUBAGENT_BACKEND_ERRORS.INVALID_BACKEND }));
 
     expect(() =>
       registry.register({

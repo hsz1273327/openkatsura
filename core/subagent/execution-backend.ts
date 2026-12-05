@@ -159,11 +159,13 @@ export class SubagentBackendRegistry {
         "SubagentExecutionBackend must be an object.",
       );
     }
-    const id = typeof backend.id === "string" ? backend.id.trim() : "";
-    if (!id) {
+    const rawId = backend.id;
+    const id = typeof rawId === "string" ? rawId.trim() : "";
+    if (!id || rawId !== id) {
       throw new SubagentBackendError(
         SUBAGENT_BACKEND_ERRORS.INVALID_BACKEND,
-        "SubagentExecutionBackend requires a non-empty id.",
+        "SubagentExecutionBackend requires a normalized non-empty id without leading or trailing whitespace.",
+        { id: rawId },
       );
     }
     if (backend.type !== "builtin" && backend.type !== "cli") {
@@ -173,12 +175,16 @@ export class SubagentBackendRegistry {
         { id, type: (backend as { type?: unknown }).type },
       );
     }
-    if (backend.type === "cli" && (typeof backend.driverId !== "string" || !backend.driverId.trim())) {
-      throw new SubagentBackendError(
-        SUBAGENT_BACKEND_ERRORS.INVALID_BACKEND,
-        `CLI SubagentExecutionBackend "${id}" requires a non-empty driverId.`,
-        { id },
-      );
+    if (backend.type === "cli") {
+      const rawDriverId = backend.driverId;
+      const driverId = typeof rawDriverId === "string" ? rawDriverId.trim() : "";
+      if (!driverId || rawDriverId !== driverId) {
+        throw new SubagentBackendError(
+          SUBAGENT_BACKEND_ERRORS.INVALID_BACKEND,
+          `CLI SubagentExecutionBackend "${id}" requires a normalized non-empty driverId without leading or trailing whitespace.`,
+          { id, driverId: rawDriverId },
+        );
+      }
     }
     if (typeof backend.supports !== "function" || typeof backend.execute !== "function") {
       throw new SubagentBackendError(

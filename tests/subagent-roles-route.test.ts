@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { SubagentRoleRegistry } from "../core/subagent/role-profiles.ts";
 import { createSubagentRolesRoute } from "../server/routes/subagent-roles.ts";
 
-function makeTestApp() {
+function makeTestApp(principal?: Record<string, unknown>) {
   const registry = new SubagentRoleRegistry();
   const persistSpy = vi.fn();
   const engine = {
@@ -11,6 +11,12 @@ function makeTestApp() {
     saveSubagentRoleCustomizations: persistSpy,
   };
   const app = new Hono();
+  if (principal) {
+    app.use("*", async (c, next) => {
+      (c as unknown as { set: (k: string, v: unknown) => void }).set("authPrincipal", principal);
+      await next();
+    });
+  }
   app.route("/api", createSubagentRolesRoute(engine));
   return { app, registry, persistSpy };
 }
@@ -86,6 +92,59 @@ describe("Subagent roles preference REST routes (/api/preferences/subagent-roles
     // GET missing role -> 404
     const missingRes = await app.request("/api/preferences/subagent-roles/docs-writer");
     expect(missingRes.status).toBe(404);
+  });
+
+  it("enforces settings.write scope on all mutating endpoints while allowing reads", async () => {
+    const readOnlyPrincipal = {
+      credentialKind: "device_token",
+      trustState: "remote",
+      scopes: ["settings.read", "chat.write"],
+    };
+    const { app, persistSpy } = makeTestApp(readOnlyPrincipal);
+
+    expect((await app.request("/api/preferences/subagent-roles")).status).toBe(200);
+
+    const postRes = await app.request("/api/preferences/subagent-roles", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        id: "unauth-role",
+        name: "Unauth",
+        description: "desc",
+        systemPrompt: "prompt",
+        access: "read",
+        anchorStrategy: "parallel",
+        backend: { type: "builtin" },
+      }),
+    });
+    expect(postRes.status).toBe(403);
+
+    const putRes = await app.request("/api/preferences/subagent-roles/coding", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name: "Coding",
+        description: "desc",
+        systemPrompt: "prompt",
+        access: "write",
+        anchorStrategy: "git-repo",
+        backend: { type: "builtin" },
+      }),
+    });
+    expect(putRes.status).toBe(403);
+
+    const delRes = await app.request("/api/preferences/subagent-roles/coding", {
+      method: "DELETE",
+    });
+    expect(delRes.status).toBe(403);
+
+    const resetRes = await app.request("/api/preferences/subagent-roles/reset", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: "coding" }),
+    });
+    expect(resetRes.status).toBe(403);
+    expect(persistSpy).not.toHaveBeenCalled();
   });
 
   it("returns 400 on invalid role payloads and rejects deleting an un-customized built-in role", async () => {
