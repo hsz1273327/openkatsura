@@ -332,7 +332,11 @@ export class CliSubagentBackend implements SubagentExecutionBackend {
         ? Math.min(Math.floor(input.timeoutMs), this.driver.timeoutMs)
         : this.driver.timeoutMs;
 
-    const env = resolveHeadlessCliEnv(this.driver, this._baseEnv ?? process.env);
+    const effectiveBaseEnv = this._baseEnv ?? process.env;
+    const env = resolveHeadlessCliEnv(this.driver, effectiveBaseEnv);
+    if (this.driver.command === process.execPath && effectiveBaseEnv.ELECTRON_RUN_AS_NODE === "1") {
+      env.ELECTRON_RUN_AS_NODE = "1";
+    }
     const spawnCwd = this.driver.cwdMode === "inherit"
       ? process.cwd()
       : (input.cwd || process.cwd());
@@ -591,7 +595,11 @@ export async function probeHeadlessCliDriver(
   const startedAt = Date.now();
   const args = driver.healthCheck?.args ?? ["--version"];
   const timeoutMs = options.timeoutMs ?? driver.healthCheck?.timeoutMs ?? 10_000;
-  const env = resolveHeadlessCliEnv(driver, options.baseEnv ?? process.env);
+  const effectiveBaseEnv = options.baseEnv ?? process.env;
+  const env = resolveHeadlessCliEnv(driver, effectiveBaseEnv);
+  if (driver.command === process.execPath && effectiveBaseEnv.ELECTRON_RUN_AS_NODE === "1") {
+    env.ELECTRON_RUN_AS_NODE = "1";
+  }
 
   return await new Promise<HeadlessCliProbeResult>((resolve) => {
     let stdout = "";

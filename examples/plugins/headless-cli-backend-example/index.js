@@ -23,7 +23,7 @@ export default {
       stdinMode: "none",
       outputParser: "jsonl",
       cwdMode: "optional",
-      envAllowlist: [],
+      envAllowlist: customCommand ? [] : ["ELECTRON_RUN_AS_NODE"],
       timeoutMs,
       healthCheck: {
         args: customCommand ? ["--version"] : [mockScript, "--version"],
