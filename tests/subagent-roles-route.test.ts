@@ -329,5 +329,26 @@ describe("Subagent roles preference REST routes (/api/preferences/subagent-roles
     // 3. POST /api/subagent-backends/unknown/probe returns 404
     const missingProbe = await app.request("/api/subagent-backends/unknown/probe", { method: "POST" });
     expect(missingProbe.status).toBe(404);
+
+    // 4. POST /api/subagent-backends/:driverId/probe enforces settings.write scope (403 for read-only principal)
+    const restrictedApp = new Hono();
+    restrictedApp.use("*", async (c, next) => {
+      (c as unknown as { set: (k: string, v: unknown) => void }).set("authPrincipal", {
+        credentialKind: "device_token",
+        trustState: "remote",
+        scopes: ["settings.read"],
+      });
+      await next();
+    });
+    restrictedApp.route("/api", createSubagentRolesRoute({
+      getSubagentRoleRegistry: () => roleRegistry,
+      getSubagentBackendRegistry: () => backendRegistry,
+      getHeadlessCliDriverRegistry: () => driverRegistry,
+      probeHeadlessCliDriver: probeSpy,
+    }));
+    expect((await restrictedApp.request("/api/subagent-backends")).status).toBe(200);
+    const forbiddenProbe = await restrictedApp.request("/api/subagent-backends/agy/probe", { method: "POST" });
+    expect(forbiddenProbe.status).toBe(403);
+    expect(probeSpy).toHaveBeenCalledTimes(1);
   });
 });

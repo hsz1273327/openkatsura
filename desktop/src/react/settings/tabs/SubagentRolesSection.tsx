@@ -128,7 +128,7 @@ export function SubagentRolesSection() {
   const [roles, setRoles] = useState<SubagentRoleProfileDto[]>([]);
   const [backends, setBackends] = useState<SubagentBackendDescriptorDto[]>([]);
   const [probes, setProbes] = useState<Record<string, HeadlessCliProbeDto>>({});
-  const [probingId, setProbingId] = useState<string | null>(null);
+  const [probingIds, setProbingIds] = useState<Record<string, boolean>>({});
   const [queues, setQueues] = useState<AnchorQueueSnapshotDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -138,17 +138,23 @@ export function SubagentRolesSection() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [rolesRes, queuesRes, backendsRes] = await Promise.all([
+      const [rolesOutcome, queuesOutcome, backendsOutcome] = await Promise.allSettled([
         hanaFetch('/api/preferences/subagent-roles'),
         hanaFetch('/api/preferences/subagent-roles/queues'),
         hanaFetch('/api/subagent-backends'),
       ]);
-      const rolesBody = await rolesRes.json();
-      const queuesBody = await queuesRes.json();
-      const backendsBody = await backendsRes.json();
-      setRoles(Array.isArray(rolesBody?.roles) ? rolesBody.roles : []);
-      setQueues(queuesBody?.queues ?? null);
-      setBackends(Array.isArray(backendsBody?.backends) ? backendsBody.backends : []);
+      if (rolesOutcome.status === 'fulfilled') {
+        const rolesBody = await rolesOutcome.value.json();
+        setRoles(Array.isArray(rolesBody?.roles) ? rolesBody.roles : []);
+      }
+      if (queuesOutcome.status === 'fulfilled') {
+        const queuesBody = await queuesOutcome.value.json();
+        setQueues(queuesBody?.queues ?? null);
+      }
+      if (backendsOutcome.status === 'fulfilled') {
+        const backendsBody = await backendsOutcome.value.json();
+        setBackends(Array.isArray(backendsBody?.backends) ? backendsBody.backends : []);
+      }
     } catch (err) {
       console.warn('[subagent-roles] load failed:', err);
     } finally {
@@ -181,7 +187,7 @@ export function SubagentRolesSection() {
   }, []);
 
   const handleProbeDriver = useCallback(async (driverId: string) => {
-    setProbingId(driverId);
+    setProbingIds((prev) => ({ ...prev, [driverId]: true }));
     try {
       const res = await hanaFetch(`/api/subagent-backends/${encodeURIComponent(driverId)}/probe`, {
         method: 'POST',
@@ -196,7 +202,11 @@ export function SubagentRolesSection() {
       console.warn('[subagent-roles] probe failed:', err);
       showToast(t('settings.subagentRoles.probeUnavailable'), 'error');
     } finally {
-      setProbingId(null);
+      setProbingIds((prev) => {
+        const next = { ...prev };
+        delete next[driverId];
+        return next;
+      });
     }
   }, [showToast]);
 
@@ -552,10 +562,10 @@ export function SubagentRolesSection() {
                 <Button
                   size="sm"
                   variant="ghost"
-                  disabled={probingId === driverId}
+                  disabled={Boolean(probingIds[driverId])}
                   onClick={() => handleProbeDriver(driverId)}
                 >
-                  {probingId === driverId
+                  {probingIds[driverId]
                     ? t('settings.subagentRoles.probingDriver')
                     : t('settings.subagentRoles.probeDriver')}
                 </Button>
