@@ -106,6 +106,7 @@ import { PreferencesManager } from "./preferences-manager.ts";
 import {
   AnchorQueueScheduler,
   BuiltinSubagentExecutionBackend,
+  CliSubagentBackend,
   HeadlessCliDriverRegistry,
   SubagentBackendRegistry,
   SubagentRoleRegistry,
@@ -3640,6 +3641,7 @@ export class HanaEngine {
     this._subagentBackendBusCleanup = registerSubagentBackendBusHandlers(bus, {
       backendRegistry: this._subagentBackendRegistry,
       driverRegistry: this._headlessCliDriverRegistry,
+      createCliBackend: (driver) => new CliSubagentBackend(driver),
     });
   }
 

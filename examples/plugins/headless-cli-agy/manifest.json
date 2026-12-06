@@ -1,0 +1,56 @@
+{
+  "manifestVersion": "1.1",
+  "id": "headless-cli-agy",
+  "name": "Antigravity CLI Backend (agy)",
+  "version": "0.1.0",
+  "description": "Registers the Antigravity headless CLI (agy) as a Subagent execution backend.",
+  "entry": "index.js",
+  "execution": "in-process",
+  "capabilities": [
+    "app/subagent.backend",
+    "app/process.spawn"
+  ],
+  "activation": {
+    "mode": "on-startup"
+  },
+  "contributes": {
+    "settings": {
+      "title": {
+        "en": "Antigravity CLI (agy)",
+        "zh": "Antigravity 无头 CLI (agy)"
+      },
+      "schema": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "string",
+            "default": "agy",
+            "title": "agy Executable"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model Override"
+          },
+          "effort": {
+            "type": "string",
+            "enum": ["low", "medium", "high", "xhigh", "max"],
+            "title": "Reasoning Effort"
+          },
+          "mode": {
+            "type": "string",
+            "enum": ["auto", "accept-edits", "plan"],
+            "default": "auto",
+            "title": "Execution Mode"
+          },
+          "timeoutMs": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 3600000,
+            "default": 600000,
+            "title": "Timeout (ms)"
+          }
+        }
+      }
+    }
+  }
+}

@@ -59,6 +59,13 @@ export type {
   ExecuteIsolatedFn,
 } from "./builtin-backend.ts";
 export {
+  CliSubagentBackend,
+  probeHeadlessCliDriver,
+} from "./cli-backend.ts";
+export type {
+  CliSubagentBackendOptions,
+} from "./cli-backend.ts";
+export {
   DEFAULT_HEADLESS_CLI_TIMEOUT_MS,
   DEFAULT_HEALTH_CHECK_TIMEOUT_MS,
   HEADLESS_CLI_DRIVER_ERRORS,

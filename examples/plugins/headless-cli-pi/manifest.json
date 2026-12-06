@@ -1,0 +1,49 @@
+{
+  "manifestVersion": "1.1",
+  "id": "headless-cli-pi",
+  "name": "External Pi CLI Backend (pi)",
+  "version": "0.1.0",
+  "description": "Registers an external standalone Pi CLI binary as a Subagent execution backend (OpenKatsura's default built-in backend already uses the server-bundled Pi SDK).",
+  "entry": "index.js",
+  "execution": "in-process",
+  "capabilities": [
+    "app/subagent.backend",
+    "app/process.spawn"
+  ],
+  "activation": {
+    "mode": "on-startup"
+  },
+  "contributes": {
+    "settings": {
+      "title": {
+        "en": "External Pi CLI (pi)",
+        "zh": "外部 Pi 无头 CLI (pi)"
+      },
+      "schema": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "string",
+            "default": "pi",
+            "title": "pi Executable"
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider Override"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model Override"
+          },
+          "timeoutMs": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 3600000,
+            "default": 600000,
+            "title": "Timeout (ms)"
+          }
+        }
+      }
+    }
+  }
+}
