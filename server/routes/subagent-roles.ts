@@ -89,7 +89,7 @@ export function createSubagentRolesRoute(engine: SubagentRolesRouteEngine) {
     const scheduler = engine?.getAnchorQueueScheduler?.() ?? null;
     const queues = scheduler
       ? scheduler.getSnapshot()
-      : { anchors: {}, totalActive: 0, totalWaiting: 0, disposed: false };
+      : { disposed: false, totalActive: 0, totalQueued: 0, anchors: {} };
     return c.json({ queues });
   });
 

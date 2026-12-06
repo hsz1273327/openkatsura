@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { describe, expect, it, vi } from "vitest";
+import { AnchorQueueScheduler } from "../core/subagent/anchor-queue-scheduler.ts";
 import { SubagentRoleRegistry } from "../core/subagent/role-profiles.ts";
 import { createSubagentRolesRoute } from "../server/routes/subagent-roles.ts";
 
@@ -210,15 +211,57 @@ describe("Subagent roles preference REST routes (/api/preferences/subagent-roles
   });
 
   it("exposes live AnchorQueueScheduler snapshot at GET /api/preferences/subagent-roles/queues", async () => {
-    const { app } = makeTestApp();
-    const res = await app.request("/api/preferences/subagent-roles/queues");
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.queues).toEqual({
-      anchors: {},
-      totalActive: 0,
-      totalWaiting: 0,
-      disposed: false,
+    // 1. Fallback when scheduler is absent
+    const { app: fallbackApp } = makeTestApp();
+    const fallbackRes = await fallbackApp.request("/api/preferences/subagent-roles/queues");
+    expect(fallbackRes.status).toBe(200);
+    expect(await fallbackRes.json()).toEqual({
+      queues: {
+        disposed: false,
+        totalActive: 0,
+        totalQueued: 0,
+        anchors: {},
+      },
     });
+
+    // 2. Real AnchorQueueScheduler with an active holder + queued waiter
+    const scheduler = new AnchorQueueScheduler();
+    const registry = new SubagentRoleRegistry();
+    const app = new Hono();
+    app.route("/api", createSubagentRolesRoute({
+      getSubagentRoleRegistry: () => registry,
+      getAnchorQueueScheduler: () => scheduler,
+    }));
+
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    const firstRun = scheduler.schedule(
+      { policy: "keyed", anchorKey: "git:/repos/openkatsura", taskId: "t1", role: "coding", label: "First" },
+      async () => {
+        await firstGate;
+      },
+    );
+    const secondRun = scheduler.schedule(
+      { policy: "keyed", anchorKey: "git:/repos/openkatsura", taskId: "t2", role: "coding", label: "Second" },
+      async () => {},
+    );
+
+    const liveRes = await app.request("/api/preferences/subagent-roles/queues");
+    expect(liveRes.status).toBe(200);
+    const liveBody = await liveRes.json();
+    expect(liveBody.queues.totalActive).toBe(1);
+    expect(liveBody.queues.totalQueued).toBe(1);
+    expect(liveBody.queues.anchors["git:/repos/openkatsura"]).toMatchObject({
+      anchorKey: "git:/repos/openkatsura",
+      policy: "keyed",
+      activeCount: 1,
+      queueLength: 1,
+    });
+
+    releaseFirst();
+    await Promise.all([firstRun, secondRun]);
+    await scheduler.dispose();
   });
 });

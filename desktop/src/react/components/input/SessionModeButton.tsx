@@ -86,7 +86,7 @@ export function SessionModeButton({
           body: JSON.stringify({ sessionMode: nextMode }),
         });
         const data = await res.json();
-        const saved = (data?.sessionMode === 'engineering' ? 'engineering' : nextMode) as SessionMode;
+        const saved: SessionMode = data?.sessionMode === 'engineering' ? 'engineering' : 'lightweight';
         if (controlledMode === undefined) setInternalMode(saved);
         onChange?.(saved);
         return;

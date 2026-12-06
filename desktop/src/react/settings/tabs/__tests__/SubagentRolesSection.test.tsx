@@ -65,7 +65,7 @@ const SAMPLE_QUEUES = {
       policy: 'keyed',
       maxConcurrency: 1,
       activeCount: 1,
-      waitingCount: 2,
+      queueLength: 2,
       holders: [{ taskId: 't1', role: 'coding', label: 'Fix tests' }],
       waiters: [
         { taskId: 't2', role: 'coding', label: 'Refactor' },
@@ -74,7 +74,7 @@ const SAMPLE_QUEUES = {
     },
   },
   totalActive: 1,
-  totalWaiting: 2,
+  totalQueued: 2,
   disposed: false,
 };
 
@@ -130,7 +130,7 @@ describe('SubagentRolesSection', () => {
         return { ok: true, json: async () => ({ roles: SAMPLE_ROLES }) };
       }
       if (url === '/api/preferences/subagent-roles/queues') {
-        return { ok: true, json: async () => ({ queues: { anchors: {}, totalActive: 0, totalWaiting: 0, disposed: false } }) };
+        return { ok: true, json: async () => ({ queues: { anchors: {}, totalActive: 0, totalQueued: 0, disposed: false } }) };
       }
       if (url === '/api/preferences/subagent-roles' && init?.method === 'POST') {
         return { ok: true, json: async () => ({ role: createdRole, roles: [...SAMPLE_ROLES, createdRole] }) };

@@ -36,7 +36,7 @@ export interface AnchorQueueBucketDto {
   policy: string;
   maxConcurrency: number;
   activeCount: number;
-  waitingCount: number;
+  queueLength: number;
   holders: Array<{ taskId: string; role: string | null; label: string | null }>;
   waiters: Array<{ taskId: string; role: string | null; label: string | null }>;
 }
@@ -44,7 +44,7 @@ export interface AnchorQueueBucketDto {
 export interface AnchorQueueSnapshotDto {
   anchors: Record<string, AnchorQueueBucketDto>;
   totalActive: number;
-  totalWaiting: number;
+  totalQueued: number;
   disposed: boolean;
 }
 
@@ -391,7 +391,7 @@ export function SubagentRolesSection() {
         <span>
           {t('settings.subagentRoles.queueSummary', {
             active: String(queues?.totalActive ?? 0),
-            waiting: String(queues?.totalWaiting ?? 0),
+            waiting: String(queues?.totalQueued ?? 0),
           })}
         </span>
         <Button size="sm" variant="ghost" onClick={refreshQueues}>
@@ -411,7 +411,7 @@ export function SubagentRolesSection() {
                   {t('settings.subagentRoles.queueActive', { count: String(bucket.activeCount) })}
                 </span>
                 <span className={styles['subagent-role-badge']}>
-                  {t('settings.subagentRoles.queueWaiting', { count: String(bucket.waitingCount) })}
+                  {t('settings.subagentRoles.queueWaiting', { count: String(bucket.queueLength) })}
                 </span>
               </div>
             </div>
