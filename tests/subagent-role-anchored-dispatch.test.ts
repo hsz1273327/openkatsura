@@ -1,3 +1,4 @@
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   AnchorQueueScheduler,
@@ -180,9 +181,11 @@ describe("Issue #39: role-based anchored subagent dispatch and parent approval f
     const backendRegistry = new SubagentBackendRegistry();
     backendRegistry.register(new BuiltinSubagentExecutionBackend({ executeIsolated }));
 
+    const repoA = path.resolve("/repos/repo-a");
+    const repoB = path.resolve("/repos/repo-b");
     const gitExec = vi.fn(async (cwd: string) => {
-      if (cwd.startsWith("/repos/repo-a")) return "/repos/repo-a";
-      if (cwd.startsWith("/repos/repo-b")) return "/repos/repo-b";
+      if (cwd.startsWith(repoA)) return repoA;
+      if (cwd.startsWith(repoB)) return repoB;
       return null;
     });
 
@@ -199,10 +202,10 @@ describe("Issue #39: role-based anchored subagent dispatch and parent approval f
       getSessionPermissionMode: () => "operate",
     });
 
-    // 1. Two coding tasks in different subdirectories of the SAME repo (/repos/repo-a)
+    // 1. Two coding tasks in different subdirectories of the SAME repo (repoA)
     const r1 = await tool.execute(
       "c1",
-      { task: "repo-a-task-1", role: "coding", cwd: "/repos/repo-a/pkg1" },
+      { task: "repo-a-task-1", role: "coding", cwd: path.join(repoA, "pkg1") },
       null,
       null,
       makeCtx(),
@@ -211,16 +214,16 @@ describe("Issue #39: role-based anchored subagent dispatch and parent approval f
 
     const r2 = await tool.execute(
       "c2",
-      { task: "repo-a-task-2", role: "coding", cwd: "/repos/repo-a/pkg2" },
+      { task: "repo-a-task-2", role: "coding", cwd: path.join(repoA, "pkg2") },
       null,
       null,
       makeCtx(),
     );
 
-    // 2. Third coding task in a DIFFERENT repo (/repos/repo-b)
+    // 2. Third coding task in a DIFFERENT repo (repoB)
     const r3 = await tool.execute(
       "c3",
-      { task: "repo-b-task-1", role: "coding", cwd: "/repos/repo-b/src" },
+      { task: "repo-b-task-1", role: "coding", cwd: path.join(repoB, "src") },
       null,
       null,
       makeCtx(),
@@ -228,10 +231,10 @@ describe("Issue #39: role-based anchored subagent dispatch and parent approval f
 
     // repo-b starts immediately in parallel, while repo-a-task-2 waits behind repo-a-task-1
     await vi.waitFor(() => expect(startedOrder).toEqual(["repo-a-task-1", "repo-b-task-1"]));
-    expect((r1.details as Record<string, unknown>).anchorKey).toBe("git:/repos/repo-a");
-    expect((r2.details as Record<string, unknown>).anchorKey).toBe("git:/repos/repo-a");
+    expect((r1.details as Record<string, unknown>).anchorKey).toBe(`git:${repoA}`);
+    expect((r2.details as Record<string, unknown>).anchorKey).toBe(`git:${repoA}`);
     expect((r2.details as Record<string, unknown>).queued).toBe(true);
-    expect((r3.details as Record<string, unknown>).anchorKey).toBe("git:/repos/repo-b");
+    expect((r3.details as Record<string, unknown>).anchorKey).toBe(`git:${repoB}`);
     expect((r3.details as Record<string, unknown>).queued).toBeUndefined();
 
     // Release repo-a-task-1 -> repo-a-task-2 now runs FIFO
@@ -378,11 +381,12 @@ describe("Issue #39: role-based anchored subagent dispatch and parent approval f
     const backendRegistry = new SubagentBackendRegistry();
     backendRegistry.register(new BuiltinSubagentExecutionBackend({ executeIsolated }));
 
+    const repoRoot = path.resolve("/repos/openkatsura");
     const sharedDeps = {
       agentDir: "/tmp/agent",
       currentAgentId: "hana",
       executeIsolated,
-      gitExec: async () => "/repos/openkatsura",
+      gitExec: async () => repoRoot,
       getDeferredStore: () => store,
       getSubagentThreadStore: () => threadStore,
       getSubagentRoleRegistry: () => roleRegistry,
@@ -396,7 +400,7 @@ describe("Issue #39: role-based anchored subagent dispatch and parent approval f
 
     const launchRes = await launchTool.execute(
       "c1",
-      { task: "Initial fix", role: "coding", cwd: "/repos/openkatsura" },
+      { task: "Initial fix", role: "coding", cwd: repoRoot },
       null,
       null,
       makeCtx("/test/parent.jsonl"),
@@ -414,10 +418,10 @@ describe("Issue #39: role-based anchored subagent dispatch and parent approval f
     await vi.waitFor(() => expect(store.resolve).toHaveBeenCalledTimes(2));
 
     expect((replyRes.details as Record<string, unknown>).roleId).toBe("coding");
-    expect((replyRes.details as Record<string, unknown>).anchorKey).toBe("git:/repos/openkatsura");
+    expect((replyRes.details as Record<string, unknown>).anchorKey).toBe(`git:${repoRoot}`);
     expect(capturedOpts[1].approvalSessionPath).toBe("/test/parent.jsonl");
     expect(capturedOpts[1].allowHumanApproval).toBe(true);
-    expect(capturedOpts[1].cwd).toBe("/repos/openkatsura");
+    expect(capturedOpts[1].cwd).toBe(repoRoot);
   });
 
   it("does not escalate access on subagent_reply when a writable role thread was launched with access='read'", async () => {
