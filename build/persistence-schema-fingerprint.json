@@ -677,7 +677,7 @@
     ],
     "version": 3
   },
-  "payloadFingerprint": "sha256:a1dbcdec441b32480261f5d8753b59fac1bba0a53502d5784f2183fdd5f5d4ba",
+  "payloadFingerprint": "sha256:1c6c021b167f699266a219595f3d2be982c1586d8e0d697d8ba29ff71683eb2e",
   "registry": [
     {
       "affectedByEpochMigration": true,
@@ -3092,8 +3092,8 @@
   ],
   "review": {
     "classification": "compatible",
-    "compatibilityReason": "Add optional session_mode_default preference and per-session sessionMode metadata (#40)",
-    "payloadFingerprint": "sha256:a1dbcdec441b32480261f5d8753b59fac1bba0a53502d5784f2183fdd5f5d4ba"
+    "compatibilityReason": "PluginManager emits plugin_unloaded on unload for subagent backend cleanup; no persistence format change.",
+    "payloadFingerprint": "sha256:1c6c021b167f699266a219595f3d2be982c1586d8e0d697d8ba29ff71683eb2e"
   },
   "schemas": [
     {
@@ -3353,7 +3353,7 @@
       "contract": "installed manifest, install receipt, backup, and source-package directory protocols",
       "kind": "directory-contract",
       "module": "core/plugin-manager.ts",
-      "sourceHash": "sha256:12cf8c2264f777c5de18b7f380e8c28e9f65a65a124c2abbaa29156698ac81fe",
+      "sourceHash": "sha256:223ddb38303aa9455e813bd5daeaf7cb92ac2df78d0aa30fe829439695bd00cf",
       "storeId": "installed-plugins"
     },
     {
@@ -3416,7 +3416,7 @@
       "contract": "verified plugin release ZIP naming by pluginId/version and expected sha256",
       "kind": "directory-contract",
       "module": "server/routes/plugins.ts",
-      "sourceHash": "sha256:d405565c8f822630c385cc586a6c7ecb61c671ab8e4d644b41ea1c256a517273",
+      "sourceHash": "sha256:adf34df30d60c3dc6eae5eabaccb7475dd79b2c688ecc1d68601d98f55df3e41",
       "storeId": "plugin-download-cache"
     },
     {

@@ -100,6 +100,7 @@
         "app/session.start-turn",
         "app/agents.read",
         "app/agents.write",
+        "app/subagent.backend",
         "app/models.sample",
         "app/media.generate",
         "app/usage.read",

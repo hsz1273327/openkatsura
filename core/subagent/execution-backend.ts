@@ -1,3 +1,4 @@
+import type { HeadlessCliDriverSpec } from "./headless-cli-driver.ts";
 import type { SubagentRoleProfile } from "./role-profiles.ts";
 
 export const SUBAGENT_BACKEND_ERRORS = Object.freeze({
@@ -131,6 +132,18 @@ export interface SubagentExecutionResult {
 
 export type SubagentProgressListener = (event: SubagentProgressEvent) => void;
 
+export interface SubagentBackendDescriptor {
+  id: string;
+  type: "builtin" | "cli";
+  driverId: string | null;
+  name: string;
+  description?: string;
+  pluginId: string | null;
+  command?: string;
+  outputParser?: string;
+  hasHealthCheck?: boolean;
+}
+
 /**
  * Decoupled execution backend contract shared by built-in isolated LLM subagent runs
  * and external headless CLI drivers (Milestone #4).
@@ -139,6 +152,10 @@ export interface SubagentExecutionBackend {
   readonly id: string;
   readonly type: "builtin" | "cli";
   readonly driverId?: string;
+  readonly name?: string;
+  readonly description?: string;
+  readonly pluginId?: string | null;
+  readonly driver?: HeadlessCliDriverSpec | null;
   supports(role: SubagentRoleProfile): boolean;
   execute(
     input: SubagentExecutionInput,
@@ -207,12 +224,41 @@ export class SubagentBackendRegistry {
     return this._backends.delete(id);
   }
 
+  unregisterByPlugin(pluginId: string): string[] {
+    const normalized = typeof pluginId === "string" ? pluginId.trim() : "";
+    if (!normalized) return [];
+    const removed: string[] = [];
+    for (const [id, backend] of this._backends.entries()) {
+      if (backend.pluginId === normalized) {
+        this._backends.delete(id);
+        removed.push(id);
+      }
+    }
+    return removed;
+  }
+
   get(id: string): SubagentExecutionBackend | null {
     return this._backends.get(id) ?? null;
   }
 
   list(): SubagentExecutionBackend[] {
     return [...this._backends.values()];
+  }
+
+  describeAll(): SubagentBackendDescriptor[] {
+    return [...this._backends.values()].map((backend) => ({
+      id: backend.id,
+      type: backend.type,
+      driverId: backend.driverId ?? null,
+      name: backend.name || backend.driver?.name || (backend.type === "builtin" ? "Built-in Pi (Server Bundled)" : backend.id),
+      ...(backend.description || backend.driver?.description
+        ? { description: backend.description || backend.driver?.description }
+        : {}),
+      pluginId: backend.pluginId ?? backend.driver?.pluginId ?? null,
+      ...(backend.driver?.command ? { command: backend.driver.command } : {}),
+      ...(backend.driver?.outputParser ? { outputParser: backend.driver.outputParser } : {}),
+      ...(backend.driver ? { hasHealthCheck: Boolean(backend.driver.healthCheck) } : {}),
+    }));
   }
 
   resolveForRole(role: SubagentRoleProfile): SubagentExecutionBackend {

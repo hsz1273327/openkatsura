@@ -388,6 +388,7 @@ export const PLUGIN_CAPABILITY_1_1 = {
   SESSION_START_TURN: 'app/session.start-turn',
   AGENTS_READ: 'app/agents.read',
   AGENTS_WRITE: 'app/agents.write',
+  SUBAGENT_BACKEND: 'app/subagent.backend',
   // 4. Models, Media & Usage
   MODELS_SAMPLE: 'app/models.sample',
   MEDIA_GENERATE: 'app/media.generate',
@@ -510,6 +511,14 @@ export const PLUGIN_CAPABILITY_1_1_CATALOG: readonly PluginCapability11Spec[] = 
     legacyV1Equivalents: ['agent.write'],
     summaryEn: 'Modify agent configuration or persona files.',
     summaryZh: '修改助手配置或人设文件。',
+  },
+  {
+    id: PLUGIN_CAPABILITY_1_1.SUBAGENT_BACKEND,
+    group: 'agents',
+    risk: 'high',
+    legacyV1Equivalents: ['subagent:register-backend'],
+    summaryEn: 'Register an external headless CLI or custom Subagent execution backend.',
+    summaryZh: '注册外部无头 CLI 或自定义 Subagent 执行后端。',
   },
   {
     id: PLUGIN_CAPABILITY_1_1.MODELS_SAMPLE,
