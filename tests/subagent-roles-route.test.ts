@@ -1,6 +1,10 @@
 import { Hono } from "hono";
 import { describe, expect, it, vi } from "vitest";
 import { AnchorQueueScheduler } from "../core/subagent/anchor-queue-scheduler.ts";
+import { BuiltinSubagentExecutionBackend } from "../core/subagent/builtin-backend.ts";
+import { CliSubagentBackend } from "../core/subagent/cli-backend.ts";
+import { SubagentBackendRegistry } from "../core/subagent/execution-backend.ts";
+import { HeadlessCliDriverRegistry } from "../core/subagent/headless-cli-driver.ts";
 import { SubagentRoleRegistry } from "../core/subagent/role-profiles.ts";
 import { createSubagentRolesRoute } from "../server/routes/subagent-roles.ts";
 
@@ -263,5 +267,88 @@ describe("Subagent roles preference REST routes (/api/preferences/subagent-roles
     releaseFirst();
     await Promise.all([firstRun, secondRun]);
     await scheduler.dispose();
+  });
+
+  it("lists registered backends and probes headless CLI drivers via /api/subagent-backends (#45)", async () => {
+    const roleRegistry = new SubagentRoleRegistry();
+    const backendRegistry = new SubagentBackendRegistry();
+    const driverRegistry = new HeadlessCliDriverRegistry();
+
+    backendRegistry.register(
+      new BuiltinSubagentExecutionBackend({
+        executeIsolated: async () => ({ replyText: "ok" }),
+      }),
+    );
+    const agyDriver = driverRegistry.register(
+      {
+        id: "agy",
+        name: "Antigravity CLI (agy)",
+        command: "agy",
+        argsTemplate: ["--print", "{{prompt}}"],
+        healthCheck: { args: ["--version"] },
+      },
+      { pluginId: "headless-cli-agy" },
+    );
+    backendRegistry.register(new CliSubagentBackend(agyDriver));
+
+    const probeSpy = vi.fn(async (driver) => ({
+      driverId: driver.id,
+      command: driver.command,
+      available: true,
+      version: "agy 1.2.3",
+      error: null,
+      latencyMs: 12,
+    }));
+
+    const app = new Hono();
+    app.route("/api", createSubagentRolesRoute({
+      getSubagentRoleRegistry: () => roleRegistry,
+      getSubagentBackendRegistry: () => backendRegistry,
+      getHeadlessCliDriverRegistry: () => driverRegistry,
+      probeHeadlessCliDriver: probeSpy,
+    }));
+
+    // 1. GET /api/subagent-backends returns builtin + plugin CLI backend
+    const listRes = await app.request("/api/subagent-backends");
+    expect(listRes.status).toBe(200);
+    const listBody = await listRes.json();
+    expect(listBody.backends.map((b: { id: string }) => b.id)).toEqual(["builtin", "cli:agy"]);
+    expect(listBody.drivers.map((d: { id: string }) => d.id)).toEqual(["agy"]);
+
+    // 2. POST /api/subagent-backends/agy/probe invokes probe and returns result
+    const probeRes = await app.request("/api/subagent-backends/agy/probe", { method: "POST" });
+    expect(probeRes.status).toBe(200);
+    const probeBody = await probeRes.json();
+    expect(probeBody.probe).toMatchObject({
+      driverId: "agy",
+      available: true,
+      version: "agy 1.2.3",
+    });
+    expect(probeSpy).toHaveBeenCalledTimes(1);
+
+    // 3. POST /api/subagent-backends/unknown/probe returns 404
+    const missingProbe = await app.request("/api/subagent-backends/unknown/probe", { method: "POST" });
+    expect(missingProbe.status).toBe(404);
+
+    // 4. POST /api/subagent-backends/:driverId/probe enforces settings.write scope (403 for read-only principal)
+    const restrictedApp = new Hono();
+    restrictedApp.use("*", async (c, next) => {
+      (c as unknown as { set: (k: string, v: unknown) => void }).set("authPrincipal", {
+        credentialKind: "device_token",
+        trustState: "remote",
+        scopes: ["settings.read"],
+      });
+      await next();
+    });
+    restrictedApp.route("/api", createSubagentRolesRoute({
+      getSubagentRoleRegistry: () => roleRegistry,
+      getSubagentBackendRegistry: () => backendRegistry,
+      getHeadlessCliDriverRegistry: () => driverRegistry,
+      probeHeadlessCliDriver: probeSpy,
+    }));
+    expect((await restrictedApp.request("/api/subagent-backends")).status).toBe(200);
+    const forbiddenProbe = await restrictedApp.request("/api/subagent-backends/agy/probe", { method: "POST" });
+    expect(forbiddenProbe.status).toBe(403);
+    expect(probeSpy).toHaveBeenCalledTimes(1);
   });
 });

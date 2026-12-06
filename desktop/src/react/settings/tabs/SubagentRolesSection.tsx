@@ -31,6 +31,27 @@ export interface SubagentRoleProfileDto {
   enabled: boolean;
 }
 
+export interface SubagentBackendDescriptorDto {
+  id: string;
+  type: 'builtin' | 'cli';
+  driverId: string | null;
+  name: string;
+  description?: string;
+  pluginId: string | null;
+  command?: string;
+  outputParser?: string;
+  hasHealthCheck?: boolean;
+}
+
+export interface HeadlessCliProbeDto {
+  driverId: string;
+  command: string;
+  available: boolean;
+  version?: string | null;
+  error?: string | null;
+  latencyMs: number;
+}
+
 export interface AnchorQueueBucketDto {
   anchorKey: string;
   policy: string;
@@ -56,7 +77,9 @@ interface RoleDraft {
   systemPrompt: string;
   access: RoleAccess;
   anchorStrategy: RoleAnchorStrategy;
+  backendType: 'builtin' | 'cli';
   model: string;
+  driverId: string;
   enabled: boolean;
 }
 
@@ -78,7 +101,9 @@ function emptyDraft(): RoleDraft {
     systemPrompt: '',
     access: 'read',
     anchorStrategy: 'parallel',
+    backendType: 'builtin',
     model: '',
+    driverId: '',
     enabled: true,
   };
 }
@@ -92,13 +117,18 @@ function draftFromRole(role: SubagentRoleProfileDto): RoleDraft {
     systemPrompt: role.systemPrompt,
     access: role.access,
     anchorStrategy: role.anchorStrategy,
+    backendType: role.backend.type,
     model: role.backend.type === 'builtin' ? (role.backend.model || '') : '',
+    driverId: role.backend.type === 'cli' ? role.backend.driverId : '',
     enabled: role.enabled,
   };
 }
 
 export function SubagentRolesSection() {
   const [roles, setRoles] = useState<SubagentRoleProfileDto[]>([]);
+  const [backends, setBackends] = useState<SubagentBackendDescriptorDto[]>([]);
+  const [probes, setProbes] = useState<Record<string, HeadlessCliProbeDto>>({});
+  const [probingIds, setProbingIds] = useState<Record<string, boolean>>({});
   const [queues, setQueues] = useState<AnchorQueueSnapshotDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -108,14 +138,23 @@ export function SubagentRolesSection() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [rolesRes, queuesRes] = await Promise.all([
+      const [rolesOutcome, queuesOutcome, backendsOutcome] = await Promise.allSettled([
         hanaFetch('/api/preferences/subagent-roles'),
         hanaFetch('/api/preferences/subagent-roles/queues'),
+        hanaFetch('/api/subagent-backends'),
       ]);
-      const rolesBody = await rolesRes.json();
-      const queuesBody = await queuesRes.json();
-      setRoles(Array.isArray(rolesBody?.roles) ? rolesBody.roles : []);
-      setQueues(queuesBody?.queues ?? null);
+      if (rolesOutcome.status === 'fulfilled') {
+        const rolesBody = await rolesOutcome.value.json();
+        setRoles(Array.isArray(rolesBody?.roles) ? rolesBody.roles : []);
+      }
+      if (queuesOutcome.status === 'fulfilled') {
+        const queuesBody = await queuesOutcome.value.json();
+        setQueues(queuesBody?.queues ?? null);
+      }
+      if (backendsOutcome.status === 'fulfilled') {
+        const backendsBody = await backendsOutcome.value.json();
+        setBackends(Array.isArray(backendsBody?.backends) ? backendsBody.backends : []);
+      }
     } catch (err) {
       console.warn('[subagent-roles] load failed:', err);
     } finally {
@@ -137,6 +176,42 @@ export function SubagentRolesSection() {
     }
   }, []);
 
+  const refreshBackends = useCallback(async () => {
+    try {
+      const res = await hanaFetch('/api/subagent-backends');
+      const body = await res.json();
+      setBackends(Array.isArray(body?.backends) ? body.backends : []);
+    } catch (err) {
+      console.warn('[subagent-roles] refresh backends failed:', err);
+    }
+  }, []);
+
+  const handleProbeDriver = useCallback(async (driverId: string) => {
+    setProbingIds((prev) => ({ ...prev, [driverId]: true }));
+    try {
+      const res = await hanaFetch(`/api/subagent-backends/${encodeURIComponent(driverId)}/probe`, {
+        method: 'POST',
+      });
+      const body = await res.json();
+      if (res.ok && body?.probe) {
+        setProbes((prev) => ({ ...prev, [driverId]: body.probe as HeadlessCliProbeDto }));
+      } else {
+        showToast(body?.error || t('settings.subagentRoles.probeUnavailable'), 'error');
+      }
+    } catch (err) {
+      console.warn('[subagent-roles] probe failed:', err);
+      showToast(t('settings.subagentRoles.probeUnavailable'), 'error');
+    } finally {
+      setProbingIds((prev) => {
+        const next = { ...prev };
+        delete next[driverId];
+        return next;
+      });
+    }
+  }, [showToast]);
+
+  const cliBackends = backends.filter((b) => b.type === 'cli' && b.driverId);
+
   const handleSaveDraft = useCallback(async () => {
     if (!draft) return;
     const trimmedId = draft.id.trim();
@@ -146,9 +221,18 @@ export function SubagentRolesSection() {
       showToast(t('settings.subagentRoles.validationRequired'), 'error');
       return;
     }
+    const trimmedDriverId = draft.driverId.trim();
+    if (draft.backendType === 'cli' && !trimmedDriverId) {
+      showToast(t('settings.subagentRoles.validationCliDriverRequired'), 'error');
+      return;
+    }
     setSaving(true);
     try {
       const trimmedModel = draft.model.trim();
+      const backend = draft.backendType === 'cli'
+        ? { type: 'cli' as const, driverId: trimmedDriverId }
+        : (trimmedModel ? { type: 'builtin' as const, model: trimmedModel } : { type: 'builtin' as const });
+
       const payload = {
         id: trimmedId,
         name: trimmedName,
@@ -156,9 +240,7 @@ export function SubagentRolesSection() {
         systemPrompt: trimmedPrompt,
         access: draft.access,
         anchorStrategy: draft.anchorStrategy,
-        backend: trimmedModel
-          ? { type: 'builtin' as const, model: trimmedModel }
-          : { type: 'builtin' as const },
+        backend,
         enabled: draft.enabled,
       };
       const url = draft.isNew
@@ -305,15 +387,55 @@ export function SubagentRolesSection() {
               </select>
             </label>
             <label className={styles['subagent-role-field']}>
-              <span className={styles['subagent-role-label']}>{t('settings.subagentRoles.fieldModel')}</span>
-              <input
-                className={styles['subagent-role-input']}
-                value={draft.model}
-                placeholder="provider/model-id"
-                onChange={(e) => setDraft({ ...draft, model: e.target.value })}
-              />
+              <span className={styles['subagent-role-label']}>{t('settings.subagentRoles.fieldBackend')}</span>
+              <select
+                className={styles['subagent-role-select']}
+                aria-label={t('settings.subagentRoles.fieldBackend')}
+                value={draft.backendType}
+                onChange={(e) => {
+                  const nextType = e.target.value as 'builtin' | 'cli';
+                  const defaultDriverId = draft.driverId || cliBackends[0]?.driverId || '';
+                  setDraft({ ...draft, backendType: nextType, driverId: nextType === 'cli' ? defaultDriverId : draft.driverId });
+                }}
+              >
+                <option value="builtin">{t('settings.subagentRoles.backendBuiltinOption')}</option>
+                <option value="cli">{t('settings.subagentRoles.backendCliOption')}</option>
+              </select>
             </label>
-            <label className={styles['subagent-role-field']}>
+            {draft.backendType === 'builtin' ? (
+              <label className={styles['subagent-role-field']}>
+                <span className={styles['subagent-role-label']}>{t('settings.subagentRoles.fieldModel')}</span>
+                <input
+                  className={styles['subagent-role-input']}
+                  value={draft.model}
+                  placeholder="provider/model-id"
+                  onChange={(e) => setDraft({ ...draft, model: e.target.value })}
+                />
+              </label>
+            ) : (
+              <label className={styles['subagent-role-field']}>
+                <span className={styles['subagent-role-label']}>{t('settings.subagentRoles.fieldCliDriver')}</span>
+                <select
+                  className={styles['subagent-role-select']}
+                  aria-label={t('settings.subagentRoles.fieldCliDriver')}
+                  value={draft.driverId}
+                  onChange={(e) => setDraft({ ...draft, driverId: e.target.value })}
+                >
+                  {cliBackends.length === 0 && !draft.driverId ? (
+                    <option value="">{t('settings.subagentRoles.noCliDrivers')}</option>
+                  ) : null}
+                  {draft.driverId && !cliBackends.some((b) => b.driverId === draft.driverId) ? (
+                    <option value={draft.driverId}>{draft.driverId}</option>
+                  ) : null}
+                  {cliBackends.map((backend) => (
+                    <option key={backend.id} value={backend.driverId || ''}>
+                      {backend.name} ({backend.driverId})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label className={`${styles['subagent-role-field']} ${styles['subagent-role-field-full']}`}>
               <span className={styles['subagent-role-label']}>{t('settings.subagentRoles.fieldDescription')}</span>
               <input
                 className={styles['subagent-role-input']}
@@ -366,6 +488,11 @@ export function SubagentRolesSection() {
                     </span>
                     <span className={styles['subagent-role-badge']}>{role.anchorStrategy}</span>
                     <span className={styles['subagent-role-badge']}>
+                      {role.backend.type === 'cli'
+                        ? `cli:${role.backend.driverId}`
+                        : (role.backend.model ? `pi:${role.backend.model}` : 'pi:builtin')}
+                    </span>
+                    <span className={styles['subagent-role-badge']}>
                       {role.builtin ? t('settings.subagentRoles.builtinBadge') : t('settings.subagentRoles.customBadge')}
                     </span>
                   </div>
@@ -385,6 +512,67 @@ export function SubagentRolesSection() {
             </div>
           ))
         )}
+      </div>
+
+      <div className={styles['subagent-queue-summary']}>
+        <span>
+          {t('settings.subagentRoles.backendsSummary', { count: String(backends.length) })}
+        </span>
+        <Button size="sm" variant="ghost" onClick={refreshBackends}>
+          {t('settings.subagentRoles.refreshBackends')}
+        </Button>
+      </div>
+      <div className={styles['subagent-roles-list']} data-testid="subagent-backends-list">
+        {backends.map((backend) => {
+          const driverId = backend.driverId;
+          const probe = driverId ? probes[driverId] : undefined;
+          return (
+            <div key={backend.id} className={styles['subagent-queue-row']} data-backend-id={backend.id}>
+              <div className={styles['subagent-role-title-group']}>
+                <span className={styles['subagent-role-name']}>{backend.name}</span>
+                <span className={styles['subagent-role-id']}>{backend.driverId || backend.id}</span>
+                {backend.type === 'builtin' ? (
+                  <span className={`${styles['subagent-role-badge']} ${styles['subagent-role-badge-accent']}`}>
+                    {t('settings.subagentRoles.backendDefaultBadge')}
+                  </span>
+                ) : (
+                  <>
+                    {backend.pluginId ? (
+                      <span className={styles['subagent-role-badge']}>
+                        {t('settings.subagentRoles.backendPluginBadge', { pluginId: backend.pluginId })}
+                      </span>
+                    ) : null}
+                    {probe ? (
+                      <span
+                        className={
+                          probe.available
+                            ? `${styles['subagent-role-badge']} ${styles['subagent-role-badge-accent']}`
+                            : styles['subagent-role-badge']
+                        }
+                      >
+                        {probe.available
+                          ? `${t('settings.subagentRoles.probeAvailable')}${probe.version ? ` · ${probe.version}` : ''}`
+                          : `${t('settings.subagentRoles.probeUnavailable')}${probe.error ? ` · ${probe.error}` : ''}`}
+                      </span>
+                    ) : null}
+                  </>
+                )}
+              </div>
+              {backend.type === 'cli' && driverId ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={Boolean(probingIds[driverId])}
+                  onClick={() => handleProbeDriver(driverId)}
+                >
+                  {probingIds[driverId]
+                    ? t('settings.subagentRoles.probingDriver')
+                    : t('settings.subagentRoles.probeDriver')}
+                </Button>
+              ) : null}
+            </div>
+          );
+        })}
       </div>
 
       <div className={styles['subagent-queue-summary']}>
