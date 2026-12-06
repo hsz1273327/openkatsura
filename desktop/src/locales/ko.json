@@ -445,7 +445,9 @@
       },
       "empty": "일치하는 항목이 없습니다",
       "singleAgent": "한 턴에는 한 명의 Agent 리뷰어만 초대할 수 있습니다"
-    }
+    },
+    "sessionModeLightweight": "라이트웨이트 모드",
+    "sessionModeEngineering": "엔지니어링 모드"
   },
   "agentReview": {
     "running": "이 Session을 검토하는 중",
@@ -2508,6 +2510,35 @@
       "dropOrClick": "캐릭터 카드를 끌어다 놓거나 클릭해 열기",
       "readFailed": "캐릭터 카드 읽기 실패",
       "importFailed": "캐릭터 카드 가져오기 실패"
+    },
+    "subagentRoles": {
+      "title": "서브에이전트 역할 및 앵커 큐",
+      "description": "사용자 지정 서브에이전트 역할 프로필을 관리하고 리소스 앵커별 실시간 FIFO 실행 큐를 확인합니다.",
+      "addRole": "역할 추가",
+      "resetAll": "전체 초기화",
+      "edit": "편집",
+      "delete": "삭제",
+      "reset": "초기화",
+      "save": "저장",
+      "cancel": "취소",
+      "loading": "서브에이전트 역할 불러오는 중...",
+      "builtinBadge": "기본 제공",
+      "customBadge": "사용자 지정",
+      "fieldId": "역할 ID",
+      "fieldName": "표시 이름",
+      "fieldAccess": "권한 수준",
+      "fieldAnchorStrategy": "앵커 전략",
+      "fieldModel": "모델 재정의(선택)",
+      "fieldDescription": "설명",
+      "fieldSystemPrompt": "시스템 프롬프트",
+      "fieldEnabled": "활성화",
+      "validationRequired": "역할 ID, 표시 이름, 시스템 프롬프트는 필수입니다.",
+      "saveFailed": "서브에이전트 역할을 저장하지 못했습니다.",
+      "queueSummary": "실시간 앵커 큐: 실행 중 {{active}} · 대기 중 {{waiting}}",
+      "refreshQueues": "큐 새로고침",
+      "queueEmpty": "현재 실행 중이거나 대기 중인 앵커 작업이 없습니다.",
+      "queueActive": "실행 중 {{count}}",
+      "queueWaiting": "대기 중 {{count}}"
     }
   },
   "onboarding": {

@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import type { AnchorQueueScheduler } from "../../core/subagent/anchor-queue-scheduler.ts";
 import {
   SUBAGENT_ROLE_ERRORS,
   SubagentRoleError,
@@ -9,6 +10,7 @@ import { denyWithoutScope } from "../http/capability-guard.ts";
 
 export interface SubagentRolesRouteEngine {
   getSubagentRoleRegistry?: () => SubagentRoleRegistry | null | undefined;
+  getAnchorQueueScheduler?: () => AnchorQueueScheduler | null | undefined;
   saveSubagentRoleCustomizations?: (
     customizations: Record<string, SubagentRoleProfile>,
   ) => void | Promise<void>;
@@ -81,6 +83,14 @@ export function createSubagentRolesRoute(engine: SubagentRolesRouteEngine) {
   route.get("/preferences/subagent-roles", (c) => {
     const registry = requireRegistry();
     return c.json({ roles: registry.list() });
+  });
+
+  route.get("/preferences/subagent-roles/queues", (c) => {
+    const scheduler = engine?.getAnchorQueueScheduler?.() ?? null;
+    const queues = scheduler
+      ? scheduler.getSnapshot()
+      : { anchors: {}, totalActive: 0, totalWaiting: 0, disposed: false };
+    return c.json({ queues });
   });
 
   route.get("/preferences/subagent-roles/:id", (c) => {

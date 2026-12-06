@@ -445,7 +445,9 @@
       },
       "empty": "No matches",
       "singleAgent": "Only one Agent reviewer can be invited per turn"
-    }
+    },
+    "sessionModeLightweight": "Lightweight Mode",
+    "sessionModeEngineering": "Engineering Mode"
   },
   "agentReview": {
     "running": "Reviewing this Session",
@@ -2507,6 +2509,35 @@
       "dropOrClick": "Drop a character card or click to open",
       "readFailed": "Character card read failed",
       "importFailed": "Character card import failed"
+    },
+    "subagentRoles": {
+      "title": "Subagent Roles & Anchor Queues",
+      "description": "Manage customizable subagent role profiles and inspect live per-anchor FIFO execution queues.",
+      "addRole": "Add Role",
+      "resetAll": "Reset All",
+      "edit": "Edit",
+      "delete": "Delete",
+      "reset": "Reset",
+      "save": "Save",
+      "cancel": "Cancel",
+      "loading": "Loading subagent roles...",
+      "builtinBadge": "Built-in",
+      "customBadge": "Custom",
+      "fieldId": "Role ID",
+      "fieldName": "Display Name",
+      "fieldAccess": "Access Tier",
+      "fieldAnchorStrategy": "Anchor Strategy",
+      "fieldModel": "Model Override (optional)",
+      "fieldDescription": "Description",
+      "fieldSystemPrompt": "System Prompt",
+      "fieldEnabled": "Enabled",
+      "validationRequired": "Role ID, Display Name, and System Prompt are required.",
+      "saveFailed": "Failed to save subagent role.",
+      "queueSummary": "Live Anchor Queues: {{active}} active · {{waiting}} waiting",
+      "refreshQueues": "Refresh Queues",
+      "queueEmpty": "No active or queued anchor tasks right now.",
+      "queueActive": "{{count}} active",
+      "queueWaiting": "{{count}} waiting"
     }
   },
   "onboarding": {

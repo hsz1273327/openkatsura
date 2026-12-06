@@ -208,4 +208,17 @@ describe("Subagent roles preference REST routes (/api/preferences/subagent-roles
     expect(coding.anchorStrategy).toBe("git-repo");
     expect(coding.backend).toEqual({ type: "builtin" });
   });
+
+  it("exposes live AnchorQueueScheduler snapshot at GET /api/preferences/subagent-roles/queues", async () => {
+    const { app } = makeTestApp();
+    const res = await app.request("/api/preferences/subagent-roles/queues");
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.queues).toEqual({
+      anchors: {},
+      totalActive: 0,
+      totalWaiting: 0,
+      disposed: false,
+    });
+  });
 });

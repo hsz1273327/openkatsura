@@ -8185,3 +8185,195 @@ a.about-link:hover {
     justify-content: flex-start;
     padding-top: var(--space-4);
 }
+
+
+/* ========================================
+   Subagent Roles & Anchor Queues
+   ======================================== */
+
+.subagent-roles-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-8);
+    margin-bottom: var(--space-8);
+}
+
+.subagent-roles-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+}
+
+.subagent-role-card {
+    background: var(--bg-card, var(--bg));
+    border: 1px solid var(--border-light, var(--border));
+    border-radius: var(--radius-card, 8px);
+    padding: var(--space-12) var(--space-16);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+}
+
+.subagent-role-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-8);
+    flex-wrap: wrap;
+}
+
+.subagent-role-title-group {
+    display: flex;
+    align-items: center;
+    gap: var(--space-6);
+    flex-wrap: wrap;
+}
+
+.subagent-role-name {
+    font-size: var(--fs-body);
+    font-weight: 600;
+    color: var(--text);
+}
+
+.subagent-role-id {
+    font-family: var(--font-mono);
+    font-size: var(--fs-caption);
+    color: var(--text-muted);
+}
+
+.subagent-role-badges {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    flex-wrap: wrap;
+}
+
+.subagent-role-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: var(--space-2) var(--space-6);
+    border-radius: var(--radius-pill, 999px);
+    font-size: var(--fs-caption);
+    background: var(--bg-subtle, var(--bg-secondary));
+    color: var(--text-secondary);
+}
+
+.subagent-role-badge-accent {
+    background: var(--accent-light);
+    color: var(--accent);
+}
+
+.subagent-role-desc {
+    font-size: var(--fs-ui);
+    color: var(--text-secondary);
+}
+
+.subagent-role-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-6);
+}
+
+.subagent-role-editor {
+    background: var(--bg-card, var(--bg));
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card, 8px);
+    padding: var(--space-16);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-12);
+    margin-bottom: var(--space-12);
+}
+
+.subagent-role-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-10);
+}
+
+.subagent-role-field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+.subagent-role-field-full {
+    grid-column: 1 / -1;
+}
+
+.subagent-role-label {
+    font-size: var(--fs-caption);
+    font-weight: 500;
+    color: var(--text-secondary);
+}
+
+.subagent-role-input,
+.subagent-role-select,
+.subagent-role-textarea {
+    width: 100%;
+    padding: var(--space-6) var(--space-8);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-input, 6px);
+    background: var(--bg);
+    color: var(--text);
+    font-size: var(--fs-ui);
+    font-family: inherit;
+    box-sizing: border-box;
+}
+
+.subagent-role-textarea {
+    min-height: 84px;
+    resize: vertical;
+    font-family: var(--font-mono);
+}
+
+.subagent-role-editor-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-8);
+    flex-wrap: wrap;
+}
+
+.subagent-queue-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-8);
+    font-size: var(--fs-ui);
+    color: var(--text-secondary);
+    margin-bottom: var(--space-8);
+}
+
+.subagent-queue-empty {
+    font-size: var(--fs-ui);
+    color: var(--text-muted);
+    padding: var(--space-8) 0;
+}
+
+.subagent-queue-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-8);
+    padding: var(--space-8) var(--space-12);
+    border: 1px solid var(--border-light, var(--border));
+    border-radius: var(--radius-card, 8px);
+    background: var(--bg-card, var(--bg));
+    font-size: var(--fs-ui);
+}
+
+.subagent-queue-anchor {
+    font-family: var(--font-mono);
+    font-size: var(--fs-caption);
+    color: var(--text);
+    word-break: break-all;
+}
+
+.subagent-queue-counts {
+    display: flex;
+    align-items: center;
+    gap: var(--space-6);
+    flex-shrink: 0;
+}
