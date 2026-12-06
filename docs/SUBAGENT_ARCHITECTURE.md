@@ -34,7 +34,7 @@ Defined in `core/subagent/role-profiles.ts` and managed by `SubagentRoleRegistry
 | :--- | :--- | :--- | :--- | :--- |
 | `research` | `read` | `parallel` | `builtin` | Non-blocking parallel codebase/web exploration and synthesis |
 | `coding` | `write` | `git-repo` | `builtin` | Repository-scoped code edits, builds, and tests (FIFO per Git repo, parallel across repos) |
-| `browser` | `write` | `profile` | `builtin` | Browser automation isolated per browser profile |
+| `browser` | `write` | `singleton` (`global:browser`) | `builtin` | Browser automation serialized under `global:browser` by default (customizable to `profile` for multi-profile isolation) |
 | `computer_use` | `write` | `singleton` | `builtin` | Single-instance FIFO desktop GUI automation (`global:desktop`) |
 
 ### Managing Roles
