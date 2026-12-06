@@ -938,7 +938,7 @@ export function createSubagentReplyTool(deps) {
       const roleProfile = roleResolution.role;
       const effectiveCwd = textOrNull(params.cwd) || textOrNull(initialThread.cwd) || parentCwd || null;
       const explicitAccess = params.access === "read" || params.access === "write" ? params.access : undefined;
-      const access = explicitAccess || roleProfile?.access || initialThread.access || undefined;
+      const access = explicitAccess || initialThread.access || roleProfile?.access || undefined;
       const parentPermissionMode = deps.getSessionPermissionMode?.(parentSessionPath) || null;
       let toolAccess;
       try {

@@ -419,4 +419,62 @@ describe("Issue #39: role-based anchored subagent dispatch and parent approval f
     expect(capturedOpts[1].allowHumanApproval).toBe(true);
     expect(capturedOpts[1].cwd).toBe("/repos/openkatsura");
   });
+
+  it("does not escalate access on subagent_reply when a writable role thread was launched with access='read'", async () => {
+    const store = makeDeferredStore();
+    const threadStore = new SubagentThreadStore();
+    const scheduler = new AnchorQueueScheduler();
+    const roleRegistry = new SubagentRoleRegistry();
+    const capturedOpts: Array<Record<string, unknown>> = [];
+
+    const executeIsolated = vi.fn(async (_prompt: string, opts: Record<string, unknown>) => {
+      capturedOpts.push(opts);
+      const onSessionReady = opts.onSessionReady as ((sp: string) => void) | undefined;
+      onSessionReady?.("/test/child-coding-ro.jsonl");
+      return { replyText: "reviewed" };
+    });
+
+    const backendRegistry = new SubagentBackendRegistry();
+    backendRegistry.register(new BuiltinSubagentExecutionBackend({ executeIsolated }));
+
+    const sharedDeps = {
+      agentDir: "/tmp/agent",
+      currentAgentId: "hana",
+      executeIsolated,
+      gitExec: async () => "/repos/openkatsura",
+      getDeferredStore: () => store,
+      getSubagentThreadStore: () => threadStore,
+      getSubagentRoleRegistry: () => roleRegistry,
+      getAnchorQueueScheduler: () => scheduler,
+      getSubagentBackendRegistry: () => backendRegistry,
+      getSessionPermissionMode: () => SESSION_PERMISSION_MODES.OPERATE,
+    };
+
+    const launchTool = createSubagentTool(sharedDeps);
+    const replyTool = createSubagentReplyTool(sharedDeps);
+
+    const launchRes = await launchTool.execute(
+      "c1",
+      { task: "Audit code only", role: "coding", access: "read", cwd: "/repos/openkatsura" },
+      null,
+      null,
+      makeCtx("/test/parent.jsonl"),
+    );
+    const threadId = (launchRes.details as Record<string, unknown>).threadId as string;
+    await vi.waitFor(() => expect(store.resolve).toHaveBeenCalledTimes(1));
+
+    await replyTool.execute(
+      "c2",
+      { threadId, task: "Continue read-only audit" },
+      null,
+      null,
+      makeCtx("/test/parent.jsonl"),
+    );
+    await vi.waitFor(() => expect(store.resolve).toHaveBeenCalledTimes(2));
+
+    expect(capturedOpts[0].permissionMode).toBe(SESSION_PERMISSION_MODES.READ_ONLY);
+    expect(capturedOpts[1].permissionMode).toBe(SESSION_PERMISSION_MODES.READ_ONLY);
+    expect(capturedOpts[1].allowHumanApproval).toBe(false);
+    expect(capturedOpts[1].approvalPolicy).toBe("deny_on_prompt");
+  });
 });
