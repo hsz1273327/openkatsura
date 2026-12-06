@@ -19,6 +19,14 @@ import {
   mergeExecutorMetadata,
   normalizeExecutorMetadata,
 } from "../subagent-executor-metadata.ts";
+import {
+  AnchorQueueScheduler,
+  SubagentBackendRegistry,
+  SubagentRoleRegistry,
+  resolveAnchorKey,
+  type ResolvedAnchor,
+  type SubagentRoleProfile,
+} from "../../core/subagent/index.ts";
 
 // subagent 工具访问（剥离 vs 拦截、只读档位）收口在 ./subagent-tool-policy.ts（resolveSubagentToolAccess）。
 // 默认甲（Codex 式）：给全集工具 + 拦截层限制（防自递归在 classifySessionPermission 的 subagent 上下文）。
@@ -44,12 +52,122 @@ function directThreadSnapshot(thread) {
     threadKind: thread.kind || null,
     label: thread.label || null,
     access: thread.access || null,
+    ...(thread.roleId ? { roleId: thread.roleId } : {}),
+    ...(thread.anchorKey ? { anchorKey: thread.anchorKey } : {}),
+    ...(thread.cwd ? { cwd: thread.cwd } : {}),
     agentId: thread.agentId || null,
     agentName: thread.agentName || null,
     childSessionId: thread.childSessionId || null,
     childSessionPath: thread.childSessionPath || null,
     summary: thread.summary || null,
   };
+}
+
+function formatRoleEntry(role: SubagentRoleProfile): string {
+  const backendLabel = role.backend.type === "cli" ? `cli:${role.backend.driverId}` : "builtin";
+  const parts = [`${role.id} (${role.name})`, `[${role.access}, ${role.anchorStrategy}, ${backendLabel}]`];
+  if (role.description) parts.push(role.description);
+  return parts.join(" — ");
+}
+
+function resolveRoleForDispatch(
+  deps: { getSubagentRoleRegistry?: () => SubagentRoleRegistry | null | undefined },
+  fallbackRegistry: SubagentRoleRegistry,
+  rawRole: unknown,
+): { ok: true; role: SubagentRoleProfile | null } | { ok: false; errorCode: string; message: string; roleId: string } {
+  const roleId = textOrNull(rawRole);
+  if (!roleId) return { ok: true, role: null };
+  const registry: SubagentRoleRegistry = deps.getSubagentRoleRegistry?.() || fallbackRegistry;
+  const profile = registry.get(roleId);
+  if (!profile) {
+    return {
+      ok: false,
+      errorCode: "SUBAGENT_ROLE_NOT_FOUND",
+      message: `Unknown subagent role "${roleId}". Pass role="?" to list available roles.`,
+      roleId,
+    };
+  }
+  if (!profile.enabled) {
+    return {
+      ok: false,
+      errorCode: "SUBAGENT_ROLE_DISABLED",
+      message: `Subagent role "${roleId}" is currently disabled.`,
+      roleId,
+    };
+  }
+  return { ok: true, role: profile };
+}
+
+function buildSubagentApprovalOptions(access: string | undefined, parentSessionPath: string | null) {
+  if (access === "write" && parentSessionPath) {
+    return {
+      approvalSessionPath: parentSessionPath,
+      allowHumanApproval: true,
+    };
+  }
+  return {
+    approvalPolicy: "deny_on_prompt",
+    allowHumanApproval: false,
+  };
+}
+
+function isAnchorCurrentlyBusy(scheduler: AnchorQueueScheduler | null | undefined, anchorKey: string): boolean {
+  const bucket = scheduler?.getSnapshot?.()?.anchors?.[anchorKey];
+  if (!bucket || bucket.policy === "parallel") return false;
+  return bucket.activeCount >= bucket.maxConcurrency;
+}
+
+async function executeViaBackendOrIsolated(args: {
+  deps: {
+    getSubagentBackendRegistry?: () => SubagentBackendRegistry | null | undefined;
+    executeIsolated: (prompt: string, opts: Record<string, unknown>) => Promise<unknown>;
+  };
+  roleProfile: SubagentRoleProfile | null;
+  prompt: string;
+  taskId: string;
+  anchorKey: string;
+  cwd: string | null;
+  agentId: string | undefined;
+  parentSessionId: string | null;
+  parentSessionPath: string | null;
+  approvalSessionPath: string | null;
+  signal: AbortSignal;
+  timeoutMs: number;
+  isolatedOpts: Record<string, unknown>;
+}) {
+  const { deps, roleProfile, prompt, isolatedOpts } = args;
+  const backendRegistry = deps.getSubagentBackendRegistry?.() || null;
+  if (roleProfile && backendRegistry) {
+    const execResult = await backendRegistry.execute({
+      taskId: args.taskId,
+      role: roleProfile,
+      prompt,
+      cwd: args.cwd,
+      anchorKey: args.anchorKey,
+      signal: args.signal,
+      timeoutMs: args.timeoutMs,
+      approvalSessionPath: args.approvalSessionPath,
+      parentSessionId: args.parentSessionId,
+      parentSessionPath: args.parentSessionPath,
+      agentId: args.agentId || null,
+      metadata: { isolatedOpts },
+    });
+    const rawResult = execResult?.metadata?.rawResult;
+    if (rawResult && typeof rawResult === "object") {
+      return rawResult;
+    }
+    return {
+      replyText: execResult.summary || "",
+      error: execResult.status === "completed" ? null : (execResult.error || execResult.status),
+      files: Array.isArray(execResult.artifacts) ? execResult.artifacts : [],
+    };
+  }
+  if (roleProfile && roleProfile.backend.type === "cli") {
+    throw new Error(
+      `No CLI subagent execution backend registered for driver "${roleProfile.backend.driverId}".`,
+    );
+  }
+  return deps.executeIsolated(prompt, isolatedOpts);
 }
 
 function taskIdForSubagentRun() {
@@ -225,6 +343,8 @@ export function createSubagentTool(deps) {
   const activeBySession = new Map(); // sessionId || legacy sessionPath → count
   const MAX_PER_SESSION = 10; // 单对话最多 10 个并行 subagent（Codex/cc 式）
   const MAX_GLOBAL = 20;
+  const fallbackRoleRegistry = new SubagentRoleRegistry();
+  const fallbackAnchorScheduler = new AnchorQueueScheduler();
 
   function sessionIdentityKey(sessionPath) {
     if (!sessionPath) return null;
@@ -262,11 +382,15 @@ export function createSubagentTool(deps) {
         [Type.Literal("read"), Type.Literal("write")],
         { description: "Optional permission tier. \"read\": read-only subagent for research, exploration, or review tasks; it cannot edit files or run mutating commands. \"write\": operable subagent for execution, edits, or commands; requires the parent session to be in an operable (non read-only) mode, otherwise the call is rejected with an error. Omit to inherit the current session permission. Pick \"read\" whenever the task does not need to change anything." },
       )),
+      role: Type.Optional(Type.String({ description: "Optional subagent role id (e.g. \"research\", \"coding\", \"browser\", \"computer_use\", or a custom role id). Applies the role's default access tier, tool filters, system prompt, model override, and anchor queueing strategy. Pass \"?\" to list available roles." })),
+      anchor: Type.Optional(Type.String({ description: "Optional explicit queue anchor key overriding automatic anchor resolution for serialized execution." })),
+      cwd: Type.Optional(Type.String({ description: "Optional working directory override for the subagent, also used when resolving git-repo or directory queue anchors." })),
     }),
     sessionPermission: {
       resolveInvocation: (params) => {
         const agent = typeof params?.agent === "string" ? params.agent.trim() : "";
-        if (agent === "?" || agent === "list") {
+        const role = typeof params?.role === "string" ? params.role.trim() : "";
+        if (agent === "?" || agent === "list" || role === "?" || role === "list") {
           return {
             action: "list",
             kind: "read",
@@ -282,6 +406,16 @@ export function createSubagentTool(deps) {
     },
 
     execute: async (_toolCallId, params, _signal, _onUpdate, ctx) => {
+      // role discovery 模式
+      if (params.role === "?" || params.role === "list") {
+        const roleRegistry: SubagentRoleRegistry = deps.getSubagentRoleRegistry?.() || fallbackRoleRegistry;
+        const roles = roleRegistry.list().filter((r) => r.enabled);
+        return {
+          content: [{ type: "text", text: roles.map((r) => "- " + formatRoleEntry(r)).join("\n") || "(none)" }],
+          details: { roles: roles.map((r) => r.id) },
+        };
+      }
+
       // discovery 模式
       if (params.agent === "?" || params.agent === "list") {
         const listAgents = deps.listAgents;
@@ -324,15 +458,27 @@ export function createSubagentTool(deps) {
       const parentSessionId = parentSessionRef?.sessionId || null;
       const parentCwd = getToolSessionCwd(ctx) || deps.getParentCwd?.() || null;
 
+      // Role 解析（可选）：应用角色默认的权限档、工具过滤、系统提示词、模型覆盖与锚点队列策略。
+      const roleResolution = resolveRoleForDispatch(deps, fallbackRoleRegistry, params.role);
+      if ("errorCode" in roleResolution) {
+        return errorResult(roleResolution.message, {
+          errorCode: roleResolution.errorCode,
+          roleId: roleResolution.roleId,
+        });
+      }
+      const roleProfile = roleResolution.role;
+      const effectiveCwd = textOrNull(params.cwd) || parentCwd || null;
+
       // Direct subagent：每次创建都会生成一个系统身份 threadId。label/legacy instance
       // 只做展示，不再作为复用开关；续接必须使用 subagent_reply(threadId)。
       const label = pickLabel(params);
       const realAgentId = targetAgentId || deps.currentAgentId || null;
 
       // 工具访问策略（收口）：默认甲（全集 + 拦截）。权限档（Codex 式）：
-      //   显式 access:"read"/"write" 优先；省略则继承父会话当前档（subagent 只有只读/可操作两态）。
+      //   显式 access:"read"/"write" > role 默认 access > 继承父会话当前档。
       // access 仅取合法枚举，非法值按省略处理（继承父档）。label 与 access 正交，不参与判档。
-      const access = params.access === "read" || params.access === "write" ? params.access : undefined;
+      const explicitAccess = params.access === "read" || params.access === "write" ? params.access : undefined;
+      const access = explicitAccess ?? roleProfile?.access ?? undefined;
       const parentPermissionMode = parentSessionPath
         ? (deps.getSessionPermissionMode?.(parentSessionPath) || null)
         : null;
@@ -368,6 +514,32 @@ export function createSubagentTool(deps) {
           errorCode: "SUBAGENT_PARENT_SESSION_REQUIRED",
         });
       }
+
+      const explicitAnchor = textOrNull(params.anchor);
+      const anchorScheduler: AnchorQueueScheduler = deps.getAnchorQueueScheduler?.() || fallbackAnchorScheduler;
+      let resolvedAnchor: ResolvedAnchor | null = null;
+      if (roleProfile || explicitAnchor) {
+        resolvedAnchor = await resolveAnchorKey({
+          strategy: roleProfile?.anchorStrategy ?? "directory",
+          cwd: effectiveCwd,
+          anchor: explicitAnchor,
+          profileId: roleProfile?.profileId ?? null,
+          singletonKey: roleProfile?.singletonKey ?? null,
+          gitExec: deps.gitExec,
+        });
+      }
+      const queuedByAnchor = resolvedAnchor
+        ? isAnchorCurrentlyBusy(anchorScheduler, resolvedAnchor.anchorKey)
+        : false;
+      const effectiveModel =
+        textOrNull(params.model)
+        || (roleProfile?.backend.type === "builtin" ? roleProfile.backend.model : undefined)
+        || undefined;
+      const effectiveToolFilter = roleProfile?.toolFilter ?? toolAccess.customToolFilter;
+      const effectiveBuiltinFilter = roleProfile?.builtinFilter ?? toolAccess.builtinToolFilter;
+      const effectiveSystemPromptOverride = roleProfile?.systemPrompt || undefined;
+      const effectiveTimeoutMs = roleProfile?.timeoutMs ?? SUBAGENT_TIMEOUT_MS;
+      const approvalOpts = buildSubagentApprovalOptions(access, parentSessionPath);
 
       const taskId = taskIdForSubagentRun();
       const threadKind = "direct";
@@ -453,102 +625,143 @@ export function createSubagentTool(deps) {
           agentName: executorIdentity?.executorAgentNameSnapshot || null,
           label,
           access,
+          ...(roleProfile ? { roleId: roleProfile.id } : {}),
+          ...(resolvedAnchor ? { anchorKey: resolvedAnchor.anchorKey } : {}),
+          ...(effectiveCwd ? { cwd: effectiveCwd } : {}),
           summary: taskSummary,
         });
         // 超时计时在此刻（真正开跑）才起，见上方 timeoutTimer 声明处说明。
-        timeoutTimer = setTimeout(() => controller.abort(), SUBAGENT_TIMEOUT_MS);
+        timeoutTimer = setTimeout(() => controller.abort(), effectiveTimeoutMs);
         if (timeoutTimer.unref) timeoutTimer.unref();
-        // 快照 parent session cwd：subagent 在"派出那一刻" parent 所在的目录干活，
+        // 快照 parent session cwd（或显式 params.cwd）：subagent 在"派出那一刻"确定的目录干活，
         // 即使 parent 之后切了 cwd 也不影响已派出的 subagent。
-        const inheritedCwd = parentCwd || undefined;
-        return deps.executeIsolated(
-          params.task,
-          {
-            agentId,
-            cwd: inheritedCwd,
-            parentSessionPath,
-            emitEvents: true,
-            persist: directPersistDir(deps),
-            model: params.model,
-            ...(toolAccess.customToolFilter ? { toolFilter: toolAccess.customToolFilter } : {}),
-            ...(toolAccess.builtinToolFilter ? { builtinFilter: toolAccess.builtinToolFilter } : {}),
-            permissionMode: toolAccess.permissionMode,
-            approvalPolicy: "deny_on_prompt",
-            allowHumanApproval: false,
-            subagentContext: true,
-            subagentTaskId: taskId,
-            fileReadSessionPaths: parentSessionPath ? [parentSessionPath] : [],
-            signal: controller.signal,
-	            onSessionReady: (sp, ready = null) => {
-              const childSessionRef = childSessionRefFromReady(deps, sp, ready);
-              const childSessionPath = childSessionRef.sessionPath || sp;
-	              // session 创建后立即后补 streamKey + 实际执行者身份
-	              deps.emitEvent?.({
-	                type: "block_update", taskId,
-	                patch: {
-	                  ...(childSessionRef.sessionId ? { sessionId: childSessionRef.sessionId } : {}),
-	                  streamKey: childSessionPath,
-	                  threadId,
-	                  threadKind,
-	                  agentId: executorIdentity?.executorAgentId || null,
-	                  agentName: executorIdentity?.executorAgentNameSnapshot || null,
-	                  executorAgentId: executorIdentity?.executorAgentId || null,
-	                  executorAgentNameSnapshot: executorIdentity?.executorAgentNameSnapshot || null,
-	                  requestedAgentId: requestedIdentity?.executorAgentId || null,
-	                  requestedAgentNameSnapshot: requestedIdentity?.executorAgentNameSnapshot || null,
-	                },
-              }, parentSessionPath);
-              // 持久化子代理 sessionPath + 实际执行者身份到 deferred store meta（历史加载用）
-              const task = store.query(taskId);
-              if (task?.meta) {
-                if (childSessionRef.sessionId) task.meta.sessionId = childSessionRef.sessionId;
-                task.meta.sessionPath = childSessionPath;
-                task.meta.threadId = threadId;
-                task.meta.threadKind = threadKind;
-                task.meta.label = label;
-                task.meta.access = access;
-                mergeExecutorMetadata(task.meta, executorIdentity);
-                applyRequestedAgentMetadata(task.meta, requestedIdentity);
-              }
-              store._save?.();
-              runStore?.attachSession?.(taskId, childSessionPath, {
-                childSessionId: childSessionRef.sessionId,
+        const inheritedCwd = effectiveCwd || undefined;
+        const isolatedOpts: Record<string, unknown> = {
+          agentId,
+          cwd: inheritedCwd,
+          parentSessionPath,
+          emitEvents: true,
+          persist: directPersistDir(deps),
+          model: effectiveModel,
+          ...(effectiveSystemPromptOverride ? { systemPromptOverride: effectiveSystemPromptOverride } : {}),
+          ...(effectiveToolFilter ? { toolFilter: effectiveToolFilter } : {}),
+          ...(effectiveBuiltinFilter ? { builtinFilter: effectiveBuiltinFilter } : {}),
+          permissionMode: toolAccess.permissionMode,
+          ...approvalOpts,
+          subagentContext: true,
+          subagentTaskId: taskId,
+          fileReadSessionPaths: parentSessionPath ? [parentSessionPath] : [],
+          signal: controller.signal,
+          onSessionReady: (sp, ready = null) => {
+            const childSessionRef = childSessionRefFromReady(deps, sp, ready);
+            const childSessionPath = childSessionRef.sessionPath || sp;
+            // session 创建后立即后补 streamKey + 实际执行者身份
+            deps.emitEvent?.({
+              type: "block_update", taskId,
+              patch: {
+                ...(childSessionRef.sessionId ? { sessionId: childSessionRef.sessionId } : {}),
+                streamKey: childSessionPath,
                 threadId,
                 threadKind,
-                label,
-                access,
-                requestedAgentId: requestedIdentity?.executorAgentId || null,
-                requestedAgentNameSnapshot: requestedIdentity?.executorAgentNameSnapshot || null,
-                executorAgentId: executorIdentity?.executorAgentId || null,
-                executorAgentNameSnapshot: executorIdentity?.executorAgentNameSnapshot || null,
-                executorMetaVersion: executorIdentity?.executorMetaVersion || null,
-              });
-              hub?.upsert({
-                id: taskId, childSessionId: childSessionRef.sessionId, childSessionPath, threadId, threadKind,
                 agentId: executorIdentity?.executorAgentId || null,
                 agentName: executorIdentity?.executorAgentNameSnapshot || null,
-                label,
-                access,
-              });
-              threadStore?.attachSession?.(threadId, childSessionPath, {
-                parentSessionId,
-                parentSessionPath,
-                childSessionId: childSessionRef.sessionId,
-                agentId: executorIdentity?.executorAgentId || agentId || realAgentId || null,
-                agentName: executorIdentity?.executorAgentNameSnapshot || null,
-                label,
-                access,
-                summary: taskSummary,
-              });
-              void deps.persistSubagentSessionMeta?.(childSessionPath, executorIdentity)?.catch?.(() => {});
-            },
+                executorAgentId: executorIdentity?.executorAgentId || null,
+                executorAgentNameSnapshot: executorIdentity?.executorAgentNameSnapshot || null,
+                requestedAgentId: requestedIdentity?.executorAgentId || null,
+                requestedAgentNameSnapshot: requestedIdentity?.executorAgentNameSnapshot || null,
+              },
+            }, parentSessionPath);
+            // 持久化子代理 sessionPath + 实际执行者身份到 deferred store meta（历史加载用）
+            const task = store.query(taskId);
+            if (task?.meta) {
+              if (childSessionRef.sessionId) task.meta.sessionId = childSessionRef.sessionId;
+              task.meta.sessionPath = childSessionPath;
+              task.meta.threadId = threadId;
+              task.meta.threadKind = threadKind;
+              task.meta.label = label;
+              task.meta.access = access;
+              if (roleProfile) task.meta.roleId = roleProfile.id;
+              if (resolvedAnchor) task.meta.anchorKey = resolvedAnchor.anchorKey;
+              mergeExecutorMetadata(task.meta, executorIdentity);
+              applyRequestedAgentMetadata(task.meta, requestedIdentity);
+            }
+            store._save?.();
+            runStore?.attachSession?.(taskId, childSessionPath, {
+              childSessionId: childSessionRef.sessionId,
+              threadId,
+              threadKind,
+              label,
+              access,
+              requestedAgentId: requestedIdentity?.executorAgentId || null,
+              requestedAgentNameSnapshot: requestedIdentity?.executorAgentNameSnapshot || null,
+              executorAgentId: executorIdentity?.executorAgentId || null,
+              executorAgentNameSnapshot: executorIdentity?.executorAgentNameSnapshot || null,
+              executorMetaVersion: executorIdentity?.executorMetaVersion || null,
+            });
+            hub?.upsert({
+              id: taskId, childSessionId: childSessionRef.sessionId, childSessionPath, threadId, threadKind,
+              agentId: executorIdentity?.executorAgentId || null,
+              agentName: executorIdentity?.executorAgentNameSnapshot || null,
+              label,
+              access,
+            });
+            threadStore?.attachSession?.(threadId, childSessionPath, {
+              parentSessionId,
+              parentSessionPath,
+              childSessionId: childSessionRef.sessionId,
+              agentId: executorIdentity?.executorAgentId || agentId || realAgentId || null,
+              agentName: executorIdentity?.executorAgentNameSnapshot || null,
+              label,
+              access,
+              ...(roleProfile ? { roleId: roleProfile.id } : {}),
+              ...(resolvedAnchor ? { anchorKey: resolvedAnchor.anchorKey } : {}),
+              ...(effectiveCwd ? { cwd: effectiveCwd } : {}),
+              summary: taskSummary,
+            });
+            void deps.persistSubagentSessionMeta?.(childSessionPath, executorIdentity)?.catch?.(() => {});
           },
-        );
+        };
+        return executeViaBackendOrIsolated({
+          deps,
+          roleProfile,
+          prompt: params.task,
+          taskId,
+          anchorKey: resolvedAnchor?.anchorKey || "parallel",
+          cwd: effectiveCwd,
+          agentId,
+          parentSessionId,
+          parentSessionPath,
+          approvalSessionPath: approvalOpts.approvalSessionPath || null,
+          signal: controller.signal,
+          timeoutMs: effectiveTimeoutMs,
+          isolatedOpts,
+        });
       };
 
-      const runPromise = threadStore?.runSerialized
-        ? threadStore.runSerialized(threadId, () => executeForAgent(targetAgentId))
-        : executeForAgent(targetAgentId);
+      const runRaw = () => (
+        threadStore?.runSerialized
+          ? threadStore.runSerialized(threadId, () => executeForAgent(targetAgentId))
+          : executeForAgent(targetAgentId)
+      );
+      const runPromise = resolvedAnchor
+        ? anchorScheduler.schedule(
+            {
+              anchorKey: resolvedAnchor.anchorKey,
+              policy: resolvedAnchor.policy,
+              taskId,
+              label: label || taskSummary || null,
+              role: roleProfile?.id || null,
+              ...(roleProfile?.maxConcurrency ? { maxConcurrency: roleProfile.maxConcurrency } : {}),
+              signal: controller.signal,
+              owner: {
+                sessionId: parentSessionId,
+                sessionPath: parentSessionPath,
+                agentId: realAgentId || null,
+              },
+            },
+            () => runRaw(),
+          )
+        : runRaw();
       runPromise.then(result => {
         if (typeof result?.leafEntryId === "string" && result.leafEntryId.trim()) {
           runStore?.upsert?.(taskId, { childLeafEntryId: result.leafEntryId });
@@ -645,6 +858,9 @@ export function createSubagentTool(deps) {
           taskTitle,
           ...(label ? { label } : {}),
           ...(access ? { access } : {}),
+          ...(roleProfile ? { roleId: roleProfile.id } : {}),
+          ...(resolvedAnchor ? { anchorKey: resolvedAnchor.anchorKey, anchorPolicy: resolvedAnchor.policy } : {}),
+          ...(queuedByAnchor ? { queued: true } : {}),
           agentId: requestedIdentity?.executorAgentId || null,
           agentName: requestedIdentity?.executorAgentNameSnapshot || null,
           requestedAgentId: requestedIdentity?.executorAgentId || null,
@@ -662,6 +878,8 @@ export function createSubagentTool(deps) {
 }
 
 export function createSubagentReplyTool(deps) {
+  const fallbackRoleRegistry = new SubagentRoleRegistry();
+  const fallbackAnchorScheduler = new AnchorQueueScheduler();
   return {
     name: "subagent_reply",
     label: "Continue Subagent",
@@ -673,6 +891,9 @@ export function createSubagentReplyTool(deps) {
         [Type.Literal("read"), Type.Literal("write")],
         { description: "Optional permission tier. \"read\": read-only continuation for research, exploration, or review. \"write\": operable continuation for execution, edits, or commands; requires the parent session to be in an operable (non read-only) mode, otherwise the call is rejected with an error. Omit to reuse the instance access, still bounded by the current session permission." },
       )),
+      role: Type.Optional(Type.String({ description: "Optional subagent role id override for this continuation. Omit to reuse the thread's existing role if any." })),
+      anchor: Type.Optional(Type.String({ description: "Optional explicit queue anchor key override for this continuation. Omit to reuse the thread's existing anchor if any." })),
+      cwd: Type.Optional(Type.String({ description: "Optional working directory override for this continuation. Omit to reuse the thread's cwd or parent session cwd." })),
     }),
     sessionPermission: {
       resolveInvocation: () => ({
@@ -706,8 +927,18 @@ export function createSubagentReplyTool(deps) {
         return errorResult("subagent_reply requires an active parent session", { errorCode: "SUBAGENT_PARENT_SESSION_REQUIRED" });
       }
 
+      const rawRoleId = textOrNull(params.role) || textOrNull(initialThread.roleId);
+      const roleResolution = resolveRoleForDispatch(deps, fallbackRoleRegistry, rawRoleId);
+      if ("errorCode" in roleResolution) {
+        return errorResult(roleResolution.message, {
+          errorCode: roleResolution.errorCode,
+          roleId: roleResolution.roleId,
+        });
+      }
+      const roleProfile = roleResolution.role;
+      const effectiveCwd = textOrNull(params.cwd) || textOrNull(initialThread.cwd) || parentCwd || null;
       const explicitAccess = params.access === "read" || params.access === "write" ? params.access : undefined;
-      const access = explicitAccess || initialThread.access || undefined;
+      const access = explicitAccess || roleProfile?.access || initialThread.access || undefined;
       const parentPermissionMode = deps.getSessionPermissionMode?.(parentSessionPath) || null;
       let toolAccess;
       try {
@@ -720,6 +951,27 @@ export function createSubagentReplyTool(deps) {
         }
         throw err;
       }
+      const explicitAnchor = textOrNull(params.anchor) || textOrNull(initialThread.anchorKey);
+      const anchorScheduler: AnchorQueueScheduler = deps.getAnchorQueueScheduler?.() || fallbackAnchorScheduler;
+      let resolvedAnchor: ResolvedAnchor | null = null;
+      if (roleProfile || explicitAnchor) {
+        resolvedAnchor = await resolveAnchorKey({
+          strategy: roleProfile?.anchorStrategy ?? "directory",
+          cwd: effectiveCwd,
+          anchor: explicitAnchor,
+          profileId: roleProfile?.profileId ?? null,
+          singletonKey: roleProfile?.singletonKey ?? null,
+          gitExec: deps.gitExec,
+        });
+      }
+      const effectiveModel =
+        (roleProfile?.backend.type === "builtin" ? roleProfile.backend.model : undefined)
+        || undefined;
+      const effectiveToolFilter = roleProfile?.toolFilter ?? toolAccess.customToolFilter;
+      const effectiveBuiltinFilter = roleProfile?.builtinFilter ?? toolAccess.builtinToolFilter;
+      const effectiveSystemPromptOverride = roleProfile?.systemPrompt || undefined;
+      const effectiveTimeoutMs = roleProfile?.timeoutMs ?? SUBAGENT_TIMEOUT_MS;
+      const approvalOpts = buildSubagentApprovalOptions(access, parentSessionPath);
       const runStore = deps.getSubagentRunStore?.();
       const hub = deps.getActivityHub?.();
       const registry = deps.getTaskRegistry?.();
@@ -728,7 +980,9 @@ export function createSubagentReplyTool(deps) {
       const taskTitle = extractTaskTitle(params.task);
       const taskSummary = taskTitle.length > 80 ? taskTitle.slice(0, 80) + "…" : taskTitle;
       const executorIdentity = resolveAgentIdentity(deps.listAgents, deps.currentAgentId, initialThread.agentId || undefined);
-      const queued = threadStore.isBusy?.(threadId) === true;
+      const queued =
+        threadStore.isBusy?.(threadId) === true
+        || (resolvedAnchor ? isAnchorCurrentlyBusy(anchorScheduler, resolvedAnchor.anchorKey) : false);
 
       store.defer(taskId, parentSessionInputForPath(deps, parentSessionPath), mergeExecutorMetadata({
         type: "subagent",
@@ -793,22 +1047,26 @@ export function createSubagentReplyTool(deps) {
           agentName: latest.agentName || null,
           label: latest.label || null,
           access: access || latest.access || null,
+          ...(roleProfile ? { roleId: roleProfile.id } : {}),
+          ...(resolvedAnchor ? { anchorKey: resolvedAnchor.anchorKey } : {}),
+          ...(effectiveCwd ? { cwd: effectiveCwd } : {}),
           summary: taskSummary,
         });
-        timeoutTimer = setTimeout(() => controller.abort(), SUBAGENT_TIMEOUT_MS);
+        timeoutTimer = setTimeout(() => controller.abort(), effectiveTimeoutMs);
         if (timeoutTimer.unref) timeoutTimer.unref();
-        return deps.executeIsolated(params.task, {
+        const isolatedOpts: Record<string, unknown> = {
           agentId: latest.agentId || undefined,
-          cwd: parentCwd || undefined,
+          cwd: effectiveCwd || undefined,
           parentSessionPath,
           emitEvents: true,
           persist: directPersistDir(deps),
           resumeSessionPath: latest.childSessionPath,
-          ...(toolAccess.customToolFilter ? { toolFilter: toolAccess.customToolFilter } : {}),
-          ...(toolAccess.builtinToolFilter ? { builtinFilter: toolAccess.builtinToolFilter } : {}),
+          ...(effectiveModel ? { model: effectiveModel } : {}),
+          ...(effectiveSystemPromptOverride ? { systemPromptOverride: effectiveSystemPromptOverride } : {}),
+          ...(effectiveToolFilter ? { toolFilter: effectiveToolFilter } : {}),
+          ...(effectiveBuiltinFilter ? { builtinFilter: effectiveBuiltinFilter } : {}),
           permissionMode: toolAccess.permissionMode,
-          approvalPolicy: "deny_on_prompt",
-          allowHumanApproval: false,
+          ...approvalOpts,
           subagentContext: true,
           subagentTaskId: taskId,
           subagentThreadId: threadId,
@@ -826,6 +1084,8 @@ export function createSubagentReplyTool(deps) {
               task.meta.threadKind = threadKind;
               task.meta.label = latest.label || null;
               task.meta.access = access || latest.access || null;
+              if (roleProfile) task.meta.roleId = roleProfile.id;
+              if (resolvedAnchor) task.meta.anchorKey = resolvedAnchor.anchorKey;
               mergeExecutorMetadata(task.meta, executorIdentity);
             }
             store._save?.();
@@ -854,13 +1114,50 @@ export function createSubagentReplyTool(deps) {
               agentName: latest.agentName || null,
               label: latest.label || null,
               access: access || latest.access || null,
+              ...(roleProfile ? { roleId: roleProfile.id } : {}),
+              ...(resolvedAnchor ? { anchorKey: resolvedAnchor.anchorKey } : {}),
+              ...(effectiveCwd ? { cwd: effectiveCwd } : {}),
               summary: taskSummary,
             });
           },
+        };
+        return executeViaBackendOrIsolated({
+          deps,
+          roleProfile,
+          prompt: params.task,
+          taskId,
+          anchorKey: resolvedAnchor?.anchorKey || "parallel",
+          cwd: effectiveCwd,
+          agentId: latest.agentId || undefined,
+          parentSessionId,
+          parentSessionPath,
+          approvalSessionPath: approvalOpts.approvalSessionPath || null,
+          signal: controller.signal,
+          timeoutMs: effectiveTimeoutMs,
+          isolatedOpts,
         });
       };
 
-      const runPromise = threadStore.runSerialized(threadId, executeExistingThread);
+      const runRaw = () => threadStore.runSerialized(threadId, executeExistingThread);
+      const runPromise = resolvedAnchor
+        ? anchorScheduler.schedule(
+            {
+              anchorKey: resolvedAnchor.anchorKey,
+              policy: resolvedAnchor.policy,
+              taskId,
+              label: initialThread.label || taskSummary || null,
+              role: roleProfile?.id || null,
+              ...(roleProfile?.maxConcurrency ? { maxConcurrency: roleProfile.maxConcurrency } : {}),
+              signal: controller.signal,
+              owner: {
+                sessionId: parentSessionId,
+                sessionPath: parentSessionPath,
+                agentId: initialThread.agentId || null,
+              },
+            },
+            () => runRaw(),
+          )
+        : runRaw();
       runPromise.then(result => {
         if (typeof result?.leafEntryId === "string" && result.leafEntryId.trim()) {
           runStore?.upsert?.(taskId, { childLeafEntryId: result.leafEntryId });
@@ -928,6 +1225,9 @@ export function createSubagentReplyTool(deps) {
           task: params.task,
           taskTitle,
           ...directThreadSnapshot(initialThread),
+          ...(roleProfile ? { roleId: roleProfile.id } : {}),
+          ...(resolvedAnchor ? { anchorKey: resolvedAnchor.anchorKey, anchorPolicy: resolvedAnchor.policy } : {}),
+          ...(queued ? { queued: true } : {}),
           sessionId: initialThread.childSessionId || sessionIdForPath(deps, initialThread.childSessionPath) || null,
           sessionPath: initialThread.childSessionPath || null,
           streamStatus: "running",

@@ -199,6 +199,7 @@
     "core/studio-mounts.ts",
     "core/subagent/anchor-queue-scheduler.ts",
     "core/subagent/anchor-resolver.ts",
+    "core/subagent/builtin-backend.ts",
     "core/subagent/execution-backend.ts",
     "core/subagent/index.ts",
     "core/subagent/role-profiles.ts",

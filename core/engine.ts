@@ -104,9 +104,12 @@ function resolveChannelsEnabledForToolAvailability(engine) {
 
 import { PreferencesManager } from "./preferences-manager.ts";
 import {
+  AnchorQueueScheduler,
+  BuiltinSubagentExecutionBackend,
+  SubagentBackendRegistry,
   SubagentRoleRegistry,
   type SubagentRoleProfile,
-} from "./subagent/role-profiles.ts";
+} from "./subagent/index.ts";
 import { InputDraftsStore } from "./input-drafts-store.ts";
 import { ModelManager } from "./model-manager.ts";
 import { SessionProjectCatalogStore } from "./session-project-catalog-store.ts";
@@ -283,6 +286,8 @@ export class HanaEngine {
   declare _computerHost: any;
   declare _computerProviders: any;
   declare _subagentRoleRegistry: SubagentRoleRegistry;
+  declare _anchorQueueScheduler: AnchorQueueScheduler;
+  declare _subagentBackendRegistry: SubagentBackendRegistry;
   declare _configCoord: any;
   declare _confirmStore: any;
   declare _coreExtensionFactories: any;
@@ -431,6 +436,13 @@ export class HanaEngine {
     this._subagentRoleRegistry = new SubagentRoleRegistry({
       customizations: this._prefs.getSubagentRoleCustomizations(),
     });
+    this._anchorQueueScheduler = new AnchorQueueScheduler();
+    this._subagentBackendRegistry = new SubagentBackendRegistry();
+    this._subagentBackendRegistry.register(
+      new BuiltinSubagentExecutionBackend({
+        executeIsolated: (prompt, opts) => this.executeIsolated(prompt, opts),
+      }),
+    );
     this._pluginPermissionLedger = new PluginPermissionLedger({
       preferencesManager: this._prefs,
       hanakoHome: this.hanakoHome,
@@ -1968,6 +1980,12 @@ export class HanaEngine {
   getSubagentRoleRegistry(): SubagentRoleRegistry {
     return this._subagentRoleRegistry;
   }
+  getAnchorQueueScheduler(): AnchorQueueScheduler {
+    return this._anchorQueueScheduler;
+  }
+  getSubagentBackendRegistry(): SubagentBackendRegistry {
+    return this._subagentBackendRegistry;
+  }
   saveSubagentRoleCustomizations(customizations: Record<string, SubagentRoleProfile>): void {
     this._prefs.setSubagentRoleCustomizations(customizations);
   }
@@ -2932,6 +2950,7 @@ export class HanaEngine {
       this._deferredResultCoordinator = null;
       this._loopAlarm?.dispose?.();
       this._loopController?.dispose?.();
+      await this._anchorQueueScheduler?.dispose?.();
       await this._agentMgr.disposeAll(this._sessionCoord);
       await this._sessionCoord.cleanupSession();
     } finally {

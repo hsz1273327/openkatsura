@@ -677,7 +677,7 @@
     ],
     "version": 3
   },
-  "payloadFingerprint": "sha256:5f9bb697e668fabac049947d2eda3d97f469d8c3eee85781cd643cef59fd0a95",
+  "payloadFingerprint": "sha256:c5f66f47a2549cd62a2d75444c33a6d6b138f3b882b9805fc22ccb3581ab3c76",
   "registry": [
     {
       "affectedByEpochMigration": true,
@@ -3092,8 +3092,8 @@
   ],
   "review": {
     "classification": "compatible",
-    "compatibilityReason": "Add optional subagent_roles preference map for customizable SubagentRoleProfile overrides (#38)",
-    "payloadFingerprint": "sha256:5f9bb697e668fabac049947d2eda3d97f469d8c3eee85781cd643cef59fd0a95"
+    "compatibilityReason": "Add optional roleId, anchorKey, and cwd fields to SubagentThreadStore records (#39)",
+    "payloadFingerprint": "sha256:c5f66f47a2549cd62a2d75444c33a6d6b138f3b882b9805fc22ccb3581ab3c76"
   },
   "schemas": [
     {
@@ -3175,7 +3175,7 @@
       "contract": "agent config and authored Markdown/image profile protocol",
       "kind": "directory-contract",
       "module": "core/agent-manager.ts",
-      "sourceHash": "sha256:077173fbec071cc4b86099c186392bb1e85340d689f4d75702130687473f737d",
+      "sourceHash": "sha256:ebade68c48e32cea23465be2da3761c2f1ca9e07970480997415cb13a3c8a5ce",
       "storeId": "agent-profile"
     },
     {
@@ -3507,7 +3507,7 @@
         {
           "contract": "core/session-coordinator.ts Hana metadata extensions",
           "module": "core/session-coordinator.ts",
-          "sourceHash": "sha256:88bf01d16fd5287f0fe3646784e7920b1e0706939c451e938f4c469a96ac8adc"
+          "sourceHash": "sha256:2c162067e63dce56f7d26491526f22d93b75c58d8d4e75723fb431ddfb1bd64c"
         },
         {
           "contract": "core/session-jsonl-file.ts repair contract",

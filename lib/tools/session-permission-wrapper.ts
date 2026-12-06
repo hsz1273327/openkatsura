@@ -436,18 +436,22 @@ function toStatus(action: any) {
 
 async function askForToolApproval(toolName: any, params: any, sessionPath: any, deps: any) {
   const confirmStore = deps.getConfirmStore?.() || deps.confirmStore || null;
-  if (!confirmStore || !sessionPath) {
+  const approvalTargetSessionPath =
+    typeof deps.approvalSessionPath === "string" && deps.approvalSessionPath.trim()
+      ? deps.approvalSessionPath.trim()
+      : sessionPath;
+  if (!confirmStore || !approvalTargetSessionPath) {
     return { allowed: false, status: "rejected", confirmId: "", reason: "confirmation-unavailable" };
   }
   const { confirmId, promise } = confirmStore.create(
     "tool_action_approval",
     { toolName, params },
-    sessionPath,
+    approvalTargetSessionPath,
   );
   deps.emitEvent?.({
     type: "session_confirmation",
     request: buildToolApprovalRequest(confirmId, toolName, params),
-  }, sessionPath);
+  }, approvalTargetSessionPath);
   const decision = await promise;
   const status = toStatus(decision?.action);
   return {
