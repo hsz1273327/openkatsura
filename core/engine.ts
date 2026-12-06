@@ -106,8 +106,10 @@ import { PreferencesManager } from "./preferences-manager.ts";
 import {
   AnchorQueueScheduler,
   BuiltinSubagentExecutionBackend,
+  HeadlessCliDriverRegistry,
   SubagentBackendRegistry,
   SubagentRoleRegistry,
+  registerSubagentBackendBusHandlers,
   type SubagentRoleProfile,
 } from "./subagent/index.ts";
 import { InputDraftsStore } from "./input-drafts-store.ts";
@@ -288,6 +290,8 @@ export class HanaEngine {
   declare _subagentRoleRegistry: SubagentRoleRegistry;
   declare _anchorQueueScheduler: AnchorQueueScheduler;
   declare _subagentBackendRegistry: SubagentBackendRegistry;
+  declare _headlessCliDriverRegistry: HeadlessCliDriverRegistry;
+  declare _subagentBackendBusCleanup: (() => void) | null;
   declare _configCoord: any;
   declare _confirmStore: any;
   declare _coreExtensionFactories: any;
@@ -438,6 +442,8 @@ export class HanaEngine {
     });
     this._anchorQueueScheduler = new AnchorQueueScheduler();
     this._subagentBackendRegistry = new SubagentBackendRegistry();
+    this._headlessCliDriverRegistry = new HeadlessCliDriverRegistry();
+    this._subagentBackendBusCleanup = null;
     this._subagentBackendRegistry.register(
       new BuiltinSubagentExecutionBackend({
         executeIsolated: (prompt, opts) => this.executeIsolated(prompt, opts),
@@ -1985,6 +1991,9 @@ export class HanaEngine {
   }
   getSubagentBackendRegistry(): SubagentBackendRegistry {
     return this._subagentBackendRegistry;
+  }
+  getHeadlessCliDriverRegistry(): HeadlessCliDriverRegistry {
+    return this._headlessCliDriverRegistry;
   }
   saveSubagentRoleCustomizations(customizations: Record<string, SubagentRoleProfile>): void {
     this._prefs.setSubagentRoleCustomizations(customizations);
@@ -3626,6 +3635,11 @@ export class HanaEngine {
     this._judgeBusCleanup?.();
     this._judgeBusCleanup = registerJudgeBusHandlers(bus, {
       getJudgeClient: () => this._judgeClient || null,
+    });
+    this._subagentBackendBusCleanup?.();
+    this._subagentBackendBusCleanup = registerSubagentBackendBusHandlers(bus, {
+      backendRegistry: this._subagentBackendRegistry,
+      driverRegistry: this._headlessCliDriverRegistry,
     });
   }
 

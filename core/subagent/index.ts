@@ -58,8 +58,41 @@ export type {
   BuiltinSubagentBackendOptions,
   ExecuteIsolatedFn,
 } from "./builtin-backend.ts";
+export {
+  DEFAULT_HEADLESS_CLI_TIMEOUT_MS,
+  DEFAULT_HEALTH_CHECK_TIMEOUT_MS,
+  HEADLESS_CLI_DRIVER_ERRORS,
+  HeadlessCliDriverError,
+  HeadlessCliDriverRegistry,
+  MAX_HEADLESS_CLI_TIMEOUT_MS,
+  MAX_HEALTH_CHECK_TIMEOUT_MS,
+  MIN_HEADLESS_CLI_TIMEOUT_MS,
+  MIN_HEALTH_CHECK_TIMEOUT_MS,
+  expandHeadlessCliArgs,
+  normalizeHeadlessCliDriverSpec,
+  resolveHeadlessCliEnv,
+} from "./headless-cli-driver.ts";
+export type {
+  HeadlessCliArgVars,
+  HeadlessCliCwdMode,
+  HeadlessCliDriverErrorCode,
+  HeadlessCliDriverInput,
+  HeadlessCliDriverSpec,
+  HeadlessCliHealthCheck,
+  HeadlessCliOutputParser,
+  HeadlessCliProbeResult,
+  HeadlessCliStdinMode,
+} from "./headless-cli-driver.ts";
+export {
+  registerSubagentBackendBusHandlers,
+} from "./backend-bus-handlers.ts";
+export type {
+  RegisterSubagentBackendBusOptions,
+  SubagentBackendBusEventBus,
+} from "./backend-bus-handlers.ts";
 export type {
   SubagentArtifactKind,
+  SubagentBackendDescriptor,
   SubagentBackendErrorCode,
   SubagentExecutionArtifact,
   SubagentExecutionBackend,

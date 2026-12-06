@@ -1966,6 +1966,17 @@ export class PluginManager {
 
     // 2. 清理静态贡献（文件约定加载的 tools、commands 等）
     this._cleanupPluginContributions(entry);
+
+    // 3. 通知宿主运行时清理该插件通过 EventBus 注册的资源（如 Subagent 执行后端）
+    try {
+      this._bus?.emit?.({
+        type: "plugin_unloaded",
+        pluginId,
+        pluginKey: entry.pluginKey,
+      }, null);
+    } catch (err) {
+      log.error(`"${pluginId}" plugin_unloaded emit error: ${(err as Error)?.message || err}`);
+    }
   }
 
   async unloadPlugin(pluginId, options: any = {}) {
