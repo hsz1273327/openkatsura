@@ -677,7 +677,7 @@
     ],
     "version": 3
   },
-  "payloadFingerprint": "sha256:16fcc53bf86cdab55356de69c28ce4b867fc0b876b9a15efa229fb5cccd703cc",
+  "payloadFingerprint": "sha256:5f9bb697e668fabac049947d2eda3d97f469d8c3eee85781cd643cef59fd0a95",
   "registry": [
     {
       "affectedByEpochMigration": true,
@@ -3092,8 +3092,8 @@
   ],
   "review": {
     "classification": "compatible",
-    "compatibilityReason": "Pass Computer Use executor context and systemPromptOverride through executeIsolated without altering persistence schemas.",
-    "payloadFingerprint": "sha256:16fcc53bf86cdab55356de69c28ce4b867fc0b876b9a15efa229fb5cccd703cc"
+    "compatibilityReason": "Add optional subagent_roles preference map for customizable SubagentRoleProfile overrides (#38)",
+    "payloadFingerprint": "sha256:5f9bb697e668fabac049947d2eda3d97f469d8c3eee85781cd643cef59fd0a95"
   },
   "schemas": [
     {
@@ -3661,7 +3661,7 @@
       "contract": "PreferencesManager defaults, coercion, and _dataVersion migration driver",
       "kind": "runtime-contract",
       "module": "core/preferences-manager.ts",
-      "sourceHash": "sha256:85eaa55e795473538f8f763526b019a31c259281937b0297009f3d1fa93971b2",
+      "sourceHash": "sha256:ccbb937aa4aa614d49b98c01b394ddafb09d3972d9c9de39a2b0711b3d6d6816",
       "storeId": "user-preferences"
     },
     {

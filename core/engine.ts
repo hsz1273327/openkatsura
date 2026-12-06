@@ -103,6 +103,10 @@ function resolveChannelsEnabledForToolAvailability(engine) {
 }
 
 import { PreferencesManager } from "./preferences-manager.ts";
+import {
+  SubagentRoleRegistry,
+  type SubagentRoleProfile,
+} from "./subagent/role-profiles.ts";
 import { InputDraftsStore } from "./input-drafts-store.ts";
 import { ModelManager } from "./model-manager.ts";
 import { SessionProjectCatalogStore } from "./session-project-catalog-store.ts";
@@ -278,6 +282,7 @@ export class HanaEngine {
   declare _computerExecutor: any;
   declare _computerHost: any;
   declare _computerProviders: any;
+  declare _subagentRoleRegistry: SubagentRoleRegistry;
   declare _configCoord: any;
   declare _confirmStore: any;
   declare _coreExtensionFactories: any;
@@ -423,6 +428,9 @@ export class HanaEngine {
 
     // ── Core managers ──
     this._prefs = new PreferencesManager({ userDir: this.userDir, agentsDir: this.agentsDir });
+    this._subagentRoleRegistry = new SubagentRoleRegistry({
+      customizations: this._prefs.getSubagentRoleCustomizations(),
+    });
     this._pluginPermissionLedger = new PluginPermissionLedger({
       preferencesManager: this._prefs,
       hanakoHome: this.hanakoHome,
@@ -1957,6 +1965,12 @@ export class HanaEngine {
   }
   approveComputerUseApp(approval) { return this._prefs.approveComputerUseApp(approval); }
   revokeComputerUseApp(approval) { return this._prefs.revokeComputerUseApp(approval); }
+  getSubagentRoleRegistry(): SubagentRoleRegistry {
+    return this._subagentRoleRegistry;
+  }
+  saveSubagentRoleCustomizations(customizations: Record<string, SubagentRoleProfile>): void {
+    this._prefs.setSubagentRoleCustomizations(customizations);
+  }
   resolveVisionConfig() {
     if (!this.isVisionAuxiliaryEnabled()) return null;
     const ref = this.getSharedModels()?.vision || null;

@@ -28,3 +28,37 @@ export type {
   ResolveAnchorOptions,
   ResolvedAnchor,
 } from "./anchor-resolver.ts";
+export {
+  BUILTIN_SUBAGENT_ROLE_IDS,
+  SUBAGENT_ROLE_ERRORS,
+  SubagentRoleError,
+  SubagentRoleRegistry,
+  getBuiltinSubagentRoleProfiles,
+  normalizeSubagentRoleProfile,
+} from "./role-profiles.ts";
+export type {
+  BuiltinSubagentRoleId,
+  SubagentRoleAccess,
+  SubagentRoleBackend,
+  SubagentRoleErrorCode,
+  SubagentRoleProfile,
+  SubagentRoleProfileInput,
+  SubagentRoleRegistryOptions,
+} from "./role-profiles.ts";
+export {
+  SUBAGENT_BACKEND_ERRORS,
+  SubagentBackendError,
+  SubagentBackendRegistry,
+} from "./execution-backend.ts";
+export type {
+  SubagentArtifactKind,
+  SubagentBackendErrorCode,
+  SubagentExecutionArtifact,
+  SubagentExecutionBackend,
+  SubagentExecutionInput,
+  SubagentExecutionResult,
+  SubagentExecutionStatus,
+  SubagentExecutionUsage,
+  SubagentProgressEvent,
+  SubagentProgressListener,
+} from "./execution-backend.ts";

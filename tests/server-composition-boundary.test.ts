@@ -81,6 +81,7 @@ const PRE_REFACTOR_MOUNT_CALLS = Object.freeze([
   '"/api" :: createSkillsRoute',
   '"/api" :: createSpeechRecognitionRoute',
   '"/api" :: createStudioWorkspacesRoute',
+  '"/api" :: createSubagentRolesRoute',
   '"/api" :: createUploadRoute',
   '"/api" :: createUsageRoute',
   '"/api" :: createWebAuthRoute',

@@ -13,6 +13,10 @@ import {
   revokeComputerUseApp,
 } from "./computer-use/settings.ts";
 import {
+  SubagentRoleRegistry,
+  type SubagentRoleProfile,
+} from "./subagent/role-profiles.ts";
+import {
   normalizeAutomationPermissionMode,
   normalizeBridgePermissionMode,
   normalizeSessionPermissionMode,
@@ -499,6 +503,37 @@ export class PreferencesManager {
     prefs.computer_use = revokeComputerUseApp(prefs.computer_use || {}, approval);
     this.savePreferences(prefs);
     return prefs.computer_use;
+  }
+
+  /** 读取自定义 Subagent 角色覆盖配置（全局） */
+  getSubagentRoleCustomizations(): Record<string, SubagentRoleProfile> {
+    const raw = this._cache.subagent_roles;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      return Object.create(null);
+    }
+    const registry = new SubagentRoleRegistry({ customizations: raw });
+    return registry.exportCustomizations();
+  }
+
+  /** 写入自定义 Subagent 角色覆盖配置（全局）。为空对象时清理字段。 */
+  setSubagentRoleCustomizations(
+    customizations: Record<string, unknown> | null | undefined,
+  ): Record<string, SubagentRoleProfile> {
+    const registry = new SubagentRoleRegistry({
+      customizations:
+        customizations && typeof customizations === "object" && !Array.isArray(customizations)
+          ? customizations
+          : null,
+    });
+    const normalized = registry.exportCustomizations();
+    const prefs = this._mutableCopy();
+    if (Object.keys(normalized).length === 0) {
+      delete prefs.subagent_roles;
+    } else {
+      prefs.subagent_roles = { ...normalized };
+    }
+    this.savePreferences(prefs);
+    return normalized;
   }
 
   /** 读取技能安装配置（全局，跨 agent） */
