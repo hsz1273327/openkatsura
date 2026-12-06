@@ -8,6 +8,7 @@ import { SelectWidget, type SelectOption } from '@/ui';
 import { SettingsRow } from '../components/SettingsRow';
 import { SettingsSection } from '../components/SettingsSection';
 import { ComputerUseSection } from './ComputerUseSection';
+import { SubagentRolesSection } from './SubagentRolesSection';
 import {
   COMPACTION_MODE_EXPERIMENT_ID,
   COMPACTION_MODES,
@@ -417,6 +418,7 @@ export function ExperimentsTab() {
   return (
     <>
       <ComputerUseSection />
+      <SubagentRolesSection />
       {!loading && sessionExperiments.length > 0 && (
         <SettingsSection
           title={t('settings.experiments.compactionTitle')}

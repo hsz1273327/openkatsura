@@ -445,7 +445,9 @@
       },
       "empty": "一致する項目はありません",
       "singleAgent": "1 回のターンで招待できる Agent レビュアーは 1 人です"
-    }
+    },
+    "sessionModeLightweight": "ライトウェイトモード",
+    "sessionModeEngineering": "エンジニアリングモード"
   },
   "agentReview": {
     "running": "この Session をレビュー中",
@@ -2508,6 +2510,35 @@
       "dropOrClick": "キャラクターカードをドロップするか、クリックして開く",
       "readFailed": "キャラクターカードの読み込みに失敗しました",
       "importFailed": "キャラクターカードのインポートに失敗しました"
+    },
+    "subagentRoles": {
+      "title": "サブエージェントロールとアンカーキュー",
+      "description": "カスタマイズ可能なサブエージェントロールを管理し、アンカーごとの実行キューをリアルタイムに確認します。",
+      "addRole": "ロールを追加",
+      "resetAll": "すべてリセット",
+      "edit": "編集",
+      "delete": "削除",
+      "reset": "リセット",
+      "save": "保存",
+      "cancel": "キャンセル",
+      "loading": "サブエージェントロールを読み込み中...",
+      "builtinBadge": "組み込み",
+      "customBadge": "カスタム",
+      "fieldId": "ロール ID",
+      "fieldName": "表示名",
+      "fieldAccess": "権限レベル",
+      "fieldAnchorStrategy": "アンカー戦略",
+      "fieldModel": "モデル上書き（任意）",
+      "fieldDescription": "説明",
+      "fieldSystemPrompt": "システムプロンプト",
+      "fieldEnabled": "有効",
+      "validationRequired": "ロール ID、表示名、システムプロンプトは必須です。",
+      "saveFailed": "サブエージェントロールの保存に失敗しました。",
+      "queueSummary": "アンカーキュー：実行中 {{active}} · 待機中 {{waiting}}",
+      "refreshQueues": "キューを更新",
+      "queueEmpty": "現在実行中または待機中のアンカータスクはありません。",
+      "queueActive": "実行中 {{count}}",
+      "queueWaiting": "待機中 {{count}}"
     }
   },
   "onboarding": {

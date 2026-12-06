@@ -445,7 +445,9 @@
       },
       "empty": "沒有符合項目",
       "singleAgent": "每個回合暫時只能邀請一位助手審閱"
-    }
+    },
+    "sessionModeLightweight": "輕量對話模式",
+    "sessionModeEngineering": "工程協調模式"
   },
   "agentReview": {
     "running": "正在審閱目前對話",
@@ -2508,6 +2510,35 @@
       "dropOrClick": "拖入角色卡或点击打开",
       "readFailed": "角色卡读取失败",
       "importFailed": "角色卡导入失败"
+    },
+    "subagentRoles": {
+      "title": "子代理角色與錨點佇列",
+      "description": "管理可自訂的子代理角色設定，並即時檢視各資源錨點的 FIFO 排隊狀態。",
+      "addRole": "新增角色",
+      "resetAll": "全部重設",
+      "edit": "編輯",
+      "delete": "刪除",
+      "reset": "重設",
+      "save": "儲存",
+      "cancel": "取消",
+      "loading": "正在載入子代理角色...",
+      "builtinBadge": "內建",
+      "customBadge": "自訂",
+      "fieldId": "角色 ID",
+      "fieldName": "顯示名稱",
+      "fieldAccess": "權限層級",
+      "fieldAnchorStrategy": "錨點策略",
+      "fieldModel": "模型覆寫（選填）",
+      "fieldDescription": "描述",
+      "fieldSystemPrompt": "系統提示詞",
+      "fieldEnabled": "啟用",
+      "validationRequired": "角色 ID、顯示名稱與系統提示詞為必填項目。",
+      "saveFailed": "儲存子代理角色失敗。",
+      "queueSummary": "即時錨點佇列：{{active}} 執行中 · {{waiting}} 排隊中",
+      "refreshQueues": "重新整理佇列",
+      "queueEmpty": "目前沒有執行中或排隊中的錨點任務。",
+      "queueActive": "{{count}} 執行中",
+      "queueWaiting": "{{count}} 排隊中"
     }
   },
   "onboarding": {
