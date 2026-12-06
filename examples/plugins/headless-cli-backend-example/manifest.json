@@ -1,0 +1,41 @@
+{
+  "manifestVersion": "1.1",
+  "id": "headless-cli-backend-example",
+  "name": "Headless CLI Backend Example",
+  "version": "0.1.0",
+  "description": "Runnable Plugin Protocol 1.1 template showing how to register a custom headless CLI execution backend for OpenKatsura Subagent roles.",
+  "entry": "index.js",
+  "execution": "in-process",
+  "capabilities": [
+    "app/subagent.backend",
+    "app/process.spawn"
+  ],
+  "activation": {
+    "mode": "on-startup"
+  },
+  "contributes": {
+    "settings": {
+      "title": {
+        "en": "Example CLI Backend",
+        "zh": "示例无头 CLI 后端"
+      },
+      "schema": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "string",
+            "title": "Executable Path",
+            "description": "Override the CLI executable (defaults to current Node binary running mock-cli.mjs)."
+          },
+          "timeoutMs": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 3600000,
+            "default": 120000,
+            "title": "Timeout (ms)"
+          }
+        }
+      }
+    }
+  }
+}

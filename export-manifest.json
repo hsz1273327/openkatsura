@@ -202,6 +202,7 @@
     "core/subagent/anchor-resolver.ts",
     "core/subagent/backend-bus-handlers.ts",
     "core/subagent/builtin-backend.ts",
+    "core/subagent/cli-backend.ts",
     "core/subagent/execution-backend.ts",
     "core/subagent/headless-cli-driver.ts",
     "core/subagent/index.ts",

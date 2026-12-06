@@ -1,0 +1,45 @@
+{
+  "manifestVersion": "1.1",
+  "id": "headless-cli-opencode",
+  "name": "OpenCode CLI Backend (opencode)",
+  "version": "0.1.0",
+  "description": "Registers the OpenCode headless CLI (opencode) as a Subagent execution backend.",
+  "entry": "index.js",
+  "execution": "in-process",
+  "capabilities": [
+    "app/subagent.backend",
+    "app/process.spawn"
+  ],
+  "activation": {
+    "mode": "on-startup"
+  },
+  "contributes": {
+    "settings": {
+      "title": {
+        "en": "OpenCode CLI (opencode)",
+        "zh": "OpenCode 无头 CLI (opencode)"
+      },
+      "schema": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "string",
+            "default": "opencode",
+            "title": "opencode Executable"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model Override"
+          },
+          "timeoutMs": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 3600000,
+            "default": 600000,
+            "title": "Timeout (ms)"
+          }
+        }
+      }
+    }
+  }
+}
