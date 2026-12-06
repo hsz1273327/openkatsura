@@ -30,6 +30,11 @@ import {
 } from "../shared/model-capabilities.ts";
 import { validateProviderRuntime } from "./media-runtime-contract.ts";
 import { capabilityKey, inferMediaProtocolId } from "./media-protocols.ts";
+import {
+  extractProviderModalities,
+  normalizeProviderClass,
+  normalizeProviderRuntimePolicy,
+} from "./provider-types.ts";
 import { ProviderCatalogStore } from "./provider-catalog.ts";
 import {
   LocalProviderPluginStore,
@@ -599,6 +604,14 @@ export class ProviderRegistry {
   register(plugin) {
     if (!plugin?.id) throw new Error("ProviderPlugin must have an id");
     validateProviderRuntime(plugin.runtime);
+    const providerClass = normalizeProviderClass(plugin.providerClass, {
+      runtime: plugin.runtime,
+      baseUrl: plugin.defaultBaseUrl,
+      authType: plugin.authType,
+    });
+    if (plugin.runtimePolicy !== undefined) {
+      normalizeProviderRuntimePolicy(plugin.runtimePolicy, providerClass);
+    }
     this._plugins.set(plugin.id, plugin);
     // 让 reload() 在下次调用时重新合并
     this._entries.delete(plugin.id);
@@ -606,6 +619,37 @@ export class ProviderRegistry {
 
   registerProviderContribution(plugin) {
     this.register(plugin);
+  }
+
+  unregisterProviderContribution(providerId, options: { pluginId?: string | null } = {}) {
+    const id = typeof providerId === "string" ? providerId.trim() : "";
+    if (!id) return false;
+    const existing = this._plugins.get(id);
+    if (!existing) return false;
+    if (this._isBuiltinPlugin(id, existing)) return false;
+    const ownerPluginId = existing._pluginId || existing.source?.pluginId || null;
+    if (options.pluginId && ownerPluginId !== options.pluginId) {
+      return false;
+    }
+    this._plugins.delete(id);
+    this._entries.delete(id);
+    return true;
+  }
+
+  unregisterProviderContributionsByPlugin(pluginId) {
+    const normalized = typeof pluginId === "string" ? pluginId.trim() : "";
+    if (!normalized) return [];
+    const removed: string[] = [];
+    for (const [id, plugin] of [...this._plugins.entries()]) {
+      if (this._isBuiltinPlugin(id, plugin)) continue;
+      const ownerPluginId = plugin._pluginId || plugin.source?.pluginId || null;
+      if (ownerPluginId === normalized) {
+        this._plugins.delete(id);
+        this._entries.delete(id);
+        removed.push(id);
+      }
+    }
+    return removed;
   }
 
   /**
@@ -909,20 +953,33 @@ export class ProviderRegistry {
    */
   _merge(plugin, userConfig, isBuiltin) {
     const runtime = plugin.runtime ? validateProviderRuntime(plugin.runtime) : null;
+    const resolvedAuthType = normalizeProviderAuthType(userConfig.auth_type || plugin.authType);
+    const resolvedBaseUrl = userConfig.base_url || plugin.defaultBaseUrl;
+    const providerClass = normalizeProviderClass(
+      userConfig.provider_class ?? userConfig.providerClass ?? plugin.providerClass,
+      { runtime, baseUrl: resolvedBaseUrl, authType: resolvedAuthType },
+    );
+    const runtimePolicy = normalizeProviderRuntimePolicy(
+      userConfig.runtime_policy ?? userConfig.runtimePolicy ?? plugin.runtimePolicy,
+      providerClass,
+    );
     const entry: any = {
       id: plugin.id,
       displayName: userConfig.display_name || plugin.displayName,
-      authType: normalizeProviderAuthType(userConfig.auth_type || plugin.authType),
-      baseUrl: userConfig.base_url || plugin.defaultBaseUrl,
+      authType: resolvedAuthType,
+      baseUrl: resolvedBaseUrl,
       api: userConfig.api || plugin.defaultApi,
       headers: normalizeProviderHeaders(userConfig.headers || plugin.headers),
       authJsonKey: plugin.authJsonKey || plugin.id,
       isBuiltin,
       source: normalizeProviderSource(plugin, isBuiltin),
+      providerClass,
+      runtimePolicy,
       ...(runtime ? { runtime } : {}),
     };
     assertAllowedOAuthHttpBaseUrl(entry.id, entry.baseUrl, runtime);
     entry.capabilities = normalizeCapabilities(plugin, entry);
+    entry.modalities = extractProviderModalities(entry.capabilities);
     return entry;
   }
 
