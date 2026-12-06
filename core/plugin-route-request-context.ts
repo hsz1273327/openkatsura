@@ -134,7 +134,11 @@ export function createPluginRouteRequestContext({
     if (type === "bridge:register-provider" || type === "bridge:unregister-provider") {
       return PLUGIN_CAPABILITY_1_1.BRIDGE_PROVIDE;
     }
-    if (type === "subagent:register-backend" || type === "subagent:unregister-backend") {
+    if (
+      type === "subagent:register-backend"
+      || type === "subagent:unregister-backend"
+      || type === "subagent:list-backends"
+    ) {
       return PLUGIN_CAPABILITY_1_1.SUBAGENT_BACKEND;
     }
     if (type === "session:send") {

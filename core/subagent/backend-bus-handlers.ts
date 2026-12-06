@@ -5,6 +5,7 @@ import type {
 } from "./execution-backend.ts";
 import {
   HeadlessCliDriverRegistry,
+  normalizeHeadlessCliDriverSpec,
   type HeadlessCliDriverSpec,
 } from "./headless-cli-driver.ts";
 
@@ -30,6 +31,22 @@ export interface RegisterSubagentBackendBusOptions {
 function getCallerPluginId(requestContext: { caller?: { pluginId?: string } | null } | null | undefined): string | null {
   const raw = requestContext?.caller?.pluginId;
   return typeof raw === "string" && raw.trim() ? raw.trim() : null;
+}
+
+function ownerLabel(pluginId: string | null | undefined): string {
+  return pluginId ? `plugin "${pluginId}"` : "host";
+}
+
+function assertPluginOwnership(
+  existingPluginId: string | null | undefined,
+  callerPluginId: string | null,
+  label: string,
+): string | null {
+  if (!callerPluginId) return null; // Host calls are authoritative.
+  if (existingPluginId !== callerPluginId) {
+    return `${label} is owned by ${ownerLabel(existingPluginId)} and cannot be modified by plugin "${callerPluginId}".`;
+  }
+  return null;
 }
 
 function attachPluginOwner(
@@ -80,69 +97,134 @@ export function registerSubagentBackendBusHandlers(
             return { ok: false, error: 'Cannot register or override the built-in "builtin" subagent backend.' };
           }
           const ownedBackend = attachPluginOwner(customBackend, callerPluginId);
-          const existing = backendRegistry.get(ownedBackend.id);
-          if (existing) {
+          const prevBackend = backendRegistry.get(ownedBackend.id);
+          if (prevBackend) {
             if (!replace) {
               return { ok: false, error: `SubagentExecutionBackend "${ownedBackend.id}" is already registered.` };
             }
-            if (existing.pluginId && callerPluginId && existing.pluginId !== callerPluginId) {
-              return {
-                ok: false,
-                error: `SubagentExecutionBackend "${ownedBackend.id}" is owned by plugin "${existing.pluginId}".`,
-              };
-            }
-            backendRegistry.unregister(ownedBackend.id);
+            const ownershipError = assertPluginOwnership(
+              prevBackend.pluginId,
+              callerPluginId,
+              `SubagentExecutionBackend "${ownedBackend.id}"`,
+            );
+            if (ownershipError) return { ok: false, error: ownershipError };
           }
-          let registeredDriver: HeadlessCliDriverSpec | null = null;
+
+          // Validate driver spec upfront before mutating either registry.
+          let validatedDriver: HeadlessCliDriverSpec | null = null;
+          let prevDriver: HeadlessCliDriverSpec | null = null;
           if (rawDriver) {
-            registeredDriver = driverRegistry.register(rawDriver, {
-              pluginId: callerPluginId,
-              replace,
-            });
+            validatedDriver = normalizeHeadlessCliDriverSpec(rawDriver, { pluginId: callerPluginId });
+            prevDriver = driverRegistry.get(validatedDriver.id);
+            if (prevDriver) {
+              if (!replace) {
+                return { ok: false, error: `HeadlessCliDriver "${validatedDriver.id}" is already registered.` };
+              }
+              const ownershipError = assertPluginOwnership(
+                prevDriver.pluginId,
+                callerPluginId,
+                `HeadlessCliDriver "${validatedDriver.id}"`,
+              );
+              if (ownershipError) return { ok: false, error: ownershipError };
+            }
           }
-          backendRegistry.register(ownedBackend);
+
+          // Mutate atomically with rollback on failure.
+          let driverCommitted = false;
+          let backendRemoved = false;
+          try {
+            if (validatedDriver) {
+              driverRegistry.register(validatedDriver, { pluginId: callerPluginId, replace });
+              driverCommitted = true;
+            }
+            if (prevBackend) {
+              backendRegistry.unregister(ownedBackend.id);
+              backendRemoved = true;
+            }
+            backendRegistry.register(ownedBackend);
+          } catch (err) {
+            if (backendRemoved && prevBackend) {
+              try { backendRegistry.register(prevBackend); } catch { /* best-effort rollback */ }
+            }
+            if (driverCommitted && validatedDriver) {
+              driverRegistry.unregister(validatedDriver.id);
+              if (prevDriver) {
+                try { driverRegistry.register(prevDriver, { pluginId: prevDriver.pluginId ?? null }); } catch { /* best-effort rollback */ }
+              }
+            }
+            throw err;
+          }
+
           log.log(`subagent backend registered: ${ownedBackend.id} (plugin=${callerPluginId ?? "host"})`);
           return {
             ok: true,
             id: ownedBackend.id,
-            driverId: ownedBackend.driverId ?? registeredDriver?.id ?? null,
+            driverId: ownedBackend.driverId ?? validatedDriver?.id ?? null,
           };
         }
 
-        const spec = driverRegistry.register(rawDriver!, {
-          pluginId: callerPluginId,
-          replace,
-        });
-
-        if (typeof createCliBackend === "function") {
-          const backend = attachPluginOwner(createCliBackend(spec), callerPluginId);
-          const existing = backendRegistry.get(backend.id);
-          if (existing) {
-            if (!replace) {
-              driverRegistry.unregister(spec.id);
-              return { ok: false, error: `SubagentExecutionBackend "${backend.id}" is already registered.` };
-            }
-            if (existing.pluginId && callerPluginId && existing.pluginId !== callerPluginId) {
-              driverRegistry.unregister(spec.id);
-              return {
-                ok: false,
-                error: `SubagentExecutionBackend "${backend.id}" is owned by plugin "${existing.pluginId}".`,
-              };
-            }
-            backendRegistry.unregister(backend.id);
-          }
-          try {
-            backendRegistry.register(backend);
-          } catch (err) {
-            driverRegistry.unregister(spec.id);
-            throw err;
-          }
-          log.log(`headless CLI driver + backend registered: ${spec.id} (plugin=${callerPluginId ?? "host"})`);
-          return { ok: true, id: backend.id, driverId: spec.id, driver: spec };
+        if (typeof createCliBackend !== "function") {
+          return {
+            ok: false,
+            error: "Driver-only registration requires a configured CLI backend factory (createCliBackend).",
+          };
         }
 
-        log.log(`headless CLI driver registered: ${spec.id} (plugin=${callerPluginId ?? "host"})`);
-        return { ok: true, id: `cli:${spec.id}`, driverId: spec.id, driver: spec };
+        const spec = normalizeHeadlessCliDriverSpec(rawDriver!, { pluginId: callerPluginId });
+        const prevDriver = driverRegistry.get(spec.id);
+        if (prevDriver) {
+          if (!replace) {
+            return { ok: false, error: `HeadlessCliDriver "${spec.id}" is already registered.` };
+          }
+          const ownershipError = assertPluginOwnership(
+            prevDriver.pluginId,
+            callerPluginId,
+            `HeadlessCliDriver "${spec.id}"`,
+          );
+          if (ownershipError) return { ok: false, error: ownershipError };
+        }
+
+        const backend = attachPluginOwner(createCliBackend(spec), callerPluginId);
+        const prevBackend = backendRegistry.get(backend.id);
+        if (prevBackend) {
+          if (!replace) {
+            return { ok: false, error: `SubagentExecutionBackend "${backend.id}" is already registered.` };
+          }
+          const ownershipError = assertPluginOwnership(
+            prevBackend.pluginId,
+            callerPluginId,
+            `SubagentExecutionBackend "${backend.id}"`,
+          );
+          if (ownershipError) return { ok: false, error: ownershipError };
+        }
+
+        let driverCommitted = false;
+        let backendRemoved = false;
+        try {
+          const registeredSpec = driverRegistry.register(spec, {
+            pluginId: callerPluginId,
+            replace,
+          });
+          driverCommitted = true;
+          if (prevBackend) {
+            backendRegistry.unregister(backend.id);
+            backendRemoved = true;
+          }
+          backendRegistry.register(backend);
+          log.log(`headless CLI driver + backend registered: ${registeredSpec.id} (plugin=${callerPluginId ?? "host"})`);
+          return { ok: true, id: backend.id, driverId: registeredSpec.id, driver: registeredSpec };
+        } catch (err) {
+          if (backendRemoved && prevBackend) {
+            try { backendRegistry.register(prevBackend); } catch { /* best-effort rollback */ }
+          }
+          if (driverCommitted) {
+            driverRegistry.unregister(spec.id);
+            if (prevDriver) {
+              try { driverRegistry.register(prevDriver, { pluginId: prevDriver.pluginId ?? null }); } catch { /* best-effort rollback */ }
+            }
+          }
+          throw err;
+        }
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         return { ok: false, error: message };
@@ -173,20 +255,24 @@ export function registerSubagentBackendBusHandlers(
 
         const targetDriverId = rawDriverId || (targetId.startsWith("cli:") ? targetId.slice(4) : targetId);
         const existingDriver = driverRegistry.get(targetDriverId);
-        if (existingDriver?.pluginId && callerPluginId && existingDriver.pluginId !== callerPluginId) {
-          return {
-            ok: false,
-            error: `HeadlessCliDriver "${targetDriverId}" is owned by plugin "${existingDriver.pluginId}".`,
-          };
+        if (existingDriver) {
+          const ownershipError = assertPluginOwnership(
+            existingDriver.pluginId,
+            callerPluginId,
+            `HeadlessCliDriver "${targetDriverId}"`,
+          );
+          if (ownershipError) return { ok: false, error: ownershipError };
         }
 
         for (const bid of candidateBackendIds) {
           const existingBackend = backendRegistry.get(bid);
-          if (existingBackend?.pluginId && callerPluginId && existingBackend.pluginId !== callerPluginId) {
-            return {
-              ok: false,
-              error: `SubagentExecutionBackend "${bid}" is owned by plugin "${existingBackend.pluginId}".`,
-            };
+          if (existingBackend) {
+            const ownershipError = assertPluginOwnership(
+              existingBackend.pluginId,
+              callerPluginId,
+              `SubagentExecutionBackend "${bid}"`,
+            );
+            if (ownershipError) return { ok: false, error: ownershipError };
           }
         }
 

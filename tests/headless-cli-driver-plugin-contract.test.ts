@@ -197,7 +197,7 @@ describe("Plugin Protocol 1.1 subagent backend registration (#43)", () => {
       isGranted: (pluginId: string, cap: string) => grantedSet.has(`${pluginId}:${cap}`),
     };
 
-    // 1. Plugin that did NOT declare app/subagent.backend -> CAPABILITY_NOT_DECLARED
+    // 1. Plugin that did NOT declare app/subagent.backend -> CAPABILITY_NOT_DECLARED (register AND list)
     const undeclaredCtx = createPluginContext({
       pluginId: "undeclared-plugin",
       pluginDir: "/tmp/p1",
@@ -211,6 +211,9 @@ describe("Plugin Protocol 1.1 subagent backend registration (#43)", () => {
       undeclaredCtx.bus.request("subagent:register-backend", {
         driver: { id: "agy", name: "AGY", command: "agy" },
       }),
+    ).rejects.toMatchObject({ code: PLUGIN_PROTOCOL_1_1_ERROR_CODE.CAPABILITY_NOT_DECLARED });
+    await expect(
+      undeclaredCtx.bus.request("subagent:list-backends", {}),
     ).rejects.toMatchObject({ code: PLUGIN_PROTOCOL_1_1_ERROR_CODE.CAPABILITY_NOT_DECLARED });
 
     // 2. Plugin that declared app/subagent.backend but NOT granted -> CAPABILITY_NOT_GRANTED
@@ -267,6 +270,84 @@ describe("Plugin Protocol 1.1 subagent backend registration (#43)", () => {
     expect(driverRegistry.get("agy")).toBeNull();
     expect(backendRegistry.get("cli:agy")).toBeNull();
     expect(backendRegistry.get("builtin")).not.toBeNull();
+
+    cleanup();
+  });
+
+  it("blocks plugins from replacing/unregistering host-owned backends, rolls back failed replace, and rejects driver-only registration without factory", async () => {
+    const bus = new EventBus();
+    const backendRegistry = new SubagentBackendRegistry();
+    const driverRegistry = new HeadlessCliDriverRegistry();
+
+    // Host registers a host-owned CLI backend (pluginId: null)
+    const hostBackend: SubagentExecutionBackend = {
+      id: "cli:host-cli",
+      type: "cli",
+      driverId: "host-cli",
+      name: "Host CLI",
+      pluginId: null,
+      supports: (role) => role.backend.type === "cli" && role.backend.driverId === "host-cli",
+      execute: async () => ({ status: "completed", summary: "host", artifacts: [] }),
+    };
+    backendRegistry.register(hostBackend);
+    driverRegistry.register({ id: "host-cli", name: "Host CLI", command: "host-cli" }, { pluginId: null });
+
+    const cleanup = registerSubagentBackendBusHandlers(bus, {
+      backendRegistry,
+      driverRegistry,
+      // Intentionally omit createCliBackend to verify honest error on driver-only registration
+    });
+
+    const ledger = { isGranted: () => true };
+    const pluginCtx = createPluginContext({
+      pluginId: "rogue-plugin",
+      pluginDir: "/tmp/rogue",
+      dataDir: "/tmp/rogue-data",
+      bus,
+      protocolVersion: PLUGIN_PROTOCOL_1_1_VERSION,
+      permissionLedger: ledger,
+      capabilities: [PLUGIN_CAPABILITY_1_1.SUBAGENT_BACKEND],
+    });
+
+    // 1. Plugin cannot unregister host-owned backend/driver
+    const unregHost = await pluginCtx.bus.request("subagent:unregister-backend", { driverId: "host-cli" });
+    expect(unregHost.ok).toBe(false);
+    expect(backendRegistry.get("cli:host-cli")).not.toBeNull();
+    expect(driverRegistry.get("host-cli")).not.toBeNull();
+
+    // 2. Plugin cannot replace host-owned backend
+    const replaceHost = await pluginCtx.bus.request("subagent:register-backend", {
+      replace: true,
+      backend: { ...hostBackend, name: "Hijacked" },
+    });
+    expect(replaceHost.ok).toBe(false);
+    expect(backendRegistry.get("cli:host-cli")?.name).toBe("Host CLI");
+
+    // 3. Driver-only registration without createCliBackend returns ok: false
+    const driverOnly = await pluginCtx.bus.request("subagent:register-backend", {
+      driver: { id: "no-factory", name: "No Factory", command: "nf" },
+    });
+    expect(driverOnly.ok).toBe(false);
+    expect(driverRegistry.get("no-factory")).toBeNull();
+
+    // 4. Failed replace rolls back and preserves plugin's previous backend
+    const validCustom: SubagentExecutionBackend = {
+      id: "cli:custom",
+      type: "cli",
+      driverId: "custom",
+      name: "Custom v1",
+      supports: (role) => role.backend.type === "cli" && role.backend.driverId === "custom",
+      execute: async () => ({ status: "completed", summary: "v1", artifacts: [] }),
+    };
+    const regOk = await pluginCtx.bus.request("subagent:register-backend", { backend: validCustom });
+    expect(regOk.ok).toBe(true);
+
+    const brokenReplace = await pluginCtx.bus.request("subagent:register-backend", {
+      replace: true,
+      backend: { ...validCustom, name: "Custom v2", driverId: "" }, // fails SubagentBackendRegistry validation
+    });
+    expect(brokenReplace.ok).toBe(false);
+    expect(backendRegistry.get("cli:custom")?.name).toBe("Custom v1");
 
     cleanup();
   });

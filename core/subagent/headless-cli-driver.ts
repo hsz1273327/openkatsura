@@ -439,11 +439,11 @@ export class HeadlessCliDriverRegistry {
           { id: spec.id, existingPluginId: existing.pluginId ?? null },
         );
       }
-      if (existing.pluginId && spec.pluginId && existing.pluginId !== spec.pluginId) {
+      if (spec.pluginId && existing.pluginId !== spec.pluginId) {
         throw new HeadlessCliDriverError(
           HEADLESS_CLI_DRIVER_ERRORS.DUPLICATE_DRIVER,
-          `HeadlessCliDriver "${spec.id}" is owned by plugin "${existing.pluginId}" and cannot be overwritten by "${spec.pluginId}".`,
-          { id: spec.id, existingPluginId: existing.pluginId, pluginId: spec.pluginId },
+          `HeadlessCliDriver "${spec.id}" is owned by ${existing.pluginId ? `plugin "${existing.pluginId}"` : "host"} and cannot be overwritten by "${spec.pluginId}".`,
+          { id: spec.id, existingPluginId: existing.pluginId ?? null, pluginId: spec.pluginId },
         );
       }
     }
