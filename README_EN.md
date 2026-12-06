@@ -181,3 +181,4 @@ See [Contributing](CONTRIBUTING.md) for details.
 - [Plugin Development](PLUGINS.md)
 - [Contributing](CONTRIBUTING.md)
 - [Computer Use Guide (Linux & Queued Architecture)](docs/COMPUTER_USE_GUIDE.md)
+- [Subagent Architecture Guide (Session Modes, Role Profiles & Anchor Queues)](docs/SUBAGENT_ARCHITECTURE.md)
