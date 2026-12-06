@@ -188,4 +188,5 @@ Issue 只描述问题或需求，不接受代码实现（修复建议、补丁�
 - [贡献指南](CONTRIBUTING.md)
 - [Computer Use 指南（Linux 适配与队列执行架构）](docs/COMPUTER_USE_GUIDE.md)
 - [子代理角色、锚点队列与会话模式指南](docs/SUBAGENT_ARCHITECTURE.md)
+- [插件化无头 CLI 执行后端指南（agy / 外部 pi / opencode 与插件开发样例）](docs/HEADLESS_CLI_BACKENDS.md)
 - [国内 AtomGit 托管](https://gitcode.com/liliMozi/OpenHanako)
