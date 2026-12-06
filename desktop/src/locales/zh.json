@@ -2537,7 +2537,21 @@
       "refreshQueues": "刷新队列",
       "queueEmpty": "当前没有运行中或排队中的锚点任务。",
       "queueActive": "{{count}} 运行中",
-      "queueWaiting": "{{count}} 排队中"
+      "queueWaiting": "{{count}} 排队中",
+      "fieldBackend": "执行后端",
+      "backendBuiltinOption": "内置 Pi（服务端自带）",
+      "backendCliOption": "外部无头 CLI 插件",
+      "fieldCliDriver": "CLI 后端驱动",
+      "noCliDrivers": "暂未安装无头 CLI 后端插件",
+      "validationCliDriverRequired": "请选择一个已注册的 CLI 后端驱动。",
+      "backendsSummary": "执行后端（已注册 {{count}} 个）",
+      "refreshBackends": "刷新后端",
+      "backendDefaultBadge": "默认 · 内置 Pi",
+      "backendPluginBadge": "插件：{{pluginId}}",
+      "probeDriver": "探测",
+      "probingDriver": "探测中...",
+      "probeAvailable": "可用",
+      "probeUnavailable": "不可用"
     }
   },
   "onboarding": {

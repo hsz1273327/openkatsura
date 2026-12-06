@@ -2538,7 +2538,21 @@
       "refreshQueues": "キューを更新",
       "queueEmpty": "現在実行中または待機中のアンカータスクはありません。",
       "queueActive": "実行中 {{count}}",
-      "queueWaiting": "待機中 {{count}}"
+      "queueWaiting": "待機中 {{count}}",
+      "fieldBackend": "実行バックエンド",
+      "backendBuiltinOption": "組み込み Pi（サーバー同梱）",
+      "backendCliOption": "外部ヘッドレス CLI プラグイン",
+      "fieldCliDriver": "CLI バックエンドドライバー",
+      "noCliDrivers": "ヘッドレス CLI バックエンドプラグインが未インストールです",
+      "validationCliDriverRequired": "登録済みの CLI バックエンドドライバーを選択してください。",
+      "backendsSummary": "実行バックエンド（登録済み {{count}} 件）",
+      "refreshBackends": "バックエンドを更新",
+      "backendDefaultBadge": "既定 · 同梱 Pi",
+      "backendPluginBadge": "プラグイン: {{pluginId}}",
+      "probeDriver": "テスト",
+      "probingDriver": "テスト中...",
+      "probeAvailable": "利用可能",
+      "probeUnavailable": "利用不可"
     }
   },
   "onboarding": {

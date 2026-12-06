@@ -2537,7 +2537,21 @@
       "refreshQueues": "Refresh Queues",
       "queueEmpty": "No active or queued anchor tasks right now.",
       "queueActive": "{{count}} active",
-      "queueWaiting": "{{count}} waiting"
+      "queueWaiting": "{{count}} waiting",
+      "fieldBackend": "Execution Backend",
+      "backendBuiltinOption": "Built-in Pi (Server Bundled)",
+      "backendCliOption": "External Headless CLI Plugin",
+      "fieldCliDriver": "CLI Backend Driver",
+      "noCliDrivers": "No headless CLI backend plugins installed",
+      "validationCliDriverRequired": "Select a registered CLI backend driver.",
+      "backendsSummary": "Execution Backends ({{count}} registered)",
+      "refreshBackends": "Refresh Backends",
+      "backendDefaultBadge": "Default · Bundled Pi",
+      "backendPluginBadge": "Plugin: {{pluginId}}",
+      "probeDriver": "Test",
+      "probingDriver": "Testing...",
+      "probeAvailable": "Available",
+      "probeUnavailable": "Unavailable"
     }
   },
   "onboarding": {

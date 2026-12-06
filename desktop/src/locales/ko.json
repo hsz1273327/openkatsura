@@ -2538,7 +2538,21 @@
       "refreshQueues": "큐 새로고침",
       "queueEmpty": "현재 실행 중이거나 대기 중인 앵커 작업이 없습니다.",
       "queueActive": "실행 중 {{count}}",
-      "queueWaiting": "대기 중 {{count}}"
+      "queueWaiting": "대기 중 {{count}}",
+      "fieldBackend": "실행 백엔드",
+      "backendBuiltinOption": "기본 내장 Pi(서버 번들)",
+      "backendCliOption": "외부 헤드리스 CLI 플러그인",
+      "fieldCliDriver": "CLI 백엔드 드라이버",
+      "noCliDrivers": "설치된 헤드리스 CLI 백엔드 플러그인이 없습니다",
+      "validationCliDriverRequired": "등록된 CLI 백엔드 드라이버를 선택하세요.",
+      "backendsSummary": "실행 백엔드({{count}}개 등록됨)",
+      "refreshBackends": "백엔드 새로고침",
+      "backendDefaultBadge": "기본 · 내장 Pi",
+      "backendPluginBadge": "플러그인: {{pluginId}}",
+      "probeDriver": "테스트",
+      "probingDriver": "테스트 중...",
+      "probeAvailable": "사용 가능",
+      "probeUnavailable": "사용 불가"
     }
   },
   "onboarding": {

@@ -2538,7 +2538,21 @@
       "refreshQueues": "重新整理佇列",
       "queueEmpty": "目前沒有執行中或排隊中的錨點任務。",
       "queueActive": "{{count}} 執行中",
-      "queueWaiting": "{{count}} 排隊中"
+      "queueWaiting": "{{count}} 排隊中",
+      "fieldBackend": "執行後端",
+      "backendBuiltinOption": "內建 Pi（伺服器自帶）",
+      "backendCliOption": "外部無頭 CLI 外掛",
+      "fieldCliDriver": "CLI 後端驅動",
+      "noCliDrivers": "尚未安裝無頭 CLI 後端外掛",
+      "validationCliDriverRequired": "請選擇一個已註冊的 CLI 後端驅動。",
+      "backendsSummary": "執行後端（已註冊 {{count}} 個）",
+      "refreshBackends": "重新整理後端",
+      "backendDefaultBadge": "預設 · 內建 Pi",
+      "backendPluginBadge": "外掛：{{pluginId}}",
+      "probeDriver": "偵測",
+      "probingDriver": "偵測中...",
+      "probeAvailable": "可用",
+      "probeUnavailable": "不可用"
     }
   },
   "onboarding": {

@@ -385,6 +385,7 @@ function isSettingsReadRoute(verb, routePath) {
     || routePath === "/api/preferences/computer-use"
     || routePath === "/api/preferences/subagent-roles"
     || /^\/api\/preferences\/subagent-roles\/[^/]+$/.test(routePath)
+    || routePath === "/api/subagent-backends"
     || /^\/api\/agents\/[^/]+\/(?:identity|agents-md|public-agents-md|ishiki|public-ishiki|pinned|experience)$/.test(routePath)
     || /^\/api\/agents\/[^/]+\/config$/.test(routePath);
 }
@@ -470,6 +471,7 @@ function isSettingsWriteRoute(verb, routePath) {
       || /^\/api\/memories\/dream\/revisions\/[^/]+\/restore$/.test(routePath)
       || routePath === "/api/preferences/subagent-roles"
       || routePath === "/api/preferences/subagent-roles/reset"
+      || /^\/api\/subagent-backends\/[^/]+\/probe$/.test(routePath)
     ));
 }
 

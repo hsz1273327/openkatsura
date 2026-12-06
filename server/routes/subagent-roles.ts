@@ -1,5 +1,13 @@
 import { Hono } from "hono";
 import type { AnchorQueueScheduler } from "../../core/subagent/anchor-queue-scheduler.ts";
+import { probeHeadlessCliDriver } from "../../core/subagent/cli-backend.ts";
+import type { SubagentBackendRegistry } from "../../core/subagent/execution-backend.ts";
+import {
+  HEADLESS_CLI_DRIVER_ERRORS,
+  type HeadlessCliDriverRegistry,
+  type HeadlessCliDriverSpec,
+  type HeadlessCliProbeResult,
+} from "../../core/subagent/headless-cli-driver.ts";
 import {
   SUBAGENT_ROLE_ERRORS,
   SubagentRoleError,
@@ -11,6 +19,9 @@ import { denyWithoutScope } from "../http/capability-guard.ts";
 export interface SubagentRolesRouteEngine {
   getSubagentRoleRegistry?: () => SubagentRoleRegistry | null | undefined;
   getAnchorQueueScheduler?: () => AnchorQueueScheduler | null | undefined;
+  getSubagentBackendRegistry?: () => SubagentBackendRegistry | null | undefined;
+  getHeadlessCliDriverRegistry?: () => HeadlessCliDriverRegistry | null | undefined;
+  probeHeadlessCliDriver?: (driver: HeadlessCliDriverSpec) => Promise<HeadlessCliProbeResult>;
   saveSubagentRoleCustomizations?: (
     customizations: Record<string, SubagentRoleProfile>,
   ) => void | Promise<void>;
@@ -91,6 +102,42 @@ export function createSubagentRolesRoute(engine: SubagentRolesRouteEngine) {
       ? scheduler.getSnapshot()
       : { disposed: false, totalActive: 0, totalQueued: 0, anchors: {} };
     return c.json({ queues });
+  });
+
+  route.get("/subagent-backends", (c) => {
+    const backendRegistry = engine?.getSubagentBackendRegistry?.() ?? null;
+    const driverRegistry = engine?.getHeadlessCliDriverRegistry?.() ?? null;
+    const backends = backendRegistry ? backendRegistry.describeAll() : [];
+    const drivers = driverRegistry ? driverRegistry.list() : [];
+    return c.json({ backends, drivers });
+  });
+
+  route.post("/subagent-backends/:driverId/probe", async (c) => {
+    const settingsDenied = denyWithoutScope(c, "settings.write");
+    if (settingsDenied) return settingsDenied;
+
+    const driverId = c.req.param("driverId");
+    const driverRegistry = engine?.getHeadlessCliDriverRegistry?.() ?? null;
+    const backendRegistry = engine?.getSubagentBackendRegistry?.() ?? null;
+    const driver = driverRegistry?.get(driverId)
+      ?? backendRegistry?.get(`cli:${driverId}`)?.driver
+      ?? null;
+
+    if (!driver) {
+      return c.json(
+        {
+          error: `Headless CLI driver "${driverId}" is not registered.`,
+          code: HEADLESS_CLI_DRIVER_ERRORS.DRIVER_NOT_FOUND,
+        },
+        404,
+      );
+    }
+
+    const probeFn = typeof engine?.probeHeadlessCliDriver === "function"
+      ? engine.probeHeadlessCliDriver
+      : probeHeadlessCliDriver;
+    const probe = await probeFn(driver);
+    return c.json({ probe });
   });
 
   route.get("/preferences/subagent-roles/:id", (c) => {
