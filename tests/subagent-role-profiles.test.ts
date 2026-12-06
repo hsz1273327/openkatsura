@@ -1,4 +1,8 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { PreferencesManager } from "../core/preferences-manager.ts";
 import {
   BUILTIN_SUBAGENT_ROLE_IDS,
   SUBAGENT_ROLE_ERRORS,
@@ -199,5 +203,49 @@ describe("SubagentRoleProfile schema and SubagentRoleRegistry", () => {
     const fresh = registry.get("research")!;
     expect(fresh.name).not.toBe("Mutated");
     expect(fresh.toolFilter).not.toContain("exec_command");
+  });
+
+  it("persists and reloads subagent_roles customizations via PreferencesManager", () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "hana-subagent-roles-"));
+    const userDir = path.join(tmpRoot, "user");
+    const agentsDir = path.join(tmpRoot, "agents");
+    fs.mkdirSync(userDir, { recursive: true });
+    fs.mkdirSync(agentsDir, { recursive: true });
+
+    try {
+      const prefs = new PreferencesManager({ userDir, agentsDir });
+      expect(Object.keys(prefs.getSubagentRoleCustomizations())).toEqual([]);
+
+      const registry = new SubagentRoleRegistry();
+      registry.upsert({
+        id: "qa",
+        name: "QA Runner",
+        description: "Runs verification suites",
+        systemPrompt: "Verify changes thoroughly.",
+        access: "read",
+        toolFilter: ["read_file"],
+        builtinFilter: null,
+        anchorStrategy: "parallel",
+        backend: { type: "builtin" },
+      });
+      prefs.setSubagentRoleCustomizations(registry.exportCustomizations());
+
+      const reloadedPrefs = new PreferencesManager({ userDir, agentsDir });
+      const reloadedRegistry = new SubagentRoleRegistry({
+        customizations: reloadedPrefs.getSubagentRoleCustomizations(),
+      });
+      expect(reloadedRegistry.get("qa")).toMatchObject({
+        id: "qa",
+        name: "QA Runner",
+        builtin: false,
+      });
+
+      // Clearing customizations removes subagent_roles cleanly
+      reloadedPrefs.setSubagentRoleCustomizations({});
+      const clearedPrefs = new PreferencesManager({ userDir, agentsDir });
+      expect(Object.keys(clearedPrefs.getSubagentRoleCustomizations())).toEqual([]);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
   });
 });

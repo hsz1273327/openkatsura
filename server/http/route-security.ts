@@ -377,6 +377,8 @@ function isSettingsReadRoute(verb, routePath) {
     || routePath === "/api/memories/export"
     || routePath === "/api/preferences/notifications"
     || routePath === "/api/preferences/computer-use"
+    || routePath === "/api/preferences/subagent-roles"
+    || /^\/api\/preferences\/subagent-roles\/[^/]+$/.test(routePath)
     || /^\/api\/agents\/[^/]+\/(?:identity|agents-md|public-agents-md|ishiki|public-ishiki|pinned|experience)$/.test(routePath)
     || /^\/api\/agents\/[^/]+\/config$/.test(routePath);
 }
@@ -442,6 +444,7 @@ function isSettingsWriteRoute(verb, routePath) {
     || routePath === "/api/preferences/quick-chat"
     || routePath === "/api/preferences/notifications"
     || routePath === "/api/preferences/computer-use"
+    || /^\/api\/preferences\/subagent-roles\/[^/]+$/.test(routePath)
     || routePath === "/api/speech-recognition/config"
     || /^\/api\/agents\/[^/]+\/(?:identity|agents-md|public-agents-md|ishiki|public-ishiki|pinned|experience)$/.test(routePath)
     || /^\/api\/agents\/[^/]+\/config$/.test(routePath)
@@ -453,11 +456,14 @@ function isSettingsWriteRoute(verb, routePath) {
     || (verb === "DELETE" && (
       routePath === "/api/memories"
       || routePath === "/api/memories/compiled"
+      || /^\/api\/preferences\/subagent-roles\/[^/]+$/.test(routePath)
     ))
     || (verb === "POST" && (
       routePath === "/api/memories/import"
       || routePath === "/api/memories/dream/runs"
       || /^\/api\/memories\/dream\/revisions\/[^/]+\/restore$/.test(routePath)
+      || routePath === "/api/preferences/subagent-roles"
+      || routePath === "/api/preferences/subagent-roles/reset"
     ));
 }
 

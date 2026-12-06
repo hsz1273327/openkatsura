@@ -857,4 +857,33 @@ describe("HTTP route security policy", () => {
       })).toMatchObject({ allowed: false, status: 403 });
     });
   });
+
+  it("gates subagent role preference routes with settings.read and settings.write scopes", async () => {
+    const { authorizeHttpRoute } = await import("../server/http/route-security.ts");
+    const reader = devicePrincipal(["settings.read"]);
+    const writer = devicePrincipal(["settings.read", "settings.write"]);
+    const chatOnly = devicePrincipal(["chat"]);
+
+    for (const [method, path] of [
+      ["GET", "/api/preferences/subagent-roles"],
+      ["GET", "/api/preferences/subagent-roles/coding"],
+    ]) {
+      expect(authorizeHttpRoute({ method, path, principal: reader }), `${method} ${path}`)
+        .toMatchObject({ allowed: true });
+      expect(authorizeHttpRoute({ method, path, principal: chatOnly }), `${method} ${path}`)
+        .toMatchObject({ allowed: false, error: "insufficient_scope", requiredScope: "settings.read" });
+    }
+
+    for (const [method, path] of [
+      ["POST", "/api/preferences/subagent-roles"],
+      ["POST", "/api/preferences/subagent-roles/reset"],
+      ["PUT", "/api/preferences/subagent-roles/coding"],
+      ["DELETE", "/api/preferences/subagent-roles/custom-role"],
+    ]) {
+      expect(authorizeHttpRoute({ method, path, principal: writer }), `${method} ${path}`)
+        .toMatchObject({ allowed: true });
+      expect(authorizeHttpRoute({ method, path, principal: reader }), `${method} ${path}`)
+        .toMatchObject({ allowed: false, error: "insufficient_scope", requiredScope: "settings.write" });
+    }
+  });
 });
