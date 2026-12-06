@@ -43,6 +43,12 @@ import {
   legacyAccessModeFromPermissionMode,
   normalizeSessionPermissionMode,
 } from "./session-permission-mode.ts";
+import {
+  DEFAULT_SESSION_MODE,
+  buildSessionModePrompt,
+  normalizeSessionMode,
+  type SessionMode,
+} from "./session-mode.ts";
 import { findModel } from "../shared/model-ref.ts";
 import { computeToolSnapshot, DEFAULT_DISABLED_TOOL_NAMES, uniqueToolNames } from "../shared/tool-categories.ts";
 import {
@@ -807,6 +813,7 @@ function buildAppendSystemPromptSnapshot({
   workspaceScope,
   workspaceContext,
   agentDir,
+  sessionMode,
 }: any) {
   const parts = [
     ...(Array.isArray(baseAppend) ? baseAppend : []),
@@ -815,6 +822,8 @@ function buildAppendSystemPromptSnapshot({
   if (hasDeferredResultStore) {
     parts.push(makeBackgroundTaskPrompt(locale));
   }
+  const sessionModePrompt = buildSessionModePrompt(sessionMode, locale);
+  if (sessionModePrompt) parts.push(sessionModePrompt);
   const workspacePrompt = formatWorkspaceScopePrompt({
     primaryCwd: workspaceScope.primaryCwd,
     workspaceFolders: workspaceScope.workspaceFolders,
@@ -1028,6 +1037,7 @@ export class SessionCoordinator {
   declare _metaCache: Map<string, any>;
   declare _sessionListProjectionCache: SessionListProjectionCache;
   declare _pendingPermissionMode: any;
+  declare _pendingSessionMode: SessionMode | null;
   declare _runtimePermissionModeDefault: any;
   declare _metaWriteQueue: Promise<any>;
   declare _prePromptAbortControllers: Map<string, AbortController>;
@@ -1077,6 +1087,7 @@ export class SessionCoordinator {
     this._metaCache = new Map();   // metaPath → { data, ts }
     this._sessionListProjectionCache = deps.sessionListProjectionCache || new SessionListProjectionCache();
     this._pendingPermissionMode = null;
+    this._pendingSessionMode = null;
     this._runtimePermissionModeDefault = null;
     this._metaWriteQueue = Promise.resolve();
     this._prePromptAbortControllers = new Map();
@@ -1982,10 +1993,30 @@ export class SessionCoordinator {
       ? normalizeSessionPermissionMode(restoredPermissionMode)
       : normalizeSessionPermissionMode(this._pendingPermissionMode || this._getDefaultPermissionMode());
     this._pendingPermissionMode = null;
+    let restoredSessionMode: SessionMode | null = null;
+    if (restore && sessionPathForMeta) {
+      try {
+        const metaPath = path.join(agent.sessionDir, "session-meta.json");
+        const meta = await this._readMetaCached(metaPath);
+        const metaEntry = meta?.[path.basename(sessionPathForMeta)];
+        if (metaEntry && typeof metaEntry.sessionMode === "string") {
+          restoredSessionMode = normalizeSessionMode(metaEntry.sessionMode, DEFAULT_SESSION_MODE);
+        }
+      } catch (err) {
+        if (err.code !== "ENOENT") {
+          log.warn(`session mode restore failed: ${err.message}`);
+        }
+      }
+    }
+    const initialSessionMode = restore
+      ? normalizeSessionMode(restoredSessionMode, this._getDefaultSessionMode())
+      : normalizeSessionMode(this._pendingSessionMode || this._getDefaultSessionMode(), DEFAULT_SESSION_MODE);
+    this._pendingSessionMode = null;
     let initialAccessMode = legacyAccessModeFromPermissionMode(initialPermissionMode);
     let initialPlanMode = isReadOnlyPermissionMode(initialPermissionMode);
     const sessionEntry = {
       permissionMode: initialPermissionMode,
+      sessionMode: initialSessionMode,
       accessMode: initialAccessMode,
       planMode: initialPlanMode,
       thinkingLevel: initialThinkingLevel,
@@ -2026,6 +2057,7 @@ export class SessionCoordinator {
         workspaceScope,
         workspaceContext: agent.config?.workspace_context,
         agentDir: agent.agentDir,
+        sessionMode: initialSessionMode,
       });
     const rawSkillsResultSnapshot = restoredPromptSnapshot?.skillsResult
       ?? (
@@ -5613,6 +5645,124 @@ export class SessionCoordinator {
         ? "先问"
         : (normalized === SESSION_PERMISSION_MODES.AUTO ? "自动审核" : "操作"));
     this._d.emitDevLog(`Permission Mode: ${label}`, "info");
+  }
+
+  _readStoredSessionModeDefault(): SessionMode {
+    const prefs = this._d.getPrefs?.();
+    if (typeof prefs?.getSessionModeDefault !== "function") {
+      return DEFAULT_SESSION_MODE;
+    }
+    return normalizeSessionMode(prefs.getSessionModeDefault(), DEFAULT_SESSION_MODE);
+  }
+
+  _getDefaultSessionMode(): SessionMode {
+    return this._readStoredSessionModeDefault();
+  }
+
+  getSessionModeDefault(): SessionMode {
+    return this._getDefaultSessionMode();
+  }
+
+  setSessionModeDefault(mode: unknown): SessionMode {
+    const nextMode = normalizeSessionMode(mode, DEFAULT_SESSION_MODE);
+    const prefs = this._d.getPrefs?.();
+    if (typeof prefs?.setSessionModeDefault === "function") {
+      return normalizeSessionMode(prefs.setSessionModeDefault(nextMode), DEFAULT_SESSION_MODE);
+    }
+    return nextMode;
+  }
+
+  get sessionMode(): SessionMode {
+    return this.getSessionMode();
+  }
+
+  getSessionMode(sessionPath: string | null = this.currentSessionPath): SessionMode {
+    if (!sessionPath) return this._pendingSessionMode || this._getDefaultSessionMode();
+    const entry = this._sessionFolderEntry(sessionPath);
+    if (entry && typeof entry.sessionMode === "string") {
+      return normalizeSessionMode(entry.sessionMode, this._getDefaultSessionMode());
+    }
+    return this._getDefaultSessionMode();
+  }
+
+  _applySessionModeToEntry(sessionPath: string, entry: Record<string, unknown>, nextMode: SessionMode) {
+    entry.sessionMode = nextMode;
+    this.writeSessionMeta(sessionPath, { sessionMode: nextMode });
+    this._emitSessionModeChanged(nextMode, sessionPath);
+    return { ok: true, mode: nextMode };
+  }
+
+  setPendingSessionMode(mode: unknown) {
+    const nextMode = normalizeSessionMode(mode, DEFAULT_SESSION_MODE);
+    this._pendingSessionMode = nextMode;
+    this._emitSessionModeChanged(nextMode, null);
+    return { ok: true, mode: nextMode };
+  }
+
+  setCurrentSessionMode(mode: unknown) {
+    const nextMode = normalizeSessionMode(mode, DEFAULT_SESSION_MODE);
+    const sp = this.currentSessionPath;
+    if (!sp) {
+      return {
+        ok: false,
+        error: "current session mode requires an active session",
+        mode: this._pendingSessionMode || this._getDefaultSessionMode(),
+      };
+    }
+    const entry = this._getSessionEntryByPath(sp);
+    if (!entry) {
+      const meta = this._getRuntimeValueForPath(this._hibernatedSessionMeta, sp);
+      if (meta) return this._applySessionModeToEntry(sp, meta, nextMode);
+      return {
+        ok: false,
+        error: "current session not found",
+        mode: this.getSessionMode(sp),
+      };
+    }
+    return this._applySessionModeToEntry(sp, entry, nextMode);
+  }
+
+  setSessionModeForSession(sessionPath: string | null, mode: unknown) {
+    const nextMode = normalizeSessionMode(mode, DEFAULT_SESSION_MODE);
+    if (!sessionPath) {
+      return {
+        ok: false,
+        error: "session mode requires sessionPath",
+        mode: this._getDefaultSessionMode(),
+      };
+    }
+    const entry = this._getSessionEntryByPath(sessionPath);
+    if (!entry) {
+      const meta = this._getRuntimeValueForPath(this._hibernatedSessionMeta, sessionPath);
+      if (meta) return this._applySessionModeToEntry(sessionPath, meta, nextMode);
+      return {
+        ok: false,
+        error: "session not found",
+        mode: this.getSessionMode(sessionPath),
+      };
+    }
+    return this._applySessionModeToEntry(sessionPath, entry, nextMode);
+  }
+
+  setSessionMode(mode: unknown) {
+    const nextMode = normalizeSessionMode(mode, DEFAULT_SESSION_MODE);
+    const sp = this.currentSessionPath;
+    if (sp) {
+      const entry = this._getSessionEntryByPath(sp);
+      if (!entry) {
+        const meta = this._getRuntimeValueForPath(this._hibernatedSessionMeta, sp);
+        if (meta) return this._applySessionModeToEntry(sp, meta, nextMode);
+        return { ok: false, mode: this.getSessionMode(sp) };
+      }
+      return this._applySessionModeToEntry(sp, entry, nextMode);
+    }
+    return this.setPendingSessionMode(nextMode);
+  }
+
+  _emitSessionModeChanged(mode: SessionMode, sessionPath: string | null) {
+    const normalized = normalizeSessionMode(mode, DEFAULT_SESSION_MODE);
+    this._d.emitEvent({ type: "session_mode", mode: normalized, sessionMode: normalized }, sessionPath);
+    this._d.emitDevLog(`Session Mode: ${normalized}`, "info");
   }
 
   _emitSessionMetadataUpdated(sessionPath: any, metadata: any) {

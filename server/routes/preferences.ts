@@ -52,6 +52,7 @@ import {
   selectedComputerProviderId,
 } from "../../core/computer-use/platform-support.ts";
 import { SESSION_PERMISSION_MODES } from "../../core/session-permission-mode.ts";
+import { DEFAULT_SESSION_MODE, SESSION_MODES } from "../../core/session-mode.ts";
 import { collectSecretPatchPaths, isMaskedSecretValue, maskSecretValue, resolveSecretPatch } from "../../shared/secret-custody.ts";
 import { denySecretMutationWithoutScope, denyWithoutScope } from "../http/capability-guard.ts";
 import { recordSecurityAuditEvent } from "../http/security-audit.ts";
@@ -318,6 +319,36 @@ export function createPreferencesRoute(engine: any, options: Record<string, any>
       }
       const saved = engine.setSessionPermissionModeDefault(permissionMode);
       return c.json({ ok: true, permissionMode: saved });
+    } catch (err) {
+      return c.json({ error: err.message }, 500);
+    }
+  });
+
+  route.get("/preferences/session-mode-default", async (c) => {
+    try {
+      return c.json({ sessionMode: engine.getSessionModeDefault?.() || DEFAULT_SESSION_MODE });
+    } catch (err) {
+      return c.json({ error: err.message }, 500);
+    }
+  });
+
+  route.put("/preferences/session-mode-default", async (c) => {
+    try {
+      const body = await safeJson(c);
+      if (!body || typeof body !== "object") {
+        return c.json({ error: "invalid JSON body" }, 400);
+      }
+      if (typeof engine.setSessionModeDefault !== "function") {
+        return c.json({ error: "session mode default preferences unavailable" }, 500);
+      }
+      const raw = typeof body.sessionMode === "string"
+        ? body.sessionMode.trim().toLowerCase()
+        : (typeof body.mode === "string" ? body.mode.trim().toLowerCase() : "");
+      if (raw !== SESSION_MODES.LIGHTWEIGHT && raw !== SESSION_MODES.ENGINEERING) {
+        return c.json({ error: `invalid sessionMode "${raw || ""}" (expected "lightweight" or "engineering")` }, 400);
+      }
+      const saved = engine.setSessionModeDefault(raw);
+      return c.json({ ok: true, sessionMode: saved });
     } catch (err) {
       return c.json({ error: err.message }, 500);
     }

@@ -2187,6 +2187,14 @@ export class HanaEngine {
   getSessionAllowedInvocationCapabilities(sessionPath) { return this._sessionCoord?.getAllowedInvocationCapabilities(sessionPath) || []; }
   getSessionPermissionModeDefault() { return this._sessionCoord.getPermissionModeDefault(); }
   setSessionPermissionModeDefault(mode) { return this._sessionCoord.setPermissionModeDefault(mode); }
+  get sessionMode() { return this._sessionCoord.getSessionMode(); }
+  getSessionMode(sessionPath?: string | null) { return this._sessionCoord?.getSessionMode?.(sessionPath) ?? "lightweight"; }
+  setSessionMode(mode: unknown) { return this._sessionCoord.setSessionMode(mode); }
+  setSessionModeForSession(sessionPath: string | null, mode: unknown) { return this._sessionCoord.setSessionModeForSession(sessionPath, mode); }
+  setCurrentSessionMode(mode: unknown) { return this._sessionCoord.setCurrentSessionMode(mode); }
+  setPendingSessionMode(mode: unknown) { return this._sessionCoord.setPendingSessionMode(mode); }
+  getSessionModeDefault() { return this._sessionCoord.getSessionModeDefault(); }
+  setSessionModeDefault(mode: unknown) { return this._sessionCoord.setSessionModeDefault(mode); }
   get accessMode() { return this._sessionCoord.getAccessMode(); }
   setAccessMode(mode) { return this._sessionCoord.setAccessMode(mode); }
   setPlanMode(enabled) { return this._sessionCoord.setPlanMode(enabled); }
@@ -3481,9 +3489,17 @@ export class HanaEngine {
     // rebuilding the tool set. getSessionPath() resolves the session this tool
     // set was built for, so a grant can never leak into another session.
     const readSessionGrants = (sessionPath) => this.getSessionAllowedInvocationCapabilities(sessionPath);
+    const readSessionMode = (sp?: string | null) => this.getSessionMode(sp);
+    const approvalSessionPath =
+      typeof opts.approvalSessionPath === "string" && opts.approvalSessionPath.trim()
+        ? opts.approvalSessionPath.trim()
+        : undefined;
     const permissionContext = {
       ...(opts.permissionContext || {}),
       enforceComputerUseExecutor: opts.permissionContext?.isComputerUseExecutor !== true,
+      get sessionMode() {
+        return readSessionMode(getSessionPath());
+      },
       get preAuthorizedInvocationCapabilities() {
         return readSessionGrants(getSessionPath());
       },
@@ -3501,6 +3517,7 @@ export class HanaEngine {
         getAuthorizedFolders,
         allowHumanApproval,
         approvalPolicy,
+        ...(approvalSessionPath ? { approvalSessionPath } : {}),
         getSessionIdForPath: (sessionPath) => this.getSessionIdForPath(sessionPath),
         permissionBoundary: result.permissionBoundary,
         getConfirmStore: () => this._confirmStore,
@@ -3518,6 +3535,7 @@ export class HanaEngine {
         getAuthorizedFolders,
         allowHumanApproval,
         approvalPolicy,
+        ...(approvalSessionPath ? { approvalSessionPath } : {}),
         getSessionIdForPath: (sessionPath) => this.getSessionIdForPath(sessionPath),
         permissionBoundary: result.permissionBoundary,
         getConfirmStore: () => this._confirmStore,

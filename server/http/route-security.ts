@@ -124,6 +124,9 @@ export function classifyHttpRoute({ method = "GET", path = "" } = {}) {
   if (routePath === "/api/preferences/session-permission-default") {
     return (verb === "GET" || verb === "PUT") ? scoped("chat") : LOCAL_ONLY;
   }
+  if (routePath === "/api/preferences/session-mode-default") {
+    return (verb === "GET" || verb === "PUT") ? scoped("chat") : LOCAL_ONLY;
+  }
   if (isSettingsReadRoute(verb, routePath)) return scoped("settings.read");
   if (isSettingsWriteRoute(verb, routePath)) return scoped("settings.write");
   if (isSkillSettingsReadRoute(verb, routePath)) return scoped("settings.read");
@@ -163,6 +166,9 @@ export function classifyHttpRoute({ method = "GET", path = "" } = {}) {
     return verb === "POST" ? scoped("chat") : LOCAL_ONLY;
   }
   if (routePath === "/api/session-permission-mode") {
+    return (verb === "GET" || verb === "POST") ? scoped("chat") : LOCAL_ONLY;
+  }
+  if (routePath === "/api/session-mode") {
     return (verb === "GET" || verb === "POST") ? scoped("chat") : LOCAL_ONLY;
   }
   if (routePath === "/api/session-thinking-level") {

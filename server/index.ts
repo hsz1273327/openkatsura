@@ -1048,6 +1048,59 @@ export async function startServer(root: CompositionRoot = {}): Promise<void> {
     });
   });
 
+  app.get("/api/session-mode", async (c) => {
+    const sessionPath = c.req.query("sessionPath") || null;
+    const mode = sessionPath ? engine.getSessionMode(sessionPath) : engine.sessionMode;
+    return c.json({
+      mode,
+      sessionMode: mode,
+      defaultMode: engine.getSessionModeDefault(),
+    });
+  });
+
+  app.post("/api/session-mode", async (c) => {
+    const body = await safeJson(c);
+    const rawMode = typeof body?.mode === "string"
+      ? body.mode.trim().toLowerCase()
+      : (typeof body?.sessionMode === "string" ? body.sessionMode.trim().toLowerCase() : "");
+    if (rawMode !== "lightweight" && rawMode !== "engineering") {
+      return c.json({
+        ok: false,
+        error: `invalid session mode "${rawMode || ""}" (expected "lightweight" or "engineering")`,
+        mode: engine.sessionMode,
+        sessionMode: engine.sessionMode,
+        defaultMode: engine.getSessionModeDefault(),
+      }, 400);
+    }
+    const { pendingNewSession, currentSessionOnly, sessionPath } = body || {};
+    const targetSessionPath = typeof sessionPath === "string" && sessionPath ? sessionPath : null;
+    const result = currentSessionOnly === true
+      ? engine.setCurrentSessionMode(rawMode)
+      : pendingNewSession === true
+      ? engine.setPendingSessionMode(rawMode)
+      : targetSessionPath
+      ? engine.setSessionModeForSession(targetSessionPath, rawMode)
+      : engine.setSessionMode(rawMode);
+    const explicitSession = currentSessionOnly === true || !!targetSessionPath;
+    if (explicitSession && result?.ok === false) {
+      return c.json({
+        ok: false,
+        error: result.error || "session mode requires an active session",
+        mode: result.mode,
+        sessionMode: result.mode,
+        defaultMode: engine.getSessionModeDefault(),
+      }, 409);
+    }
+    const scopedMode = pendingNewSession === true || explicitSession;
+    const resolvedMode = scopedMode ? result?.mode : engine.sessionMode;
+    return c.json({
+      ok: result?.ok !== false,
+      mode: resolvedMode,
+      sessionMode: resolvedMode,
+      defaultMode: engine.getSessionModeDefault(),
+    });
+  });
+
   app.get("/api/session-thinking-level", async (c) => {
     const sessionPath = c.req.query("sessionPath") || null;
     const pendingNewSession = c.req.query("pendingNewSession") === "1";

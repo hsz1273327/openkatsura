@@ -52,6 +52,11 @@ import {
 import { createModuleLogger } from "../lib/debug-log.ts";
 import { isValidAgentId } from "../shared/agent-id.ts";
 import { normalizeSessionThinkingLevel } from "./session-thinking-level.ts";
+import {
+  DEFAULT_SESSION_MODE,
+  normalizeSessionMode,
+  type SessionMode,
+} from "./session-mode.ts";
 
 const log = createModuleLogger("preferences");
 const RETIRED_EXPERIMENT_IDS = new Set([
@@ -294,6 +299,19 @@ export class PreferencesManager {
     prefs.session_permission_mode_default = normalizeSessionPermissionMode(mode);
     this.savePreferences(prefs);
     return prefs.session_permission_mode_default;
+  }
+
+  /** 读取新会话默认工作模式（lightweight | engineering）。默认 lightweight。 */
+  getSessionModeDefault(): SessionMode {
+    return normalizeSessionMode(this._cache.session_mode_default, DEFAULT_SESSION_MODE);
+  }
+
+  /** 写入新会话默认工作模式 */
+  setSessionModeDefault(mode: unknown): SessionMode {
+    const prefs = this._mutableCopy();
+    prefs.session_mode_default = normalizeSessionMode(mode, DEFAULT_SESSION_MODE);
+    this.savePreferences(prefs);
+    return prefs.session_mode_default;
   }
 
   /** 读取文件备份配置 */
