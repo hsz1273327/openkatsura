@@ -1,3 +1,8 @@
+import {
+  ENGINEERING_COORDINATOR_BLOCKED_TOOLS,
+  isEngineeringSessionMode,
+} from "./session-mode.ts";
+
 export const SESSION_PERMISSION_MODES = Object.freeze({
   AUTO: "auto",
   OPERATE: "operate",
@@ -351,6 +356,20 @@ export function classifySessionPermission({ mode, toolName, params, context }: {
       layer: "subagent_blocklist",
       message: `${name} is not available inside a subagent. `
         + `This tool is always blocked in subagent context regardless of access level; perform this action from the parent session instead.`,
+    });
+  }
+  // 工程协调模式（Engineering Mode）：主会话收敛为协调者，重型写入与终端命令交由专用子代理执行。
+  if (
+    !context?.isSubagent
+    && isEngineeringSessionMode(context?.sessionMode)
+    && ENGINEERING_COORDINATOR_BLOCKED_TOOLS.has(name)
+  ) {
+    return blocked(name, {
+      code: "ACTION_BLOCKED_BY_ENGINEERING_MODE",
+      layer: "engineering_coordinator",
+      message: `${name} is restricted in Engineering coordinator mode. `
+        + `Delegate workspace edits and shell commands to a dedicated subagent using subagent({ role: "coding", task: "..." }), `
+        + `or switch the session back to lightweight mode.`,
     });
   }
   const resolvedInvocation = classifyResolvedToolInvocation(normalized, name, context);

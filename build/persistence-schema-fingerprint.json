@@ -677,7 +677,7 @@
     ],
     "version": 3
   },
-  "payloadFingerprint": "sha256:c5f66f47a2549cd62a2d75444c33a6d6b138f3b882b9805fc22ccb3581ab3c76",
+  "payloadFingerprint": "sha256:a1dbcdec441b32480261f5d8753b59fac1bba0a53502d5784f2183fdd5f5d4ba",
   "registry": [
     {
       "affectedByEpochMigration": true,
@@ -3092,8 +3092,8 @@
   ],
   "review": {
     "classification": "compatible",
-    "compatibilityReason": "Add optional roleId, anchorKey, and cwd fields to SubagentThreadStore records (#39)",
-    "payloadFingerprint": "sha256:c5f66f47a2549cd62a2d75444c33a6d6b138f3b882b9805fc22ccb3581ab3c76"
+    "compatibilityReason": "Add optional session_mode_default preference and per-session sessionMode metadata (#40)",
+    "payloadFingerprint": "sha256:a1dbcdec441b32480261f5d8753b59fac1bba0a53502d5784f2183fdd5f5d4ba"
   },
   "schemas": [
     {
@@ -3485,7 +3485,7 @@
       "contract": "server-info writer and desktop bootstrap reader",
       "kind": "runtime-contract",
       "module": "server/index.ts",
-      "sourceHash": "sha256:a01ef29fa414cb03ec033340f38b41c05988e429c30662a6e2adc480da8689bc",
+      "sourceHash": "sha256:3a20570a25f5ab8c5403ad4c46da1b361540522c4413e227531036ace2e7c03e",
       "storeId": "server-runtime-info"
     },
     {
@@ -3507,7 +3507,7 @@
         {
           "contract": "core/session-coordinator.ts Hana metadata extensions",
           "module": "core/session-coordinator.ts",
-          "sourceHash": "sha256:2c162067e63dce56f7d26491526f22d93b75c58d8d4e75723fb431ddfb1bd64c"
+          "sourceHash": "sha256:7a4b710bbbcca30419cdea7b5e4ecc916efe676417cbc90588e05ff6bc0bf4d9"
         },
         {
           "contract": "core/session-jsonl-file.ts repair contract",
@@ -3661,7 +3661,7 @@
       "contract": "PreferencesManager defaults, coercion, and _dataVersion migration driver",
       "kind": "runtime-contract",
       "module": "core/preferences-manager.ts",
-      "sourceHash": "sha256:ccbb937aa4aa614d49b98c01b394ddafb09d3972d9c9de39a2b0711b3d6d6816",
+      "sourceHash": "sha256:8961fdf03b78c1fee5340e2b6447ff0f88de05249a0a6116c8f227e4616c7a17",
       "storeId": "user-preferences"
     },
     {
