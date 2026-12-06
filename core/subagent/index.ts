@@ -50,6 +50,14 @@ export {
   SubagentBackendError,
   SubagentBackendRegistry,
 } from "./execution-backend.ts";
+export {
+  BuiltinSubagentExecutionBackend,
+} from "./builtin-backend.ts";
+export type {
+  BuiltinIsolatedExecutionResult,
+  BuiltinSubagentBackendOptions,
+  ExecuteIsolatedFn,
+} from "./builtin-backend.ts";
 export type {
   SubagentArtifactKind,
   SubagentBackendErrorCode,

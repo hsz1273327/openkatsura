@@ -7884,6 +7884,9 @@ export class SessionCoordinator {
           },
           allowHumanApproval: opts.allowHumanApproval !== false,
           ...(opts.approvalPolicy ? { approvalPolicy: opts.approvalPolicy } : {}),
+          ...(typeof opts.approvalSessionPath === "string" && opts.approvalSessionPath.trim()
+            ? { approvalSessionPath: opts.approvalSessionPath.trim() }
+            : {}),
           ...(opts.bridgeContext ? { bridgeContext: opts.bridgeContext } : {}),
           ...(opts.notificationContext ? { notificationContext: opts.notificationContext } : {}),
           extraCustomTools: requestedExtraCustomTools,
