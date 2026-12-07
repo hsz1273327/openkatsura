@@ -23,6 +23,7 @@ export interface ProviderBusEventBus {
 export interface ProviderRegistryLike {
   get(id: string): Record<string, unknown> | null;
   getAll(): Map<string, Record<string, unknown>>;
+  getPluginContribution?(id: string): Record<string, unknown> | null;
   registerProviderContribution(plugin: Record<string, unknown>): void;
   unregisterProviderContribution?(
     providerId: string,
@@ -110,8 +111,27 @@ export function registerProviderBusHandlers(
             : {}),
         };
 
+        const prevPlugin = typeof registry.getPluginContribution === "function"
+          ? registry.getPluginContribution(id)
+          : null;
+
         registry.registerProviderContribution(contribution);
-        registry.reload();
+        try {
+          registry.reload();
+        } catch (reloadErr) {
+          // Roll back the failed contribution and restore a consistent registry state.
+          try {
+            if (prevPlugin) {
+              registry.registerProviderContribution(prevPlugin);
+            } else if (typeof registry.unregisterProviderContribution === "function") {
+              registry.unregisterProviderContribution(id, { pluginId: callerPluginId });
+            }
+            registry.reload();
+          } catch {
+            // Best-effort rollback; surface the original reload error below.
+          }
+          throw reloadErr;
+        }
         if (typeof onProvidersChanged === "function") {
           await onProvidersChanged();
         }

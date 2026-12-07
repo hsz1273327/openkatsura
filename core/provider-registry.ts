@@ -621,6 +621,12 @@ export class ProviderRegistry {
     this.register(plugin);
   }
 
+  getPluginContribution(providerId) {
+    const id = typeof providerId === "string" ? providerId.trim() : "";
+    if (!id) return null;
+    return this._plugins.get(id) ?? null;
+  }
+
   unregisterProviderContribution(providerId, options: { pluginId?: string | null } = {}) {
     const id = typeof providerId === "string" ? providerId.trim() : "";
     if (!id) return false;

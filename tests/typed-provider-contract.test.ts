@@ -102,14 +102,16 @@ describe("Typed Provider classes & runtimePolicy (#57)", () => {
     ).toThrowError(ProviderTypeError);
   });
 
-  it("extracts enabled modality capabilities", () => {
+  it("extracts enabled modality capabilities from both top-level and nested capabilities.media", () => {
     expect(
       extractProviderModalities({
         chat: { enabled: true },
         judge: { enabled: true },
-        speechRecognition: { enabled: true },
-        speechGeneration: { enabled: false },
-        imageGeneration: { enabled: true },
+        media: {
+          speechRecognition: { enabled: true },
+          speechGeneration: { enabled: false },
+          imageGeneration: { enabled: true },
+        },
       }),
     ).toEqual(["chat", "judge", "speechRecognition", "imageGeneration"]);
   });
@@ -284,7 +286,27 @@ describe("ProviderRegistry & Plugin Protocol 1.1 provider bus registration (#57)
     const unregBuiltin = await rogueCtx.bus.request("provider:unregister", { providerId: "builtin-openai" });
     expect(unregBuiltin.ok).toBe(false);
 
-    // 5. plugin_unloaded automatically removes plugin-owned provider
+    // 5. Failed reload rolls back bad contribution and preserves existing providers
+    const badReloadRes = await llamaCtx.bus.request("provider:register", {
+      provider: {
+        id: "bad-oauth-provider",
+        displayName: "Bad OAuth",
+        providerClass: "cloud-api",
+        authType: "oauth",
+        defaultBaseUrl: "https://unlisted.example.com/v1",
+        defaultApi: "openai-completions",
+        runtime: {
+          kind: "oauth-http",
+          allowedBaseUrlOrigins: ["https://allowed.example.com"],
+        },
+      },
+    });
+    expect(badReloadRes.ok).toBe(false);
+    expect(registry.get("bad-oauth-provider")).toBeNull();
+    expect(registry.get("llama-cpp")).not.toBeNull();
+    expect(registry.get("builtin-openai")).not.toBeNull();
+
+    // 6. plugin_unloaded automatically removes plugin-owned provider
     bus.emit({ type: "plugin_unloaded", pluginId: "provider-llama-cpp" }, null);
     expect(registry.get("llama-cpp")).toBeNull();
     expect(registry.get("builtin-openai")).not.toBeNull();

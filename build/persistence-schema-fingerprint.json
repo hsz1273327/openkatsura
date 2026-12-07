@@ -3092,7 +3092,7 @@
   ],
   "review": {
     "classification": "compatible",
-    "compatibilityReason": "ProviderRegistry adds optional providerClass/runtimePolicy/modalities runtime metadata with backward-compatible inference for existing persisted provider catalog entries.",
+    "compatibilityReason": "ProviderRegistry adds read-only getPluginContribution helper for atomic rollback; no persistence format change.",
     "payloadFingerprint": "sha256:6985f5bad1c59547dd44c440ae4774107527ff78871f35c145f7c3813efef69e"
   },
   "schemas": [

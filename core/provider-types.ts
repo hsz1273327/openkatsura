@@ -227,15 +227,24 @@ export function normalizeProviderRuntimePolicy(
 
 /**
  * Extract the declared modality capabilities from a merged provider capabilities object.
+ * Inspects both top-level keys (e.g. `capabilities.chat`, `capabilities.speechRecognition`)
+ * and nested `capabilities.media.*` entries used by built-in/normalized provider declarations.
  */
 export function extractProviderModalities(
   capabilities: Record<string, unknown> | null | undefined,
 ): ProviderModalityCapability[] {
   if (!capabilities || typeof capabilities !== "object") return [];
+  const media =
+    capabilities.media && typeof capabilities.media === "object" && !Array.isArray(capabilities.media)
+      ? (capabilities.media as Record<string, unknown>)
+      : null;
   const out: ProviderModalityCapability[] = [];
   for (const mod of PROVIDER_MODALITY_CAPABILITIES) {
-    const entry = capabilities[mod];
-    if (entry && typeof entry === "object" && (entry as { enabled?: unknown }).enabled !== false) {
+    const topEntry = capabilities[mod];
+    const mediaEntry = media ? media[mod] : undefined;
+    const isEnabled = (entry: unknown): boolean =>
+      Boolean(entry && typeof entry === "object" && (entry as { enabled?: unknown }).enabled !== false);
+    if (isEnabled(topEntry) || isEnabled(mediaEntry)) {
       out.push(mod);
     }
   }
