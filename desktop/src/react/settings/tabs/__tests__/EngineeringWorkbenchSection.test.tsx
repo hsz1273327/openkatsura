@@ -320,4 +320,30 @@ describe('EngineeringWorkbenchSection', () => {
       expect(showToastMock).toHaveBeenCalledWith('settings.workbench.worktreeCreated', 'success');
     });
   });
+
+  it('removes a non-main worktree safely with force: false', async () => {
+    mockDefaultRoutes((url, init) => {
+      if (url === '/api/git/worktrees' && init?.method === 'DELETE') {
+        const body = JSON.parse(String(init.body));
+        expect(body).toEqual({
+          repoPath: '/repos/openkatsura',
+          worktreePath: '/tmp/wt-50',
+          force: false,
+        });
+        return { ok: true, json: async () => ({ ok: true }) };
+      }
+      return undefined;
+    });
+
+    render(<EngineeringWorkbenchSection />);
+    await waitFor(() => expect(screen.getByText('OpenKatsura Local')).toBeTruthy());
+
+    fireEvent.click(screen.getByRole('tab', { name: /settings\.workbench\.tabGit/ }));
+    await waitFor(() => expect(screen.getByText('worktree:/tmp/wt-50')).toBeTruthy());
+
+    fireEvent.click(screen.getByText('settings.workbench.remove'));
+    await waitFor(() => {
+      expect(showToastMock).toHaveBeenCalledWith('settings.workbench.worktreeRemoved', 'success');
+    });
+  });
 });

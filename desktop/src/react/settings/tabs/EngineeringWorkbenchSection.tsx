@@ -545,7 +545,7 @@ export function EngineeringWorkbenchSection() {
         body: JSON.stringify({
           repoPath: selectedBinding.projectKey,
           worktreePath,
-          force: true,
+          force: false,
         }),
       });
       const data = await res.json();
