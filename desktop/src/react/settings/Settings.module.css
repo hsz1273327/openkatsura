@@ -8377,3 +8377,70 @@ a.about-link:hover {
     gap: var(--space-6);
     flex-shrink: 0;
 }
+
+.workbench-binding-card-active {
+    border-color: var(--accent);
+}
+
+.workbench-detail {
+    margin-top: var(--space-12);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-10);
+}
+
+.workbench-tab-bar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-6);
+    border-bottom: 1px solid var(--border-light, var(--border));
+    padding-bottom: var(--space-6);
+    flex-wrap: wrap;
+}
+
+.workbench-tab-btn {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--radius-input, 6px);
+    padding: var(--space-4) var(--space-10);
+    font-size: var(--fs-ui);
+    color: var(--text-secondary);
+    cursor: pointer;
+}
+
+.workbench-tab-btn-active {
+    background: var(--accent-light);
+    border-color: var(--accent);
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.workbench-meta-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-6);
+    flex-wrap: wrap;
+}
+
+.workbench-compact-select {
+    padding: var(--space-4) var(--space-8);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-input, 6px);
+    background: var(--bg);
+    color: var(--text);
+    font-size: var(--fs-ui);
+}
+
+.workbench-diff-pre {
+    margin: 0;
+    padding: var(--space-8) var(--space-10);
+    border-radius: var(--radius-input, 6px);
+    background: var(--bg-subtle, var(--bg-secondary));
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: var(--fs-caption);
+    overflow-x: auto;
+    max-height: 240px;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
