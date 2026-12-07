@@ -183,6 +183,9 @@ export class WorkTrackerRegistry {
 
     const id = (typeof input.id === "string" && input.id.trim())
       || `trk_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`;
+    if (FORBIDDEN_BINDING_IDS.has(id)) {
+      throw new Error(`Invalid WorkTracker binding id: "${id}".`);
+    }
     if (this._bindings.has(id)) {
       throw new Error(`WorkTracker binding "${id}" already exists.`);
     }
@@ -328,8 +331,9 @@ export class WorkTrackerRegistry {
 
   private _saveCredentials(): void {
     fs.mkdirSync(this._baseDir, { recursive: true });
-    const obj: Record<string, WorkTrackerCredentials> = {};
+    const obj: Record<string, WorkTrackerCredentials> = Object.create(null);
     for (const [id, creds] of this._credentials.entries()) {
+      if (FORBIDDEN_BINDING_IDS.has(id)) continue;
       obj[id] = creds;
     }
     writeSecretFileSync(this._credentialsPath, JSON.stringify(obj, null, 2) + "\n");
@@ -337,20 +341,22 @@ export class WorkTrackerRegistry {
 }
 
 const SECRET_CONFIG_KEYS = new Set(["token", "apiKey", "api_key", "password", "secret"]);
+const FORBIDDEN_BINDING_IDS = new Set(["__proto__", "constructor", "prototype"]);
 
 function sanitizeNonSecretConfig(raw: Record<string, unknown> | undefined): Record<string, unknown> {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-  const clean: Record<string, unknown> = {};
+  const clean: Record<string, unknown> = Object.create(null);
   for (const [k, v] of Object.entries(raw)) {
-    if (SECRET_CONFIG_KEYS.has(k)) continue;
+    if (SECRET_CONFIG_KEYS.has(k) || FORBIDDEN_BINDING_IDS.has(k)) continue;
     clean[k] = structuredClone(v);
   }
-  return clean;
+  return { ...clean };
 }
 
 function cleanCredentials(raw: WorkTrackerCredentials): WorkTrackerCredentials {
-  const out: WorkTrackerCredentials = {};
+  const out: WorkTrackerCredentials = Object.create(null);
   for (const [k, v] of Object.entries(raw)) {
+    if (FORBIDDEN_BINDING_IDS.has(k)) continue;
     if (typeof v === "string" && v.trim()) {
       out[k] = v.trim();
     }

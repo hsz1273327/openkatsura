@@ -86,6 +86,7 @@ const PRE_REFACTOR_MOUNT_CALLS = Object.freeze([
   '"/api" :: createUsageRoute',
   '"/api" :: createWebAuthRoute',
   '"/api" :: createWebSocketAuthRoute',
+  '"/api" :: createWorkTrackersRoute',
 ]);
 
 /** Extracts `app.route(prefix, headIdentifier` call-site pairs from one file. */

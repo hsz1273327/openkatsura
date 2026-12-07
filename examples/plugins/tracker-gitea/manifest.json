@@ -12,7 +12,7 @@
   ],
   "network": {
     "allowedHosts": ["localhost", "127.0.0.1"],
-    "methods": ["GET", "POST", "PATCH", "DELETE"],
+    "methods": ["GET", "POST", "PUT", "PATCH", "DELETE"],
     "timeoutMs": 20000
   },
   "activation": {

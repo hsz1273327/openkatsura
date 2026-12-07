@@ -677,7 +677,7 @@
     ],
     "version": 3
   },
-  "payloadFingerprint": "sha256:00ce9be9811f329a536a403e3594c3ea332ee4015b0f487260c6578b65bcd6f4",
+  "payloadFingerprint": "sha256:337a6d4c1f11cd1a12177c9ba956467534f36eee0b52ef19776d3486c38fe06d",
   "registry": [
     {
       "affectedByEpochMigration": true,
@@ -3132,7 +3132,7 @@
   "review": {
     "classification": "compatible",
     "compatibilityReason": "Add work-tracker-state store for WorkTracker bindings, owner-only credentials, and local JSON task boards",
-    "payloadFingerprint": "sha256:00ce9be9811f329a536a403e3594c3ea332ee4015b0f487260c6578b65bcd6f4"
+    "payloadFingerprint": "sha256:337a6d4c1f11cd1a12177c9ba956467534f36eee0b52ef19776d3486c38fe06d"
   },
   "schemas": [
     {
@@ -3728,7 +3728,7 @@
       "contract": "WorkTracker bindings, owner-only credentials, and local task boards",
       "kind": "directory-contract",
       "module": "core/tracker/registry.ts",
-      "sourceHash": "sha256:cd061365444c9ef8fe4fecae99a1e5e3c88b7604db3b23a198c46d0497688873",
+      "sourceHash": "sha256:e2e5148875562b5fa5edc776930f3adc4cb6590b25e28f7f3b2f0456d3b246c5",
       "storeId": "work-tracker-state"
     },
     {
