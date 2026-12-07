@@ -232,6 +232,7 @@ import {
   WorkTrackerRegistry,
   registerWorkTrackerBusHandlers,
 } from "./tracker/index.ts";
+import { GitWorktreeService } from "./git/index.ts";
 import { UniversalMediaManager } from "./media/universal-media-manager.ts";
 import { McpManager } from "./mcp/manager.ts";
 import { createCurrentTurnNativeMediaStore } from "./current-turn-native-media.ts";
@@ -304,6 +305,7 @@ export class HanaEngine {
   declare _providerBusCleanup: (() => void) | null;
   declare _workTrackerRegistry: WorkTrackerRegistry;
   declare _workTrackerDispatcher: WorkTrackerDispatcher;
+  declare _gitWorktreeService: GitWorktreeService;
   declare _workTrackerBusCleanup: (() => void) | null;
   declare _localRuntimeScheduler: LocalRuntimeScheduler;
   declare _configCoord: any;
@@ -462,11 +464,35 @@ export class HanaEngine {
     this._providerBusCleanup = null;
     this._workTrackerBusCleanup = null;
     this._workTrackerRegistry = new WorkTrackerRegistry({ hanakoHome: this.hanakoHome });
+    this._gitWorktreeService = new GitWorktreeService({ hanakoHome: this.hanakoHome });
     this._workTrackerDispatcher = new WorkTrackerDispatcher({
       registry: this._workTrackerRegistry,
       roleRegistry: this._subagentRoleRegistry,
       backendRegistry: this._subagentBackendRegistry,
       anchorQueueScheduler: this._anchorQueueScheduler,
+      prepareWorkspace: async ({ binding, issue }) => {
+        if (binding.config?.worktreeIsolation !== true) return null;
+        const created = await this._gitWorktreeService.createWorktree({
+          repoPath: binding.projectKey,
+          taskId: `issue-${issue.number}-${Date.now()}`,
+        });
+        return {
+          cwd: created.path,
+          anchorKey: created.anchorKey,
+          ...(binding.config?.cleanupWorktreeOnComplete === true
+            ? {
+                cleanup: async () => {
+                  await this._gitWorktreeService.removeWorktree({
+                    repoPath: created.repoRoot,
+                    worktreePath: created.path,
+                    force: true,
+                    deleteBranch: false,
+                  });
+                },
+              }
+            : {}),
+        };
+      },
     });
     this._localRuntimeScheduler = new LocalRuntimeScheduler();
     this._subagentBackendRegistry.register(
@@ -3660,6 +3686,7 @@ export class HanaEngine {
   get judgeClient() { return this._judgeClient; }
   get workTrackerRegistry() { return this._workTrackerRegistry; }
   get workTrackerDispatcher() { return this._workTrackerDispatcher; }
+  get gitWorktreeService() { return this._gitWorktreeService; }
   getJudgeConfig() { return this._prefs.getJudgeConfig(); }
   setJudgeConfig(config) { return this._prefs.setJudgeConfig(config); }
 

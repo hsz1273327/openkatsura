@@ -996,6 +996,42 @@
       "exemption": null
     },
     {
+      "id": "git-worktree-state",
+      "ownerModule": "core/git/worktree-service.ts",
+      "pathPattern": "git-worktrees/{repoHash}/{taskId}",
+      "pathPatterns": [
+        "git-worktrees/{repoHash}/{taskId}"
+      ],
+      "pathExclusions": [],
+      "pathKind": "tree",
+      "format": "mixed-directory",
+      "schemaSource": {
+        "kind": "directory-contract",
+        "module": "core/git/worktree-service.ts",
+        "contract": "Isolated per-task git worktree working directories"
+      },
+      "schemaContract": {
+        "kind": "protocol",
+        "source": "core/git/worktree-service.ts",
+        "compatibility": "The named runtime reader is canonical; this inventory does not imply stricter validation than runtime currently performs."
+      },
+      "openEntry": [
+        "GitWorktreeService"
+      ],
+      "migrationEntry": [],
+      "protocolModules": [],
+      "firstPossibleOpenPhase": "engine_construct",
+      "firstPossibleWritePhase": "runtime_ready",
+      "epochPolicy": "compatible",
+      "checkpointPolicy": "Ephemeral per-task git worktrees; may be pruned or recreated on demand.",
+      "restorePolicy": "Restore only through the owning module after reader compatibility is established.",
+      "affectedByEpochMigration": true,
+      "bootstrapSafety": null,
+      "preCoordinatorReadProjection": null,
+      "identityContract": "repoHash/taskId uniquely identifies an isolated git worktree directory.",
+      "exemption": null
+    },
+    {
       "id": "installed-plugins",
       "ownerModule": "core/plugin-manager.ts",
       "pathPattern": "plugins/{pluginId}",
@@ -3287,6 +3323,15 @@
       "reason": "First-run seeds several registered stores from packaged templates. Flow-sensitive attribution moves into the future coordinator; this exact composition file is not ignored by directory.",
       "storeId": null,
       "exemptionId": "cross-store-first-run-bootstrap",
+      "ordinal": 0
+    },
+    {
+      "sourceFile": "core/git/worktree-service.ts",
+      "kind": "mkdir",
+      "excerpt": "fs.mkdirSync(rootDir, { recursive: true })",
+      "reason": "Creates parent directories for isolated per-task git worktrees.",
+      "storeId": "git-worktree-state",
+      "exemptionId": null,
       "ordinal": 0
     },
     {

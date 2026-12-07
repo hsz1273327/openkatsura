@@ -50,6 +50,8 @@
     "core/desktop-session-submit.ts",
     "core/device-registry.ts",
     "core/engine.ts",
+    "core/git/index.ts",
+    "core/git/worktree-service.ts",
     "core/env-change-ledger.ts",
     "core/events.ts",
     "core/execution-boundary.ts",

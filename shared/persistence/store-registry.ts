@@ -963,6 +963,25 @@ export const PERSISTENT_STORES: readonly StoreDescriptor[] = Object.freeze([
     ],
   }),
   defineStore({
+    id: "git-worktree-state",
+    ownerModule: "core/git/worktree-service.ts",
+    pathPatterns: ["git-worktrees/{repoHash}/{taskId}"],
+    pathKind: "tree",
+    format: "mixed-directory",
+    schemaSource: directorySource("core/git/worktree-service.ts", "Isolated per-task git worktree working directories"),
+    openEntry: ["GitWorktreeService"],
+    epochPolicy: "compatible",
+    checkpointPolicy: "Ephemeral per-task git worktrees; may be pruned or recreated on demand.",
+    identityContract: "repoHash/taskId uniquely identifies an isolated git worktree directory.",
+    siteRules: [
+      ...rules(
+        ["core/git/worktree-service.ts"],
+        "Creates parent directories for isolated per-task git worktrees.",
+        ["mkdir"],
+      ),
+    ],
+  }),
+  defineStore({
     id: "work-tracker-state",
     ownerModule: "core/tracker/registry.ts",
     pathPatterns: [
