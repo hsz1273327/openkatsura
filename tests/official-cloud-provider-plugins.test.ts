@@ -37,7 +37,7 @@ afterEach(() => {
 
 describe("Official curated cloud-api provider plugins (#60)", () => {
   const officialCloudPlugins = [
-    { dir: "provider-deepseek", expectedId: "deepseek-plugin", expectedUrl: "https://api.deepseek.com" },
+    { dir: "provider-deepseek", expectedId: "deepseek-cloud", expectedUrl: "https://api.deepseek.com" },
     { dir: "provider-qwen-token-plan-cn", expectedId: "qwen-token-plan-cn", expectedUrl: "https://coding.dashscope.aliyuncs.com/v1" },
   ];
 

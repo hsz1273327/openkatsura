@@ -47,6 +47,12 @@ export interface ProviderSummary {
   supports_oauth: boolean;
   is_coding_plan?: boolean;
   provider_class?: 'cloud-api' | 'local-runtime';
+  runtime_policy?: {
+    maxConcurrentRequests: number | null;
+    allowBackgroundTasks: boolean;
+    foregroundPriority: boolean;
+    hardwareAnchorKey: string | null;
+  } | null;
   modalities?: string[];
   plugin_id?: string | null;
   is_configured?: boolean;
