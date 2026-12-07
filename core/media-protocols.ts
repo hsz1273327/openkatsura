@@ -70,6 +70,23 @@ export function inferMediaProtocolId(providerId, capability, modelId, provider: 
     if (providerId === "dashscope" && id.includes("asr")) return "dashscope-qwen-asr-chat";
     if (providerId === "volcengine-speech" && id.includes("bigasr")) return "volcengine-bigasr-transcription";
     if (providerId === "system-speech") return "system-speech-recognition";
+    if (
+      (provider.sourceKind === "user" || provider.sourceKind === "plugin")
+      && OPENAI_COMPATIBLE_APIS.has(provider.api)
+    ) {
+      return "openai-audio-transcriptions";
+    }
+    return "";
+  }
+
+  if (key === "speechGeneration") {
+    if (providerId === "openai" && (id.startsWith("tts-") || id.includes("tts"))) return "openai-audio-speech";
+    if (
+      (provider.sourceKind === "user" || provider.sourceKind === "plugin")
+      && OPENAI_COMPATIBLE_APIS.has(provider.api)
+    ) {
+      return "openai-audio-speech";
+    }
     return "";
   }
 

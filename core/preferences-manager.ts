@@ -959,6 +959,78 @@ export class PreferencesManager {
     return this.getSpeechRecognitionConfig();
   }
 
+  getSpeechGenerationConfig() {
+    const raw = this._cache.speechGeneration;
+    const defaultModel = raw?.defaultModel && typeof raw.defaultModel === "object" && !Array.isArray(raw.defaultModel)
+      ? {
+        provider: typeof raw.defaultModel.provider === "string" ? raw.defaultModel.provider : "",
+        id: typeof raw.defaultModel.id === "string" ? raw.defaultModel.id : "",
+      }
+      : null;
+    const defaultVoice = typeof raw?.defaultVoice === "string" && raw.defaultVoice.trim()
+      ? raw.defaultVoice.trim()
+      : undefined;
+    const defaultFormat = typeof raw?.defaultFormat === "string" && raw.defaultFormat.trim()
+      ? raw.defaultFormat.trim().toLowerCase()
+      : undefined;
+    return {
+      enabled: raw?.enabled === true,
+      ...(defaultModel?.provider && defaultModel.id ? { defaultModel } : {}),
+      ...(defaultVoice ? { defaultVoice } : {}),
+      ...(defaultFormat ? { defaultFormat } : {}),
+    };
+  }
+
+  setSpeechGenerationConfig(config) {
+    const prefs = this._mutableCopy();
+    const defaultVoice = typeof config?.defaultVoice === "string" && config.defaultVoice.trim()
+      ? config.defaultVoice.trim()
+      : undefined;
+    const defaultFormat = typeof config?.defaultFormat === "string" && config.defaultFormat.trim()
+      ? config.defaultFormat.trim().toLowerCase()
+      : undefined;
+    const next = {
+      enabled: config?.enabled === true,
+      ...(config?.defaultModel?.provider && config?.defaultModel?.id ? {
+        defaultModel: {
+          provider: config.defaultModel.provider,
+          id: config.defaultModel.id,
+        },
+      } : {}),
+      ...(defaultVoice ? { defaultVoice } : {}),
+      ...(defaultFormat ? { defaultFormat } : {}),
+    };
+    prefs.speechGeneration = next;
+    this.savePreferences(prefs);
+    return this.getSpeechGenerationConfig();
+  }
+
+  getJudgeConfig() {
+    const raw = this._cache.judge;
+    const defaultModel = raw?.defaultModel && typeof raw.defaultModel === "object" && !Array.isArray(raw.defaultModel)
+      ? {
+        provider: typeof raw.defaultModel.provider === "string" ? raw.defaultModel.provider.trim() : "",
+        id: typeof raw.defaultModel.id === "string" ? raw.defaultModel.id.trim() : "",
+      }
+      : null;
+    return {
+      ...(defaultModel?.provider && defaultModel.id ? { defaultModel } : {}),
+    };
+  }
+
+  setJudgeConfig(config) {
+    const prefs = this._mutableCopy();
+    const provider = typeof config?.defaultModel?.provider === "string" ? config.defaultModel.provider.trim() : "";
+    const id = typeof config?.defaultModel?.id === "string" ? config.defaultModel.id.trim() : "";
+    if (provider && id) {
+      prefs.judge = { defaultModel: { provider, id } };
+    } else {
+      delete prefs.judge;
+    }
+    this.savePreferences(prefs);
+    return this.getJudgeConfig();
+  }
+
   /** 读取实验功能值（global scope）。未知 id 的语义由实验 registry 判断。 */
   getExperimentValue(id) {
     const experiments = this._cache.experiments;

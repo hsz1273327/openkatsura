@@ -4997,6 +4997,24 @@
       "ordinal": 0
     },
     {
+      "sourceFile": "core/speech-generation-service.ts",
+      "kind": "mkdir",
+      "excerpt": "fs.mkdirSync(this._generatedDir, { recursive: true })",
+      "reason": "Writes data within the active pluginId-scoped data directory.",
+      "storeId": "plugin-runtime-data",
+      "exemptionId": null,
+      "ordinal": 0
+    },
+    {
+      "sourceFile": "core/speech-generation-service.ts",
+      "kind": "write-file",
+      "excerpt": "fs.writeFileSync(filePath, output.buffer)",
+      "reason": "Writes data within the active pluginId-scoped data directory.",
+      "storeId": "plugin-runtime-data",
+      "exemptionId": null,
+      "ordinal": 0
+    },
+    {
       "sourceFile": "core/studio-cron-service.ts",
       "kind": "atomic-write",
       "excerpt": "atomicWriteSync(jobsPath, JSON.stringify(next, null, 2) + \"\\n\")",

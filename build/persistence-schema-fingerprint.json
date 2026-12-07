@@ -677,7 +677,7 @@
     ],
     "version": 3
   },
-  "payloadFingerprint": "sha256:6985f5bad1c59547dd44c440ae4774107527ff78871f35c145f7c3813efef69e",
+  "payloadFingerprint": "sha256:9207ad1e5366cc8ec1096428de480223e41ca6e37c05df8d30875dc6285dac6e",
   "registry": [
     {
       "affectedByEpochMigration": true,
@@ -3092,8 +3092,8 @@
   ],
   "review": {
     "classification": "compatible",
-    "compatibilityReason": "ProviderRegistry adds read-only getPluginContribution helper for atomic rollback; no persistence format change.",
-    "payloadFingerprint": "sha256:6985f5bad1c59547dd44c440ae4774107527ff78871f35c145f7c3813efef69e"
+    "compatibilityReason": "Add optional speechGeneration and judge default-model fields to preferences.json and generated TTS audio files",
+    "payloadFingerprint": "sha256:9207ad1e5366cc8ec1096428de480223e41ca6e37c05df8d30875dc6285dac6e"
   },
   "schemas": [
     {
@@ -3661,7 +3661,7 @@
       "contract": "PreferencesManager defaults, coercion, and _dataVersion migration driver",
       "kind": "runtime-contract",
       "module": "core/preferences-manager.ts",
-      "sourceHash": "sha256:8961fdf03b78c1fee5340e2b6447ff0f88de05249a0a6116c8f227e4616c7a17",
+      "sourceHash": "sha256:d87b003a2d602c780aed34b3735b891e80c66619bb737bb6a95b8f717ed91764",
       "storeId": "user-preferences"
     },
     {
@@ -5949,6 +5949,22 @@
       "reason": "Creates, repairs, archives, restores, or appends session JSONL locators.",
       "sourceFile": "core/slash-commands/session-ops.ts",
       "storeId": "session-jsonl"
+    },
+    {
+      "exemptionId": null,
+      "kind": "mkdir",
+      "ordinal": 0,
+      "reason": "Writes data within the active pluginId-scoped data directory.",
+      "sourceFile": "core/speech-generation-service.ts",
+      "storeId": "plugin-runtime-data"
+    },
+    {
+      "exemptionId": null,
+      "kind": "write-file",
+      "ordinal": 0,
+      "reason": "Writes data within the active pluginId-scoped data directory.",
+      "sourceFile": "core/speech-generation-service.ts",
+      "storeId": "plugin-runtime-data"
     },
     {
       "exemptionId": null,

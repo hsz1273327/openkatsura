@@ -59,7 +59,8 @@ type SpeechConfigPatch = {
 type MediaSelection =
   | { kind: 'imageGeneration'; providerId: string }
   | { kind: 'videoGeneration'; providerId: string }
-  | { kind: 'speechRecognition'; providerId: string };
+  | { kind: 'speechRecognition'; providerId: string }
+  | { kind: 'speechGeneration'; providerId: string };
 
 const LOADING_SELECT_VALUE = '__loading';
 
@@ -127,10 +128,14 @@ function SpeechProviderDetail({
   providerId,
   provider,
   config,
+  modelsTitleKey = 'settings.media.speechModels',
+  modelsTitleFallback = '转录模型',
 }: {
   providerId: string;
   provider: SpeechProvider;
   config: SpeechConfig | null;
+  modelsTitleKey?: string;
+  modelsTitleFallback?: string;
 }) {
   const runnableModels = getRunnableSpeechModels(provider);
   const isDefault = (modelId: string) =>
@@ -150,7 +155,7 @@ function SpeechProviderDetail({
       <div className={styles['pv-models']}>
         <div className={styles['pv-fav-section']}>
           <div className={styles['pv-fav-title']}>
-            {textOrFallback('settings.media.speechModels', '转录模型')}
+            {textOrFallback(modelsTitleKey, modelsTitleFallback)}
             <span className={styles['pv-models-count']}>{runnableModels.length}</span>
           </div>
           {runnableModels.length > 0 ? (
@@ -189,6 +194,9 @@ export function MediaTab() {
     snapshotSpeechConfig ? mergeSpeechConfig({ enabled: false }, snapshotSpeechConfig) : null
   ));
   const [speechConfigLoading, setSpeechConfigLoading] = useState(() => !snapshotSpeechConfig);
+  const [ttsProviders, setTtsProviders] = useState<Record<string, SpeechProvider>>({});
+  const [ttsConfig, setTtsConfig] = useState<SpeechConfig | null>(null);
+  const [ttsConfigLoading, setTtsConfigLoading] = useState(true);
   const [selected, setSelected] = useState<MediaSelection | null>(null);
   const showToast = useSettingsStore(s => s.showToast);
 
@@ -263,21 +271,50 @@ export function MediaTab() {
     }
   }, [showToast]);
 
+  const loadTtsProviders = useCallback(async () => {
+    setTtsConfigLoading(true);
+    try {
+      const res = await hanaFetch('/api/media/tts/providers');
+      if (!res.ok) {
+        setTtsProviders({});
+        setTtsConfig({ enabled: false });
+        return;
+      }
+      const data = await res.json();
+      const nextProviders = data.providers || {};
+      setTtsProviders(nextProviders);
+      setTtsConfig(mergeSpeechConfig({ enabled: false }, data.config || {}));
+      setSelected(current => {
+        if (current?.kind !== 'speechGeneration') return current;
+        if (nextProviders[current.providerId]) return current;
+        return null;
+      });
+    } catch {
+      setTtsProviders({});
+      setTtsConfig({ enabled: false });
+    } finally {
+      setTtsConfigLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     loadImageProviders();
     loadVideoProviders();
     loadSpeechProviders();
+    loadTtsProviders();
     const refreshRuntimeMediaProviders = () => {
       loadImageProviders();
       loadVideoProviders();
+      loadTtsProviders();
     };
     window.addEventListener('focus', refreshRuntimeMediaProviders);
     return () => window.removeEventListener('focus', refreshRuntimeMediaProviders);
-  }, [loadImageProviders, loadVideoProviders, loadSpeechProviders]);
+  }, [loadImageProviders, loadVideoProviders, loadSpeechProviders, loadTtsProviders]);
 
   const providerIds = Object.keys(providers);
   const videoProviderIds = Object.keys(videoProviders);
   const speechProviderIds = Object.keys(speechProviders);
+  const ttsProviderIds = Object.keys(ttsProviders);
   const allImageModels = providerIds.flatMap(pid =>
     (providers[pid].models || []).map(m => ({ ...m, provider: pid }))
   );
@@ -287,12 +324,19 @@ export function MediaTab() {
   const allSpeechModels = speechProviderIds.flatMap(pid =>
     getRunnableSpeechModels(speechProviders[pid]).map(m => ({ ...m, provider: pid }))
   );
+  const allTtsModels = ttsProviderIds.flatMap(pid =>
+    getRunnableSpeechModels(ttsProviders[pid]).map(m => ({ ...m, provider: pid }))
+  );
   const speechEnabled = speechConfig?.enabled === true;
+  const ttsEnabled = ttsConfig?.enabled === true;
   const speechRecognitionEnabledLabel = textOrFallback('settings.media.speechRecognitionEnabled', '发送语音条时转录');
   const defaultSpeechModelLabel = textOrFallback('settings.media.defaultSpeechModel', '语音条转录模型');
+  const speechGenerationEnabledLabel = textOrFallback('settings.media.speechGenerationEnabled', '启用语音合成（TTS）');
+  const defaultTtsModelLabel = textOrFallback('settings.media.defaultTtsModel', '默认语音合成模型');
   const selectedImageProviderId = selected?.kind === 'imageGeneration' ? selected.providerId : null;
   const selectedVideoProviderId = selected?.kind === 'videoGeneration' ? selected.providerId : null;
   const selectedSpeechProviderId = selected?.kind === 'speechRecognition' ? selected.providerId : null;
+  const selectedTtsProviderId = selected?.kind === 'speechGeneration' ? selected.providerId : null;
   const imageConfigReady = !imageConfigLoading && config !== null;
   const imageDefaultValue = imageConfigReady && config?.defaultImageModel
     ? `${config.defaultImageModel.provider}/${config.defaultImageModel.id}`
@@ -305,6 +349,10 @@ export function MediaTab() {
   const speechDefaultValue = speechConfigReady && speechConfig?.defaultModel
     ? `${speechConfig.defaultModel.provider}/${speechConfig.defaultModel.id}`
     : speechConfigReady ? '' : LOADING_SELECT_VALUE;
+  const ttsConfigReady = !ttsConfigLoading && ttsConfig !== null;
+  const ttsDefaultValue = ttsConfigReady && ttsConfig?.defaultModel
+    ? `${ttsConfig.defaultModel.provider}/${ttsConfig.defaultModel.id}`
+    : ttsConfigReady ? '' : LOADING_SELECT_VALUE;
 
   const saveConfig = async (updates: Partial<MediaConfig>) => {
     try {
@@ -362,6 +410,33 @@ export function MediaTab() {
       showToast(t('settings.saved'), 'success');
     } catch (err: any) {
       showToast(err.message || 'Save failed', 'error');
+    }
+  };
+
+  const saveTtsConfig = async (updates: SpeechConfigPatch) => {
+    try {
+      const res = await hanaFetch('/api/media/tts/config', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ values: encodeSpeechConfigPatch(updates) }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        showToast(data?.error || 'Save failed', 'error');
+        return;
+      }
+      setTtsConfig(prev => {
+        const base = prev || { enabled: false };
+        return data?.config
+          ? mergeSpeechConfig(base, data.config)
+          : data?.values
+            ? mergeSpeechConfig(base, data.values)
+            : applySpeechConfigPatch(base, updates);
+      });
+      showToast(t('settings.saved'), 'success');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      showToast(msg || 'Save failed', 'error');
     }
   };
 
@@ -430,15 +505,33 @@ export function MediaTab() {
             })}
 
             <div className={styles['pv-list-divider']} />
-            <div className={`${styles['pv-list-group-label']} ${styles['pv-list-group-label-muted']}`}>
+            <div className={styles['pv-list-group-label']}>
               {t('settings.media.speechSynthesis')}
             </div>
-            <div className={`${styles['pv-list-item']} ${styles['pv-list-item-disabled']}`}>
-              <span className={styles['pv-status-dot']} />
-              <span className={`${styles['pv-list-item-name']} ${styles['pv-list-item-coming-soon']}`}>
-                {t('settings.media.comingSoon')}
-              </span>
-            </div>
+            {ttsProviderIds.length > 0 ? ttsProviderIds.map(pid => {
+              const p = ttsProviders[pid];
+              const runnableCount = getRunnableSpeechModels(p).length;
+              return (
+                <button
+                  key={pid}
+                  type="button"
+                  className={`${styles['pv-list-item']}${selectedTtsProviderId === pid ? ' ' + styles['selected'] : ''}${!p.hasCredentials || runnableCount === 0 ? ' ' + styles['dim'] : ''}`}
+                  onClick={() => setSelected({ kind: 'speechGeneration', providerId: pid })}
+                  title={p.unavailableReason || undefined}
+                >
+                  <span className={`${styles['pv-status-dot']}${p.hasCredentials && runnableCount > 0 ? ' ' + styles['on'] : ''}`} />
+                  <span className={styles['pv-list-item-name']}>{p.displayName || pid}</span>
+                  <span className={styles['pv-list-item-count']}>{runnableCount}</span>
+                </button>
+              );
+            }) : (
+              <div className={`${styles['pv-list-item']} ${styles['pv-list-item-disabled']}`}>
+                <span className={styles['pv-status-dot']} />
+                <span className={`${styles['pv-list-item-name']} ${styles['pv-list-item-coming-soon']}`}>
+                  {textOrFallback('settings.media.noTtsProviders', '暂无可用语音合成供应商')}
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Right: Provider detail */}
@@ -466,6 +559,14 @@ export function MediaTab() {
                 providerId={selectedSpeechProviderId}
                 provider={speechProviders[selectedSpeechProviderId]}
                 config={speechConfig}
+              />
+            ) : selectedTtsProviderId && ttsProviders[selectedTtsProviderId] ? (
+              <SpeechProviderDetail
+                providerId={selectedTtsProviderId}
+                provider={ttsProviders[selectedTtsProviderId]}
+                config={ttsConfig}
+                modelsTitleKey="settings.media.ttsModels"
+                modelsTitleFallback="语音合成模型"
               />
             ) : (
               <div className={styles['pv-empty']}>
@@ -603,6 +704,48 @@ export function MediaTab() {
                     }]
                   : []),
                 ...(speechConfigReady && speechEnabled ? allSpeechModels.map(m => ({
+                  value: `${m.provider}/${m.id}`,
+                  label: `${m.provider} / ${m.name || m.id}`,
+                })) : []),
+              ]}
+            />
+          }
+        />
+        <SettingsRow
+          label={speechGenerationEnabledLabel}
+          control={
+            <Toggle
+              ariaLabel={speechGenerationEnabledLabel}
+              on={ttsConfig ? ttsEnabled : undefined}
+              onChange={(enabled) => saveTtsConfig({ enabled })}
+            />
+          }
+        />
+        <SettingsRow
+          label={defaultTtsModelLabel}
+          control={
+            <SelectWidget
+              value={ttsDefaultValue}
+              onChange={(val) => {
+                if (val === LOADING_SELECT_VALUE) return;
+                if (!val) {
+                  saveTtsConfig({ defaultModel: undefined });
+                  return;
+                }
+                const [provider, ...rest] = val.split('/');
+                saveTtsConfig({ defaultModel: { id: rest.join('/'), provider } });
+              }}
+              disabled={!ttsConfigReady || !ttsEnabled || (allTtsModels.length === 0 && !ttsConfig?.defaultModel)}
+              options={[
+                ...(ttsConfigReady ? [{ value: '', label: '—' }] : [{ value: LOADING_SELECT_VALUE, label: t('common.loading'), disabled: true }]),
+                ...(ttsConfigReady && ttsConfig?.defaultModel && !allTtsModels.some(m => `${m.provider}/${m.id}` === ttsDefaultValue)
+                  ? [{
+                      value: ttsDefaultValue,
+                      label: `${ttsConfig.defaultModel.provider} / ${ttsConfig.defaultModel.id}`,
+                      disabled: true,
+                    }]
+                  : []),
+                ...(ttsConfigReady && ttsEnabled ? allTtsModels.map(m => ({
                   value: `${m.provider}/${m.id}`,
                   label: `${m.provider} / ${m.name || m.id}`,
                 })) : []),

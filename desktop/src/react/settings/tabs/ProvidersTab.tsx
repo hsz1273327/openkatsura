@@ -7,6 +7,7 @@ import { loadSettingsConfig } from '../actions';
 import { ProviderDetail } from './providers/ProviderDetail';
 import { AddCustomButton, AddProviderOverlay } from './providers/ProviderList';
 import { OtherModelsSection } from './providers/OtherModelsSection';
+import { JudgeModelSection } from './providers/JudgeModelSection';
 import { UsageLedgerSection } from './providers/UsageLedgerSection';
 import { SettingsSection } from '../components/SettingsSection';
 import { ProviderIcon } from '@/ui';
@@ -201,6 +202,8 @@ export function ProvidersTab() {
       <SettingsSection title={t('settings.api.otherModelSection')}>
         <OtherModelsSection providers={providers} />
       </SettingsSection>
+
+      <JudgeModelSection />
 
       <UsageLedgerSection />
     </div>

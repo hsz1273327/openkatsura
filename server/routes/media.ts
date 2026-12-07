@@ -13,6 +13,11 @@ const MIME = {
   webp: "image/webp",
   mp4: "video/mp4",
   mov: "video/quicktime",
+  mp3: "audio/mpeg",
+  wav: "audio/wav",
+  ogg: "audio/ogg",
+  flac: "audio/flac",
+  opus: "audio/opus",
 };
 
 export function createMediaRoute(engine) {
@@ -58,11 +63,24 @@ export function createMediaRoute(engine) {
     }
   });
 
+  route.post("/media/tts/generate", async (c) => {
+    try {
+      const body = await safeJson(c);
+      const result = await requireSpeechGenerationService(engine).generateSpeech(body || {});
+      return c.json(result);
+    } catch (err) {
+      return c.json({ error: err.message }, 400);
+    }
+  });
+
   route.get("/media/providers", async (c) => {
     try {
       const capability = c.req.query("capability") || "image_generation";
       if (capability === "speech_recognition" || capability === "asr" || capability === "transcription") {
         return c.json(requireSpeechRecognitionService(engine).listProviders());
+      }
+      if (capability === "speech_generation" || capability === "tts" || capability === "speech" || capability === "speechGeneration") {
+        return c.json(requireSpeechGenerationService(engine).listProviders());
       }
       if (capability === "video_generation" || capability === "video" || capability === "videoGeneration") {
         return c.json(await requireMediaManager(engine).listVideoProviders());
@@ -70,6 +88,37 @@ export function createMediaRoute(engine) {
       return c.json(await requireMediaManager(engine).listImageProviders());
     } catch (err) {
       return c.json({ error: err.message }, 500);
+    }
+  });
+
+  route.get("/media/tts/providers", async (c) => {
+    try {
+      return c.json(requireSpeechGenerationService(engine).listProviders());
+    } catch (err) {
+      return c.json({ error: err.message }, 500);
+    }
+  });
+
+  route.put("/media/tts/config", async (c) => {
+    try {
+      const denied = denyWithoutScope(c, "settings.write");
+      if (denied) return denied;
+      const body = await safeJson(c);
+      const values = body?.values && typeof body.values === "object" && !Array.isArray(body.values)
+        ? body.values
+        : body;
+      const config = requireSpeechGenerationService(engine).setConfig(values || {});
+      recordSecurityAuditEvent(c, engine, {
+        action: "settings.speechGeneration.update",
+        target: "speechGeneration",
+        metadata: {
+          enabled: config.enabled === true,
+          hasDefaultModel: Boolean(config.defaultModel),
+        },
+      });
+      return c.json({ ok: true, config, values: config });
+    } catch (err) {
+      return c.json({ error: err.message }, 400);
     }
   });
 
@@ -259,6 +308,11 @@ function requireMediaManager(engine) {
 function requireSpeechRecognitionService(engine) {
   if (!engine?.speechRecognition) throw new Error("speech recognition service unavailable");
   return engine.speechRecognition;
+}
+
+function requireSpeechGenerationService(engine) {
+  if (!engine?.speechGeneration) throw new Error("speech generation service unavailable");
+  return engine.speechGeneration;
 }
 
 function decodeConfigValues(values: any = {}) {

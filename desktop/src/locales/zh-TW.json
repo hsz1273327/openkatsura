@@ -1702,7 +1702,22 @@
       "defaultOption": "預設",
       "qualityLow": "低",
       "qualityMedium": "中",
-      "qualityHigh": "高"
+      "qualityHigh": "高",
+      "ttsModels": "語音合成模型",
+      "speechGenerationEnabled": "啟用語音合成（TTS）",
+      "defaultTtsModel": "預設語音合成模型",
+      "noTtsProviders": "暫無可用語音合成供應商"
+    },
+    "judge": {
+      "title": "判別器與分類模型",
+      "defaultModel": "預設判別模型",
+      "autoFirst": "自動（首個已註冊模型）",
+      "discoveredCount": "已發現模型",
+      "emptyHint": "目前尚未註冊判別或分類模型。可透過供應商外掛或 capabilities.judge 註冊。",
+      "sourcePlugin": "外掛",
+      "sourceProvider": "供應商",
+      "sourceCatalog": "目錄",
+      "sourcePi": "Pi 分類器"
     },
     "oauth": {
       "title": "快速登入",

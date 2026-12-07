@@ -197,6 +197,8 @@
     "core/slash-commands/rc-state.ts",
     "core/slash-commands/rc-summary.ts",
     "core/slash-commands/session-ops.ts",
+    "core/speech-generation-service.ts",
+    "core/speech-generation/adapters.ts",
     "core/speech-recognition-service.ts",
     "core/speech-recognition/adapters.ts",
     "core/studio-cron-service.ts",

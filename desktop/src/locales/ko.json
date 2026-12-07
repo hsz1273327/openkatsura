@@ -1702,7 +1702,22 @@
       "defaultOption": "기본값",
       "qualityLow": "낮음",
       "qualityMedium": "중간",
-      "qualityHigh": "높음"
+      "qualityHigh": "높음",
+      "ttsModels": "음성 합성 모델",
+      "speechGenerationEnabled": "음성 합성(TTS) 활성화",
+      "defaultTtsModel": "기본 음성 합성 모델",
+      "noTtsProviders": "사용 가능한 음성 합성 제공자가 없습니다"
+    },
+    "judge": {
+      "title": "판별 및 분류 모델",
+      "defaultModel": "기본 판별 모델",
+      "autoFirst": "자동(첫 번째 등록 모델)",
+      "discoveredCount": "감지된 모델",
+      "emptyHint": "등록된 판별 또는 분류 모델이 없습니다. 제공자 플러그인이나 capabilities.judge로 등록할 수 있습니다.",
+      "sourcePlugin": "플러그인",
+      "sourceProvider": "제공자",
+      "sourceCatalog": "카탈로그",
+      "sourcePi": "Pi 분류기"
     },
     "oauth": {
       "title": "간편 로그인",

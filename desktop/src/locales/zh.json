@@ -1776,7 +1776,22 @@
       "defaultOption": "默认",
       "qualityLow": "低",
       "qualityMedium": "中",
-      "qualityHigh": "高"
+      "qualityHigh": "高",
+      "ttsModels": "语音合成模型",
+      "speechGenerationEnabled": "启用语音合成（TTS）",
+      "defaultTtsModel": "默认语音合成模型",
+      "noTtsProviders": "暂无可用语音合成供应商"
+    },
+    "judge": {
+      "title": "判别器与分类模型",
+      "defaultModel": "默认判别模型",
+      "autoFirst": "自动（首个已注册模型）",
+      "discoveredCount": "已发现模型",
+      "emptyHint": "当前未注册判别或分类模型。可通过供应商插件或 capabilities.judge 注册。",
+      "sourcePlugin": "插件",
+      "sourceProvider": "供应商",
+      "sourceCatalog": "目录",
+      "sourcePi": "Pi 分类器"
     },
     "oauth": {
       "title": "快速登录",

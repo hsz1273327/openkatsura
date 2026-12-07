@@ -958,6 +958,7 @@ export const PERSISTENT_STORES: readonly StoreDescriptor[] = Object.freeze([
         "core/media/task-store.ts",
         "core/media/universal-media-manager.ts",
         "core/media-adapters/agnes.ts",
+        "core/speech-generation-service.ts",
       ], "Writes data within the active pluginId-scoped data directory."),
     ],
   }),
