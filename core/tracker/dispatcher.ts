@@ -113,6 +113,7 @@ export class WorkTrackerDispatcher {
   private readonly _pausedBindings = new Set<string>();
   private readonly _runs: WorkTrackerDispatchRun[] = [];
   private _globallyPaused = false;
+  private _pollInProgress = false;
   private _pollTimer: ReturnType<typeof setInterval> | null = null;
   private _pollIntervalMs: number | null = null;
 
@@ -206,14 +207,19 @@ export class WorkTrackerDispatcher {
   // ── Polling & Webhook Entrypoints ───────────────────────────────────────────
 
   async pollAll(): Promise<WorkTrackerDispatchRun[]> {
-    if (this._globallyPaused) return [];
-    const bindings = this._registry.listBindings().filter((b) => b.enabled && !this._pausedBindings.has(b.id));
-    const allRuns: WorkTrackerDispatchRun[] = [];
-    for (const binding of bindings) {
-      const runs = await this.pollBinding(binding.id);
-      allRuns.push(...runs);
+    if (this._globallyPaused || this._pollInProgress) return [];
+    this._pollInProgress = true;
+    try {
+      const bindings = this._registry.listBindings().filter((b) => b.enabled && !this._pausedBindings.has(b.id));
+      const allRuns: WorkTrackerDispatchRun[] = [];
+      for (const binding of bindings) {
+        const runs = await this.pollBinding(binding.id);
+        allRuns.push(...runs);
+      }
+      return allRuns;
+    } finally {
+      this._pollInProgress = false;
     }
-    return allRuns;
   }
 
   async pollBinding(bindingId: string): Promise<WorkTrackerDispatchRun[]> {
@@ -335,6 +341,12 @@ export class WorkTrackerDispatcher {
     trigger: "poll" | "webhook" | "manual" | "human_reply",
     opts: { roleIdOverride?: string; triggerComment?: string; force: boolean },
   ): Promise<WorkTrackerDispatchRun | null> {
+    if (issue.state !== "open") {
+      throw new Error(`Cannot dispatch closed issue "${issue.id}".`);
+    }
+    if (!opts.force && issue.labels.includes(this._labels.inProgress)) {
+      return null;
+    }
     const dedupeKey = `${binding.id}:${issue.id}`;
     if (this._inFlight.has(dedupeKey)) return null;
     this._inFlight.add(dedupeKey);
@@ -450,7 +462,7 @@ export class WorkTrackerDispatcher {
 
         const prUrl = typeof execResult.metadata?.prUrl === "string" ? execResult.metadata.prUrl : undefined;
         const commentBody = formatSuccessComment(run, execResult, prUrl);
-        await adapter.addComment(binding, issue.id, commentBody, context);
+        await this._safeAddComment(adapter, binding, issue.id, commentBody, context);
         await this._safeRemoveLabels(adapter, binding, issue.id, [this._labels.inProgress], context);
         await this._safeAddLabels(adapter, binding, issue.id, [this._labels.needsReview], context);
       } else {
@@ -458,7 +470,7 @@ export class WorkTrackerDispatcher {
         run.status = "failed";
         run.error = errMsg;
         const commentBody = formatFailureComment(run, errMsg);
-        await adapter.addComment(binding, issue.id, commentBody, context);
+        await this._safeAddComment(adapter, binding, issue.id, commentBody, context);
         await this._safeRemoveLabels(adapter, binding, issue.id, [this._labels.inProgress], context);
         await this._safeAddLabels(adapter, binding, issue.id, [this._labels.failed], context);
       }
@@ -525,6 +537,20 @@ export class WorkTrackerDispatcher {
       },
       context,
     );
+  }
+
+  private async _safeAddComment(
+    adapter: ReturnType<WorkTrackerRegistry["resolveExecution"]>["adapter"],
+    binding: WorkTrackerBinding,
+    issueId: string,
+    body: string,
+    context: ReturnType<WorkTrackerRegistry["resolveExecution"]>["context"],
+  ): Promise<void> {
+    try {
+      await adapter.addComment(binding, issueId, body, context);
+    } catch (err: unknown) {
+      log.warn(`addComment failed on ${binding.id}#${issueId}: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
   private async _safeAddLabels(
