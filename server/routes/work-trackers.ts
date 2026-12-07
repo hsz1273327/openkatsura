@@ -17,6 +17,8 @@ import { recordSecurityAuditEvent } from "../http/security-audit.ts";
 import type {
   CreateBindingInput,
   UpdateBindingPatch,
+  WorkTrackerChangeEvent,
+  WorkTrackerDispatcher,
   WorkTrackerIssueState,
   WorkTrackerMilestoneState,
   WorkTrackerRegistry,
@@ -24,6 +26,7 @@ import type {
 
 interface WorkTrackerRouteEngine {
   workTrackerRegistry?: WorkTrackerRegistry | null;
+  workTrackerDispatcher?: WorkTrackerDispatcher | null;
 }
 
 export function createWorkTrackersRoute(engine: WorkTrackerRouteEngine) {
@@ -34,6 +37,13 @@ export function createWorkTrackersRoute(engine: WorkTrackerRouteEngine) {
       throw new Error("work tracker registry unavailable");
     }
     return engine.workTrackerRegistry;
+  };
+
+  const requireDispatcher = (): WorkTrackerDispatcher => {
+    if (!engine?.workTrackerDispatcher) {
+      throw new Error("work tracker dispatcher unavailable");
+    }
+    return engine.workTrackerDispatcher;
   };
 
   route.get("/work-trackers/adapters", (c) => {
@@ -160,6 +170,109 @@ export function createWorkTrackersRoute(engine: WorkTrackerRouteEngine) {
         : "open";
       const milestones = await adapter.listMilestones(binding, { state }, context);
       return c.json({ milestones, count: milestones.length });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return c.json({ error: msg }, 400);
+    }
+  });
+
+  route.get("/work-trackers/dispatcher/status", (c) => {
+    try {
+      return c.json(requireDispatcher().getStatus());
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return c.json({ error: msg }, 500);
+    }
+  });
+
+  route.get("/work-trackers/dispatcher/runs", (c) => {
+    try {
+      const limit = Number(c.req.query("limit")) || 50;
+      const runs = requireDispatcher().listRuns(limit);
+      return c.json({ runs, count: runs.length });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return c.json({ error: msg }, 500);
+    }
+  });
+
+  route.post("/work-trackers/dispatcher/poll", async (c) => {
+    const denied = denyWithoutScope(c, "settings.write");
+    if (denied) return denied;
+    try {
+      const body = (await safeJson(c)) as { bindingId?: string } | null;
+      const dispatcher = requireDispatcher();
+      const runs = body?.bindingId
+        ? await dispatcher.pollBinding(body.bindingId)
+        : await dispatcher.pollAll();
+      return c.json({ ok: true, runs, count: runs.length });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return c.json({ error: msg }, 400);
+    }
+  });
+
+  route.post("/work-trackers/dispatcher/dispatch", async (c) => {
+    const denied = denyWithoutScope(c, "settings.write");
+    if (denied) return denied;
+    try {
+      const body = (await safeJson(c)) as {
+        bindingId?: string;
+        issueId?: string;
+        roleId?: string;
+      } | null;
+      if (!body?.bindingId || !body?.issueId) {
+        return c.json({ error: "bindingId and issueId are required" }, 400);
+      }
+      const run = await requireDispatcher().dispatchIssue({
+        bindingId: body.bindingId,
+        issueId: body.issueId,
+        roleId: body.roleId,
+        trigger: "manual",
+      });
+      return c.json({ ok: true, run });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return c.json({ error: msg }, 400);
+    }
+  });
+
+  route.post("/work-trackers/dispatcher/pause", async (c) => {
+    const denied = denyWithoutScope(c, "settings.write");
+    if (denied) return denied;
+    try {
+      const body = (await safeJson(c)) as { bindingId?: string } | null;
+      requireDispatcher().pause(body?.bindingId || undefined);
+      return c.json({ ok: true, status: requireDispatcher().getStatus() });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return c.json({ error: msg }, 400);
+    }
+  });
+
+  route.post("/work-trackers/dispatcher/resume", async (c) => {
+    const denied = denyWithoutScope(c, "settings.write");
+    if (denied) return denied;
+    try {
+      const body = (await safeJson(c)) as { bindingId?: string } | null;
+      requireDispatcher().resume(body?.bindingId || undefined);
+      return c.json({ ok: true, status: requireDispatcher().getStatus() });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return c.json({ error: msg }, 400);
+    }
+  });
+
+  route.post("/work-trackers/dispatcher/webhook", async (c) => {
+    const denied = denyWithoutScope(c, "settings.write");
+    if (denied) return denied;
+    try {
+      const event = (await safeJson(c)) as WorkTrackerChangeEvent | null;
+      if (!event?.bindingId || !event?.issueId) {
+        return c.json({ error: "webhook event requires bindingId and issueId" }, 400);
+      }
+      const run = await requireDispatcher().handleEvent(event);
+      return c.json({ ok: true, dispatched: Boolean(run), run });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       return c.json({ error: msg }, 400);
