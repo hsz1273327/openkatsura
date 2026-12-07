@@ -107,6 +107,7 @@
         "app/provider.provide",
         "app/provider.credentials.read",
         "app/bridge.provide",
+        "app/tracker.provide",
         "app/routes.register",
         "app/bus.handle",
         "app/hooks.intercept",

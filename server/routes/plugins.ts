@@ -1179,7 +1179,8 @@ export function createPluginsRoute(engine: any) {
   const shouldAutoReloadForCapability = (entry: any, capability: string): boolean => (
     (capability === PLUGIN_CAPABILITY_1_1.BRIDGE_PROVIDE
       || capability === PLUGIN_CAPABILITY_1_1.SUBAGENT_BACKEND
-      || capability === PLUGIN_CAPABILITY_1_1.PROVIDER_PROVIDE)
+      || capability === PLUGIN_CAPABILITY_1_1.PROVIDER_PROVIDE
+      || capability === PLUGIN_CAPABILITY_1_1.TRACKER_PROVIDE)
     && !!entry
     && entry.source !== "builtin"
     && (entry.status === "loaded" || entry.status === "failed")

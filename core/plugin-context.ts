@@ -276,6 +276,13 @@ function createPluginBusProxy(bus, { ownerContext, grantedPermissions, allowHand
     ) {
       return PLUGIN_CAPABILITY_1_1.PROVIDER_PROVIDE;
     }
+    if (
+      type === "tracker:register-adapter"
+      || type === "tracker:unregister-adapter"
+      || type === "tracker:list-adapters"
+    ) {
+      return PLUGIN_CAPABILITY_1_1.TRACKER_PROVIDE;
+    }
     if (type === "session:send") {
       return PLUGIN_CAPABILITY_1_1.SESSION_START_TURN;
     }

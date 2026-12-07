@@ -2418,6 +2418,45 @@
       "exemption": null
     },
     {
+      "id": "work-tracker-state",
+      "ownerModule": "core/tracker/registry.ts",
+      "pathPattern": "work-trackers/bindings.json",
+      "pathPatterns": [
+        "work-trackers/bindings.json",
+        "work-trackers/credentials.json",
+        "work-trackers/local/{bindingId}.json",
+        "work-trackers/local/{bindingId}-artifacts/{artifactFile}"
+      ],
+      "pathExclusions": [],
+      "pathKind": "tree",
+      "format": "mixed-directory",
+      "schemaSource": {
+        "kind": "directory-contract",
+        "module": "core/tracker/registry.ts",
+        "contract": "WorkTracker bindings, owner-only credentials, and local task boards"
+      },
+      "schemaContract": {
+        "kind": "protocol",
+        "source": "core/tracker/registry.ts",
+        "compatibility": "The named runtime reader is canonical; this inventory does not imply stricter validation than runtime currently performs."
+      },
+      "openEntry": [
+        "WorkTrackerRegistry"
+      ],
+      "migrationEntry": [],
+      "protocolModules": [],
+      "firstPossibleOpenPhase": "engine_construct",
+      "firstPossibleWritePhase": "runtime_ready",
+      "epochPolicy": "compatible",
+      "checkpointPolicy": "Include bindings and local boards; credentials.json uses owner-only secret permissions and must not leak into bindings.",
+      "restorePolicy": "Restore only through the owning module after reader compatibility is established.",
+      "affectedByEpochMigration": true,
+      "bootstrapSafety": null,
+      "preCoordinatorReadProjection": null,
+      "identityContract": "bindingId is the stable identifier across bindings, credentials, and local board files.",
+      "exemption": null
+    },
+    {
       "id": "workflow-state",
       "ownerModule": "lib/workflow/journal.ts",
       "pathPattern": "agents/{agentId}/workflow-journals/{runId}.jsonl",
@@ -5092,6 +5131,96 @@
       "excerpt": "fs.mkdirSync(path.dirname(filePath), { recursive: true })",
       "reason": "Writes the studio mount registry.",
       "storeId": "studio-mount-registry",
+      "exemptionId": null,
+      "ordinal": 0
+    },
+    {
+      "sourceFile": "core/tracker/local-adapter.ts",
+      "kind": "atomic-write",
+      "excerpt": "atomicWriteSync(boardPathFor(binding), JSON.stringify(board, null, 2) + \"\\n\")",
+      "reason": "Writes local WorkTracker JSON boards and artifact attachments.",
+      "storeId": "work-tracker-state",
+      "exemptionId": null,
+      "ordinal": 0
+    },
+    {
+      "sourceFile": "core/tracker/local-adapter.ts",
+      "kind": "atomic-write",
+      "excerpt": "atomicWriteSync(storedPath, buf)",
+      "reason": "Writes local WorkTracker JSON boards and artifact attachments.",
+      "storeId": "work-tracker-state",
+      "exemptionId": null,
+      "ordinal": 0
+    },
+    {
+      "sourceFile": "core/tracker/local-adapter.ts",
+      "kind": "atomic-write",
+      "excerpt": "atomicWriteSync(storedPath, buf)",
+      "reason": "Writes local WorkTracker JSON boards and artifact attachments.",
+      "storeId": "work-tracker-state",
+      "exemptionId": null,
+      "ordinal": 1
+    },
+    {
+      "sourceFile": "core/tracker/local-adapter.ts",
+      "kind": "mkdir",
+      "excerpt": "fs.mkdirSync(dir, { recursive: true })",
+      "reason": "Writes local WorkTracker JSON boards and artifact attachments.",
+      "storeId": "work-tracker-state",
+      "exemptionId": null,
+      "ordinal": 0
+    },
+    {
+      "sourceFile": "core/tracker/local-adapter.ts",
+      "kind": "mkdir",
+      "excerpt": "fs.mkdirSync(dir, { recursive: true })",
+      "reason": "Writes local WorkTracker JSON boards and artifact attachments.",
+      "storeId": "work-tracker-state",
+      "exemptionId": null,
+      "ordinal": 1
+    },
+    {
+      "sourceFile": "core/tracker/local-adapter.ts",
+      "kind": "mkdir",
+      "excerpt": "fs.mkdirSync(localDir, { recursive: true })",
+      "reason": "Writes local WorkTracker JSON boards and artifact attachments.",
+      "storeId": "work-tracker-state",
+      "exemptionId": null,
+      "ordinal": 0
+    },
+    {
+      "sourceFile": "core/tracker/registry.ts",
+      "kind": "atomic-write",
+      "excerpt": "atomicWriteSync(this._bindingsPath, JSON.stringify(payload, null, 2) + \"\\n\")",
+      "reason": "Writes WorkTracker bindings and owner-only credentials.",
+      "storeId": "work-tracker-state",
+      "exemptionId": null,
+      "ordinal": 0
+    },
+    {
+      "sourceFile": "core/tracker/registry.ts",
+      "kind": "mkdir",
+      "excerpt": "fs.mkdirSync(this._baseDir, { recursive: true })",
+      "reason": "Writes WorkTracker bindings and owner-only credentials.",
+      "storeId": "work-tracker-state",
+      "exemptionId": null,
+      "ordinal": 0
+    },
+    {
+      "sourceFile": "core/tracker/registry.ts",
+      "kind": "mkdir",
+      "excerpt": "fs.mkdirSync(this._baseDir, { recursive: true })",
+      "reason": "Writes WorkTracker bindings and owner-only credentials.",
+      "storeId": "work-tracker-state",
+      "exemptionId": null,
+      "ordinal": 1
+    },
+    {
+      "sourceFile": "core/tracker/registry.ts",
+      "kind": "secret-write",
+      "excerpt": "writeSecretFileSync(this._credentialsPath, JSON.stringify(obj, null, 2) + \"\\n\")",
+      "reason": "Writes WorkTracker bindings and owner-only credentials.",
+      "storeId": "work-tracker-state",
       "exemptionId": null,
       "ordinal": 0
     },

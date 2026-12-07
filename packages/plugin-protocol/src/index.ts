@@ -397,6 +397,7 @@ export const PLUGIN_CAPABILITY_1_1 = {
   PROVIDER_PROVIDE: 'app/provider.provide',
   PROVIDER_CREDENTIALS_READ: 'app/provider.credentials.read',
   BRIDGE_PROVIDE: 'app/bridge.provide',
+  TRACKER_PROVIDE: 'app/tracker.provide',
   // 6. Extensions & IPC
   ROUTES_REGISTER: 'app/routes.register',
   BUS_HANDLE: 'app/bus.handle',
@@ -567,6 +568,14 @@ export const PLUGIN_CAPABILITY_1_1_CATALOG: readonly PluginCapability11Spec[] = 
     legacyV1Equivalents: ['bridge:register-provider'],
     summaryEn: 'Register a social-platform Bridge driver for OpenKatsura Workstations.',
     summaryZh: '注册社交平台 Bridge 驱动，接入 OpenKatsura 工位收发消息。',
+  },
+  {
+    id: PLUGIN_CAPABILITY_1_1.TRACKER_PROVIDE,
+    group: 'providers',
+    risk: 'medium',
+    legacyV1Equivalents: ['tracker:register-adapter'],
+    summaryEn: 'Register a WorkTracker adapter (e.g. GitHub, Gitea) for issue and milestone tracking.',
+    summaryZh: '注册 WorkTracker 适配器（如 GitHub、Gitea）用于工单与里程碑协作。',
   },
   {
     id: PLUGIN_CAPABILITY_1_1.ROUTES_REGISTER,

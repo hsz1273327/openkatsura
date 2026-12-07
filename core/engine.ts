@@ -227,6 +227,10 @@ import { SessionCollabDraftStore } from "../lib/session-collab/draft-store.ts";
 import { NotificationService } from "../lib/notifications/notification-service.ts";
 import { SpeechRecognitionService } from "./speech-recognition-service.ts";
 import { SpeechGenerationService } from "./speech-generation-service.ts";
+import {
+  WorkTrackerRegistry,
+  registerWorkTrackerBusHandlers,
+} from "./tracker/index.ts";
 import { UniversalMediaManager } from "./media/universal-media-manager.ts";
 import { McpManager } from "./mcp/manager.ts";
 import { createCurrentTurnNativeMediaStore } from "./current-turn-native-media.ts";
@@ -297,6 +301,8 @@ export class HanaEngine {
   declare _headlessCliDriverRegistry: HeadlessCliDriverRegistry;
   declare _subagentBackendBusCleanup: (() => void) | null;
   declare _providerBusCleanup: (() => void) | null;
+  declare _workTrackerRegistry: WorkTrackerRegistry;
+  declare _workTrackerBusCleanup: (() => void) | null;
   declare _localRuntimeScheduler: LocalRuntimeScheduler;
   declare _configCoord: any;
   declare _confirmStore: any;
@@ -452,6 +458,8 @@ export class HanaEngine {
     this._headlessCliDriverRegistry = new HeadlessCliDriverRegistry();
     this._subagentBackendBusCleanup = null;
     this._providerBusCleanup = null;
+    this._workTrackerBusCleanup = null;
+    this._workTrackerRegistry = new WorkTrackerRegistry({ hanakoHome: this.hanakoHome });
     this._localRuntimeScheduler = new LocalRuntimeScheduler();
     this._subagentBackendRegistry.register(
       new BuiltinSubagentExecutionBackend({
@@ -3642,6 +3650,7 @@ export class HanaEngine {
   }
 
   get judgeClient() { return this._judgeClient; }
+  get workTrackerRegistry() { return this._workTrackerRegistry; }
   getJudgeConfig() { return this._prefs.getJudgeConfig(); }
   setJudgeConfig(config) { return this._prefs.setJudgeConfig(config); }
 
@@ -3674,6 +3683,10 @@ export class HanaEngine {
           await this._models.reloadAndSync();
         }
       },
+    });
+    this._workTrackerBusCleanup?.();
+    this._workTrackerBusCleanup = registerWorkTrackerBusHandlers(bus, {
+      getRegistry: () => this._workTrackerRegistry ?? null,
     });
   }
 

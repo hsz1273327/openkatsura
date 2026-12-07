@@ -1,0 +1,21 @@
+{
+  "manifestVersion": "1.1",
+  "id": "tracker-github",
+  "name": "GitHub WorkTracker",
+  "version": "0.1.0",
+  "description": "Official GitHub WorkTracker plugin for OpenKatsura (Issues, Milestones, Labels, Comments, Artifact write-back, and change watching via GitHub REST API v3).",
+  "entry": "index.js",
+  "execution": "in-process",
+  "capabilities": [
+    "app/tracker.provide",
+    "app/network.fetch"
+  ],
+  "network": {
+    "allowedHosts": ["api.github.com"],
+    "methods": ["GET", "POST", "PATCH", "DELETE"],
+    "timeoutMs": 20000
+  },
+  "activation": {
+    "mode": "on-startup"
+  }
+}

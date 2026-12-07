@@ -677,7 +677,7 @@
     ],
     "version": 3
   },
-  "payloadFingerprint": "sha256:9207ad1e5366cc8ec1096428de480223e41ca6e37c05df8d30875dc6285dac6e",
+  "payloadFingerprint": "sha256:00ce9be9811f329a536a403e3594c3ea332ee4015b0f487260c6578b65bcd6f4",
   "registry": [
     {
       "affectedByEpochMigration": true,
@@ -3053,6 +3053,45 @@
     {
       "affectedByEpochMigration": true,
       "bootstrapSafety": null,
+      "checkpointPolicy": "Include bindings and local boards; credentials.json uses owner-only secret permissions and must not leak into bindings.",
+      "epochPolicy": "compatible",
+      "exemption": null,
+      "firstPossibleOpenPhase": "engine_construct",
+      "firstPossibleWritePhase": "runtime_ready",
+      "format": "mixed-directory",
+      "id": "work-tracker-state",
+      "identityContract": "bindingId is the stable identifier across bindings, credentials, and local board files.",
+      "migrationEntry": [],
+      "openEntry": [
+        "WorkTrackerRegistry"
+      ],
+      "ownerModule": "core/tracker/registry.ts",
+      "pathExclusions": [],
+      "pathKind": "tree",
+      "pathPattern": "work-trackers/bindings.json",
+      "pathPatterns": [
+        "work-trackers/bindings.json",
+        "work-trackers/credentials.json",
+        "work-trackers/local/{bindingId}.json",
+        "work-trackers/local/{bindingId}-artifacts/{artifactFile}"
+      ],
+      "preCoordinatorReadProjection": null,
+      "protocolModules": [],
+      "restorePolicy": "Restore only through the owning module after reader compatibility is established.",
+      "schemaContract": {
+        "compatibility": "The named runtime reader is canonical; this inventory does not imply stricter validation than runtime currently performs.",
+        "kind": "protocol",
+        "source": "core/tracker/registry.ts"
+      },
+      "schemaSource": {
+        "contract": "WorkTracker bindings, owner-only credentials, and local task boards",
+        "kind": "directory-contract",
+        "module": "core/tracker/registry.ts"
+      }
+    },
+    {
+      "affectedByEpochMigration": true,
+      "bootstrapSafety": null,
       "checkpointPolicy": "Included in a future epoch checkpoint unless the coordinator explicitly classifies it otherwise.",
       "epochPolicy": "epoch-managed",
       "exemption": null,
@@ -3092,8 +3131,8 @@
   ],
   "review": {
     "classification": "compatible",
-    "compatibilityReason": "Add optional speechGeneration and judge default-model fields to preferences.json and generated TTS audio files",
-    "payloadFingerprint": "sha256:9207ad1e5366cc8ec1096428de480223e41ca6e37c05df8d30875dc6285dac6e"
+    "compatibilityReason": "Add work-tracker-state store for WorkTracker bindings, owner-only credentials, and local JSON task boards",
+    "payloadFingerprint": "sha256:00ce9be9811f329a536a403e3594c3ea332ee4015b0f487260c6578b65bcd6f4"
   },
   "schemas": [
     {
@@ -3416,7 +3455,7 @@
       "contract": "verified plugin release ZIP naming by pluginId/version and expected sha256",
       "kind": "directory-contract",
       "module": "server/routes/plugins.ts",
-      "sourceHash": "sha256:55003b71457821da3227960e2f912c2a0cb5bd135df1f5e551cc1a1f98c9a7ea",
+      "sourceHash": "sha256:5372873f8d38ff76f2d34eefc7112fcec7395009c7e0fbda3a0784638da28268",
       "storeId": "plugin-download-cache"
     },
     {
@@ -3684,6 +3723,13 @@
       "module": "lib/sandbox/win32-legacy-migration.ts",
       "sourceHash": "sha256:46672032c7ec242c4395e29556066864ee36d3dec59183a8ddf7bbef4d1c56ec",
       "storeId": "windows-sandbox-migration-state"
+    },
+    {
+      "contract": "WorkTracker bindings, owner-only credentials, and local task boards",
+      "kind": "directory-contract",
+      "module": "core/tracker/registry.ts",
+      "sourceHash": "sha256:cd061365444c9ef8fe4fecae99a1e5e3c88b7604db3b23a198c46d0497688873",
+      "storeId": "work-tracker-state"
     },
     {
       "contract": "WorkflowJournal append protocol and WorkflowActivityStore runtime reader",
@@ -6037,6 +6083,86 @@
       "reason": "Writes the studio mount registry.",
       "sourceFile": "core/studio-mounts.ts",
       "storeId": "studio-mount-registry"
+    },
+    {
+      "exemptionId": null,
+      "kind": "atomic-write",
+      "ordinal": 0,
+      "reason": "Writes local WorkTracker JSON boards and artifact attachments.",
+      "sourceFile": "core/tracker/local-adapter.ts",
+      "storeId": "work-tracker-state"
+    },
+    {
+      "exemptionId": null,
+      "kind": "atomic-write",
+      "ordinal": 0,
+      "reason": "Writes local WorkTracker JSON boards and artifact attachments.",
+      "sourceFile": "core/tracker/local-adapter.ts",
+      "storeId": "work-tracker-state"
+    },
+    {
+      "exemptionId": null,
+      "kind": "atomic-write",
+      "ordinal": 1,
+      "reason": "Writes local WorkTracker JSON boards and artifact attachments.",
+      "sourceFile": "core/tracker/local-adapter.ts",
+      "storeId": "work-tracker-state"
+    },
+    {
+      "exemptionId": null,
+      "kind": "mkdir",
+      "ordinal": 0,
+      "reason": "Writes local WorkTracker JSON boards and artifact attachments.",
+      "sourceFile": "core/tracker/local-adapter.ts",
+      "storeId": "work-tracker-state"
+    },
+    {
+      "exemptionId": null,
+      "kind": "mkdir",
+      "ordinal": 0,
+      "reason": "Writes local WorkTracker JSON boards and artifact attachments.",
+      "sourceFile": "core/tracker/local-adapter.ts",
+      "storeId": "work-tracker-state"
+    },
+    {
+      "exemptionId": null,
+      "kind": "mkdir",
+      "ordinal": 1,
+      "reason": "Writes local WorkTracker JSON boards and artifact attachments.",
+      "sourceFile": "core/tracker/local-adapter.ts",
+      "storeId": "work-tracker-state"
+    },
+    {
+      "exemptionId": null,
+      "kind": "atomic-write",
+      "ordinal": 0,
+      "reason": "Writes WorkTracker bindings and owner-only credentials.",
+      "sourceFile": "core/tracker/registry.ts",
+      "storeId": "work-tracker-state"
+    },
+    {
+      "exemptionId": null,
+      "kind": "mkdir",
+      "ordinal": 0,
+      "reason": "Writes WorkTracker bindings and owner-only credentials.",
+      "sourceFile": "core/tracker/registry.ts",
+      "storeId": "work-tracker-state"
+    },
+    {
+      "exemptionId": null,
+      "kind": "mkdir",
+      "ordinal": 1,
+      "reason": "Writes WorkTracker bindings and owner-only credentials.",
+      "sourceFile": "core/tracker/registry.ts",
+      "storeId": "work-tracker-state"
+    },
+    {
+      "exemptionId": null,
+      "kind": "secret-write",
+      "ordinal": 0,
+      "reason": "Writes WorkTracker bindings and owner-only credentials.",
+      "sourceFile": "core/tracker/registry.ts",
+      "storeId": "work-tracker-state"
     },
     {
       "exemptionId": null,
