@@ -183,3 +183,4 @@ See [Contributing](CONTRIBUTING.md) for details.
 - [Computer Use Guide (Linux & Queued Architecture)](docs/COMPUTER_USE_GUIDE.md)
 - [Subagent Architecture Guide (Session Modes, Role Profiles & Anchor Queues)](docs/SUBAGENT_ARCHITECTURE.md)
 - [Pluginized Headless CLI Backends Guide (`agy`, external `pi`, `opencode` & Plugin Authoring Example)](docs/HEADLESS_CLI_BACKENDS.md)
+- [Typed Provider Runtime & Provider Plugin Guide (`cloud-api`, `local-runtime`, Audio TTS/STT & Judge Setup)](docs/PROVIDER_PLUGIN_GUIDE.md)
