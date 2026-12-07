@@ -1,0 +1,21 @@
+{
+  "manifestVersion": "1.1",
+  "id": "tracker-gitea",
+  "name": "Gitea WorkTracker",
+  "version": "0.1.0",
+  "description": "Official Gitea WorkTracker plugin for OpenKatsura (Issues, Milestones, Labels, Comments, Artifact write-back, and change watching via Gitea REST API v1).",
+  "entry": "index.js",
+  "execution": "in-process",
+  "capabilities": [
+    "app/tracker.provide",
+    "app/network.fetch"
+  ],
+  "network": {
+    "allowedHosts": ["localhost", "127.0.0.1"],
+    "methods": ["GET", "POST", "PUT", "PATCH", "DELETE"],
+    "timeoutMs": 20000
+  },
+  "activation": {
+    "mode": "on-startup"
+  }
+}

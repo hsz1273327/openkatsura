@@ -963,6 +963,35 @@ export const PERSISTENT_STORES: readonly StoreDescriptor[] = Object.freeze([
     ],
   }),
   defineStore({
+    id: "work-tracker-state",
+    ownerModule: "core/tracker/registry.ts",
+    pathPatterns: [
+      "work-trackers/bindings.json",
+      "work-trackers/credentials.json",
+      "work-trackers/local/{bindingId}.json",
+      "work-trackers/local/{bindingId}-artifacts/{artifactFile}",
+    ],
+    pathKind: "tree",
+    format: "mixed-directory",
+    schemaSource: directorySource("core/tracker/registry.ts", "WorkTracker bindings, owner-only credentials, and local task boards"),
+    openEntry: ["WorkTrackerRegistry"],
+    epochPolicy: "compatible",
+    checkpointPolicy: "Include bindings and local boards; credentials.json uses owner-only secret permissions and must not leak into bindings.",
+    identityContract: "bindingId is the stable identifier across bindings, credentials, and local board files.",
+    siteRules: [
+      ...rules(
+        ["core/tracker/registry.ts"],
+        "Writes WorkTracker bindings and owner-only credentials.",
+        ["atomic-write", "secret-write", "mkdir"],
+      ),
+      ...rules(
+        ["core/tracker/local-adapter.ts"],
+        "Writes local WorkTracker JSON boards and artifact attachments.",
+        ["atomic-write", "mkdir"],
+      ),
+    ],
+  }),
+  defineStore({
     id: "plugin-development-state",
     ownerModule: "core/plugin-dev-service.ts",
     pathPatterns: ["plugins-dev/{pluginId}", "plugin-dev-runs/{runId}.json", "plugin-dev-sources/{sourceId}"],

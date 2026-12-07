@@ -388,6 +388,9 @@ function isSettingsReadRoute(verb, routePath) {
     || routePath === "/api/preferences/subagent-roles"
     || /^\/api\/preferences\/subagent-roles\/[^/]+$/.test(routePath)
     || routePath === "/api/subagent-backends"
+    || routePath === "/api/work-trackers/adapters"
+    || routePath === "/api/work-trackers/bindings"
+    || /^\/api\/work-trackers\/bindings\/[^/]+\/(?:issues|milestones)$/.test(routePath)
     || /^\/api\/agents\/[^/]+\/(?:identity|agents-md|public-agents-md|ishiki|public-ishiki|pinned|experience)$/.test(routePath)
     || /^\/api\/agents\/[^/]+\/config$/.test(routePath);
 }
@@ -444,6 +447,7 @@ function isDeskFileWriteRoute(verb, routePath) {
 function isSettingsWriteRoute(verb, routePath) {
   if (verb === "POST" && routePath === "/api/preferences/setup-complete") return true;
   if (verb === "PATCH" && /^\/api\/experiments\/[^/]+$/.test(routePath)) return true;
+  if (verb === "PATCH" && /^\/api\/work-trackers\/bindings\/[^/]+$/.test(routePath)) return true;
   if (verb === "DELETE" && routePath === "/api/experiments/memory/cache-snapshot-reflection/observation") return true;
   return (verb === "PUT" && (
     routePath === "/api/config"
@@ -467,6 +471,7 @@ function isSettingsWriteRoute(verb, routePath) {
       routePath === "/api/memories"
       || routePath === "/api/memories/compiled"
       || /^\/api\/preferences\/subagent-roles\/[^/]+$/.test(routePath)
+      || /^\/api\/work-trackers\/bindings\/[^/]+$/.test(routePath)
     ))
     || (verb === "POST" && (
       routePath === "/api/memories/import"
@@ -475,6 +480,8 @@ function isSettingsWriteRoute(verb, routePath) {
       || routePath === "/api/preferences/subagent-roles"
       || routePath === "/api/preferences/subagent-roles/reset"
       || /^\/api\/subagent-backends\/[^/]+\/probe$/.test(routePath)
+      || routePath === "/api/work-trackers/bindings"
+      || /^\/api\/work-trackers\/bindings\/[^/]+\/issues$/.test(routePath)
     ));
 }
 
