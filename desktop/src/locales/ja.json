@@ -1702,7 +1702,22 @@
       "defaultOption": "デフォルト",
       "qualityLow": "低",
       "qualityMedium": "中",
-      "qualityHigh": "高"
+      "qualityHigh": "高",
+      "ttsModels": "音声合成モデル",
+      "speechGenerationEnabled": "音声合成（TTS）を有効にする",
+      "defaultTtsModel": "デフォルト音声合成モデル",
+      "noTtsProviders": "利用可能な音声合成プロバイダーはありません"
+    },
+    "judge": {
+      "title": "判別・分類モデル",
+      "defaultModel": "デフォルト判別モデル",
+      "autoFirst": "自動（最初に登録されたモデル）",
+      "discoveredCount": "検出されたモデル",
+      "emptyHint": "判別・分類モデルが登録されていません。プロバイダープラグインまたは capabilities.judge で登録できます。",
+      "sourcePlugin": "プラグイン",
+      "sourceProvider": "プロバイダー",
+      "sourceCatalog": "カタログ",
+      "sourcePi": "Pi 分類器"
     },
     "oauth": {
       "title": "クイックログイン",

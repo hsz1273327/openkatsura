@@ -226,6 +226,7 @@ import { AutomationSuggestionStore } from "../lib/tools/automation-suggestion-st
 import { SessionCollabDraftStore } from "../lib/session-collab/draft-store.ts";
 import { NotificationService } from "../lib/notifications/notification-service.ts";
 import { SpeechRecognitionService } from "./speech-recognition-service.ts";
+import { SpeechGenerationService } from "./speech-generation-service.ts";
 import { UniversalMediaManager } from "./media/universal-media-manager.ts";
 import { McpManager } from "./mcp/manager.ts";
 import { createCurrentTurnNativeMediaStore } from "./current-turn-native-media.ts";
@@ -350,6 +351,7 @@ export class HanaEngine {
   declare _skills: any;
   declare _slashSystem: any;
   declare _speechRecognition: any;
+  declare _speechGeneration: SpeechGenerationService;
   declare _studioCronService: any;
   declare _subagentControllers: any;
   declare _subagentRunStore: any;
@@ -468,6 +470,7 @@ export class HanaEngine {
       resolveModelWithCredentialsFresh: (ref) => this.resolveModelWithCredentialsFresh(ref),
       getUsageLedger: () => this.usageLedger,
       getLocalRuntimeScheduler: () => this._localRuntimeScheduler,
+      getDefaultModel: () => this._prefs.getJudgeConfig?.().defaultModel || null,
       hanakoHome: this.hanakoHome,
     });
     this._incrementalCompactionLogStore = new IncrementalCompactionLogStore({
@@ -489,6 +492,12 @@ export class HanaEngine {
       registerSessionFile: (entry) => this.serializeSessionFile(this.registerSessionFile(entry)),
       onProviderChanged: () => this.onProviderChanged(),
       builtinAdapters: builtinMediaAdapters,
+    });
+    this._speechGeneration = new SpeechGenerationService({
+      providerRegistry: this._models.providerRegistry,
+      preferences: this._prefs,
+      generatedDir: this._media.generatedDir,
+      localRuntimeScheduler: this._localRuntimeScheduler,
     });
     // The data directory keeps the historical `plugin-data/mcp` location: it is
     // where existing installs already store their connector config.
@@ -1272,6 +1281,7 @@ export class HanaEngine {
     return true;
   }
   get speechRecognition() { return this._speechRecognition; }
+  get speechGeneration() { return this._speechGeneration; }
   get media() { return this._media; }
   get mcp() { return this._mcp; }
   get resources() { return this._resources; }
@@ -3632,6 +3642,8 @@ export class HanaEngine {
   }
 
   get judgeClient() { return this._judgeClient; }
+  getJudgeConfig() { return this._prefs.getJudgeConfig(); }
+  setJudgeConfig(config) { return this._prefs.setJudgeConfig(config); }
 
   get incrementalCompactionLogStore() { return this._incrementalCompactionLogStore; }
 

@@ -369,6 +369,8 @@ function isSettingsReadRoute(verb, routePath) {
     || routePath === "/api/preferences/appearance"
     || routePath === "/api/preferences/quick-chat"
     || routePath === "/api/speech-recognition/providers"
+    || routePath === "/api/judge/models"
+    || routePath === "/api/judge/config"
     || routePath === "/api/experiments"
     || routePath === "/api/experiments/memory/cache-snapshot-reflection/observation"
     || routePath === "/api/bridge/status"
@@ -453,6 +455,7 @@ function isSettingsWriteRoute(verb, routePath) {
     || routePath === "/api/preferences/computer-use"
     || /^\/api\/preferences\/subagent-roles\/[^/]+$/.test(routePath)
     || routePath === "/api/speech-recognition/config"
+    || routePath === "/api/judge/config"
     || /^\/api\/agents\/[^/]+\/(?:identity|agents-md|public-agents-md|ishiki|public-ishiki|pinned|experience)$/.test(routePath)
     || /^\/api\/agents\/[^/]+\/config$/.test(routePath)
     || routePath === "/api/memories/compiled/facts"
@@ -585,6 +588,8 @@ function isImageGenerationReadRoute(verb, routePath) {
   if (verb !== "GET" && verb !== "HEAD") return false;
   return routePath === "/api/media/providers"
     || routePath === "/api/media/image/providers"
+    || routePath === "/api/media/video/providers"
+    || routePath === "/api/media/tts/providers"
     || routePath === "/api/media/tasks"
     || /^\/api\/media\/generated\/[^/]+$/.test(routePath)
     || /^\/api\/media\/tasks\/batch\/[^/]+$/.test(routePath)
@@ -596,11 +601,16 @@ function isMediaSubmitRoute(verb, routePath) {
   return routePath === "/api/media/generate"
     || routePath === "/api/media/image/generate"
     || routePath === "/api/media/video/generate"
-    || routePath === "/api/media/asr/transcribe";
+    || routePath === "/api/media/asr/transcribe"
+    || routePath === "/api/media/tts/generate";
 }
 
 function isImageGenerationWriteRoute(verb, routePath) {
-  return verb === "PUT" && routePath === "/api/media/image/config";
+  return verb === "PUT" && (
+    routePath === "/api/media/image/config"
+    || routePath === "/api/media/video/config"
+    || routePath === "/api/media/tts/config"
+  );
 }
 
 function isImageGenerationProviderManagementRoute(verb, routePath) {

@@ -1776,7 +1776,22 @@
       "defaultOption": "Default",
       "qualityLow": "Low",
       "qualityMedium": "Medium",
-      "qualityHigh": "High"
+      "qualityHigh": "High",
+      "ttsModels": "Synthesis Models",
+      "speechGenerationEnabled": "Enable speech synthesis (TTS)",
+      "defaultTtsModel": "Default speech synthesis model",
+      "noTtsProviders": "No speech synthesis providers configured"
+    },
+    "judge": {
+      "title": "Judge & Classifier Models",
+      "defaultModel": "Default Judge Model",
+      "autoFirst": "Auto (first registered)",
+      "discoveredCount": "Discovered Models",
+      "emptyHint": "No judge or classifier models registered. Register one via a provider plugin or capabilities.judge.",
+      "sourcePlugin": "Plugin",
+      "sourceProvider": "Provider",
+      "sourceCatalog": "Catalog",
+      "sourcePi": "Pi Classifier"
     },
     "oauth": {
       "title": "Quick Login",

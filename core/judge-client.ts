@@ -264,6 +264,7 @@ export interface JudgeClientDeps {
   resolveModelWithCredentialsFresh?: (ref: { id: string; provider: string }) => Promise<any>;
   getUsageLedger?: () => any;
   getLocalRuntimeScheduler?: () => LocalRuntimeScheduler | null | undefined;
+  getDefaultModel?: () => { provider: string; id: string } | null | undefined;
   hanakoHome?: string | null;
   callTextFn?: typeof callText;
 }
@@ -439,6 +440,13 @@ export class JudgeClient {
     const reqModelId = parsed?.id || (typeof request.model === "string" ? request.model.trim() : "");
 
     if (!reqModelId && !reqProvider) {
+      const preferred = this._deps.getDefaultModel?.();
+      if (preferred?.provider && preferred?.id) {
+        const preferredMatch = all.find(
+          (m) => m.provider === preferred.provider && m.id === preferred.id,
+        );
+        if (preferredMatch) return { model: preferredMatch };
+      }
       return { model: all[0] };
     }
 
