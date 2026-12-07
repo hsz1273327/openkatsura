@@ -1684,6 +1684,7 @@
       "configInvalid": "This provider config is damaged and has been skipped temporarily. Save the config again, or delete and recreate it.",
       "configIncomplete": "This provider config is incomplete. Fill API Key, Base URL, and add or fetch models.",
       "selectHint": "Select a provider to view details",
+      "localRuntimeGroup": "Local Runtime",
       "addCustom": "Add Custom Provider",
       "noKey": "Not configured",
       "remove": "Remove",

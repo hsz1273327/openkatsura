@@ -1610,6 +1610,7 @@
       "configInvalid": "此供應商設定損壞，已被暫時略過。請重新儲存設定，或刪除後重建。",
       "configIncomplete": "此供應商設定不完整，請補齊 API Key、Base URL，並新增或讀取模型。",
       "selectHint": "選擇一個供應商查看詳情",
+      "localRuntimeGroup": "本地執行階段",
       "addCustom": "新增自訂供應商",
       "noKey": "未設定",
       "remove": "移除",

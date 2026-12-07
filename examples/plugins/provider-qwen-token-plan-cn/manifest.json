@@ -1,0 +1,33 @@
+{
+  "manifestVersion": "1.1",
+  "id": "provider-qwen-token-plan-cn",
+  "name": "Qwen Token Plan CN Provider",
+  "version": "0.1.0",
+  "description": "Official Plugin Protocol 1.1 cloud-api provider for Alibaba Cloud Bailian / Qwen Token & Coding Plan (CN).",
+  "entry": "index.js",
+  "execution": "in-process",
+  "capabilities": [
+    "app/provider.provide"
+  ],
+  "activation": {
+    "mode": "on-startup"
+  },
+  "contributes": {
+    "settings": {
+      "title": {
+        "en": "Qwen Token Plan (CN)",
+        "zh": "通义千问 Token Plan (CN)"
+      },
+      "schema": {
+        "type": "object",
+        "properties": {
+          "baseUrl": {
+            "type": "string",
+            "default": "https://coding.dashscope.aliyuncs.com/v1",
+            "title": "Qwen Token Plan CN Base URL"
+          }
+        }
+      }
+    }
+  }
+}
