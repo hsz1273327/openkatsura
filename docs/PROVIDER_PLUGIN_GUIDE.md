@@ -1,5 +1,4 @@
-# Typed Provider Runtime & Provider Plugin Guide
-# 类型化供应商运行时与 Provider 插件开发指南
+# Typed Provider Runtime & Provider Plugin Guide / 类型化供应商运行时与 Provider 插件开发指南
 
 > **Protocol**: Plugin Protocol 1.1 (`app/provider.provide`)  
 > **Provider Classes**: `cloud-api` | `local-runtime`
@@ -52,15 +51,24 @@ Third-party developers can add **Ollama**, **ComfyUI image/video workflows**, **
 
 ```json
 {
-  "protocolVersion": "1.1",
+  "manifestVersion": "1.1",
   "id": "provider-ollama",
   "name": "Ollama Local Runtime",
   "version": "1.0.0",
-  "main": "index.js",
-  "activation": "eager",
-  "capabilities": {
-    "required": ["app/provider.provide"],
-    "optional": ["app/network.fetch"]
+  "description": "Local-runtime provider plugin for Ollama.",
+  "entry": "index.js",
+  "execution": "in-process",
+  "capabilities": [
+    "app/provider.provide",
+    "app/network.fetch"
+  ],
+  "network": {
+    "allowedHosts": ["127.0.0.1"],
+    "methods": ["GET", "POST"],
+    "timeoutMs": 15000
+  },
+  "activation": {
+    "mode": "on-startup"
   }
 }
 ```
