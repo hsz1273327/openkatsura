@@ -1,3 +1,5 @@
+import { URLSearchParams } from "node:url";
+
 /**
  * Gitea REST API v1 WorkTracker Adapter (`examples/plugins/tracker-gitea/adapter.js`)
  *

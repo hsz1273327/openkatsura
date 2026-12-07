@@ -1,3 +1,5 @@
+import { URLSearchParams } from "node:url";
+
 /**
  * GitHub REST API v3 WorkTracker Adapter (`examples/plugins/tracker-github/adapter.js`)
  *
