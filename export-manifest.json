@@ -66,6 +66,7 @@
     "core/llm-request-policy.ts",
     "core/llm-utils.ts",
     "core/local-provider-plugin-store.ts",
+    "core/local-runtime-scheduler.ts",
     "core/local-user-account.ts",
     "core/lossy-local-compaction.ts",
     "core/mcp/clients/http-client.ts",

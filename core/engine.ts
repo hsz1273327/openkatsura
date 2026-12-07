@@ -49,6 +49,7 @@ import { registerBridgeBusHandlers } from "../lib/bridge/bridge-bus-handlers.ts"
 import { parseSessionKey } from "../lib/bridge/session-key.ts";
 import { JudgeClient } from "./judge-client.ts";
 import { registerJudgeBusHandlers } from "../lib/judge/judge-bus-handlers.ts";
+import { LocalRuntimeScheduler } from "./local-runtime-scheduler.ts";
 import { registerProviderBusHandlers } from "./provider-bus-handlers.ts";
 import { IncrementalCompactionLogStore } from "./incremental-compaction.ts";
 import { compactSessionWithCachePreservationRecoveringRuntime } from "./session-compactor.ts";
@@ -295,6 +296,7 @@ export class HanaEngine {
   declare _headlessCliDriverRegistry: HeadlessCliDriverRegistry;
   declare _subagentBackendBusCleanup: (() => void) | null;
   declare _providerBusCleanup: (() => void) | null;
+  declare _localRuntimeScheduler: LocalRuntimeScheduler;
   declare _configCoord: any;
   declare _confirmStore: any;
   declare _coreExtensionFactories: any;
@@ -448,6 +450,7 @@ export class HanaEngine {
     this._headlessCliDriverRegistry = new HeadlessCliDriverRegistry();
     this._subagentBackendBusCleanup = null;
     this._providerBusCleanup = null;
+    this._localRuntimeScheduler = new LocalRuntimeScheduler();
     this._subagentBackendRegistry.register(
       new BuiltinSubagentExecutionBackend({
         executeIsolated: (prompt, opts) => this.executeIsolated(prompt, opts),
@@ -464,6 +467,7 @@ export class HanaEngine {
       getModelRegistry: () => this._models._modelRegistry,
       resolveModelWithCredentialsFresh: (ref) => this.resolveModelWithCredentialsFresh(ref),
       getUsageLedger: () => this.usageLedger,
+      getLocalRuntimeScheduler: () => this._localRuntimeScheduler,
       hanakoHome: this.hanakoHome,
     });
     this._incrementalCompactionLogStore = new IncrementalCompactionLogStore({
@@ -473,6 +477,7 @@ export class HanaEngine {
       providerRegistry: this._models.providerRegistry,
       preferences: this._prefs,
       sessionFiles: this._sessionFiles,
+      localRuntimeScheduler: this._localRuntimeScheduler,
       emitEvent: (event, sessionPath) => this._emitEvent(event, sessionPath),
     });
     this._media = new UniversalMediaManager({
@@ -1998,6 +2003,9 @@ export class HanaEngine {
   }
   getHeadlessCliDriverRegistry(): HeadlessCliDriverRegistry {
     return this._headlessCliDriverRegistry;
+  }
+  getLocalRuntimeScheduler(): LocalRuntimeScheduler {
+    return this._localRuntimeScheduler;
   }
   saveSubagentRoleCustomizations(customizations: Record<string, SubagentRoleProfile>): void {
     this._prefs.setSubagentRoleCustomizations(customizations);
