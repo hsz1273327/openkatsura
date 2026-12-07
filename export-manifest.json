@@ -217,6 +217,7 @@
     "core/tool-catalog.ts",
     "core/tool-snapshot-repair.ts",
     "core/tracker/bus-handlers.ts",
+    "core/tracker/dispatcher.ts",
     "core/tracker/index.ts",
     "core/tracker/local-adapter.ts",
     "core/tracker/registry.ts",

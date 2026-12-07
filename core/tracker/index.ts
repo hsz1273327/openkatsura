@@ -33,3 +33,11 @@ export {
   type RegisterWorkTrackerBusOptions,
   type TrackerBusEventBus,
 } from "./bus-handlers.ts";
+export {
+  DEFAULT_DISPATCHER_LABELS,
+  WorkTrackerDispatcher,
+  type ManualDispatchOptions,
+  type WorkTrackerDispatchRun,
+  type WorkTrackerDispatcherLabels,
+  type WorkTrackerDispatcherOptions,
+} from "./dispatcher.ts";

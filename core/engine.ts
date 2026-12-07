@@ -228,6 +228,7 @@ import { NotificationService } from "../lib/notifications/notification-service.t
 import { SpeechRecognitionService } from "./speech-recognition-service.ts";
 import { SpeechGenerationService } from "./speech-generation-service.ts";
 import {
+  WorkTrackerDispatcher,
   WorkTrackerRegistry,
   registerWorkTrackerBusHandlers,
 } from "./tracker/index.ts";
@@ -302,6 +303,7 @@ export class HanaEngine {
   declare _subagentBackendBusCleanup: (() => void) | null;
   declare _providerBusCleanup: (() => void) | null;
   declare _workTrackerRegistry: WorkTrackerRegistry;
+  declare _workTrackerDispatcher: WorkTrackerDispatcher;
   declare _workTrackerBusCleanup: (() => void) | null;
   declare _localRuntimeScheduler: LocalRuntimeScheduler;
   declare _configCoord: any;
@@ -460,6 +462,12 @@ export class HanaEngine {
     this._providerBusCleanup = null;
     this._workTrackerBusCleanup = null;
     this._workTrackerRegistry = new WorkTrackerRegistry({ hanakoHome: this.hanakoHome });
+    this._workTrackerDispatcher = new WorkTrackerDispatcher({
+      registry: this._workTrackerRegistry,
+      roleRegistry: this._subagentRoleRegistry,
+      backendRegistry: this._subagentBackendRegistry,
+      anchorQueueScheduler: this._anchorQueueScheduler,
+    });
     this._localRuntimeScheduler = new LocalRuntimeScheduler();
     this._subagentBackendRegistry.register(
       new BuiltinSubagentExecutionBackend({
@@ -3651,6 +3659,7 @@ export class HanaEngine {
 
   get judgeClient() { return this._judgeClient; }
   get workTrackerRegistry() { return this._workTrackerRegistry; }
+  get workTrackerDispatcher() { return this._workTrackerDispatcher; }
   getJudgeConfig() { return this._prefs.getJudgeConfig(); }
   setJudgeConfig(config) { return this._prefs.setJudgeConfig(config); }
 

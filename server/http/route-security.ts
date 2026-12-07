@@ -390,6 +390,8 @@ function isSettingsReadRoute(verb, routePath) {
     || routePath === "/api/subagent-backends"
     || routePath === "/api/work-trackers/adapters"
     || routePath === "/api/work-trackers/bindings"
+    || routePath === "/api/work-trackers/dispatcher/status"
+    || routePath === "/api/work-trackers/dispatcher/runs"
     || /^\/api\/work-trackers\/bindings\/[^/]+\/(?:issues|milestones)$/.test(routePath)
     || /^\/api\/agents\/[^/]+\/(?:identity|agents-md|public-agents-md|ishiki|public-ishiki|pinned|experience)$/.test(routePath)
     || /^\/api\/agents\/[^/]+\/config$/.test(routePath);
@@ -482,6 +484,11 @@ function isSettingsWriteRoute(verb, routePath) {
       || /^\/api\/subagent-backends\/[^/]+\/probe$/.test(routePath)
       || routePath === "/api/work-trackers/bindings"
       || /^\/api\/work-trackers\/bindings\/[^/]+\/issues$/.test(routePath)
+      || routePath === "/api/work-trackers/dispatcher/poll"
+      || routePath === "/api/work-trackers/dispatcher/dispatch"
+      || routePath === "/api/work-trackers/dispatcher/pause"
+      || routePath === "/api/work-trackers/dispatcher/resume"
+      || routePath === "/api/work-trackers/dispatcher/webhook"
     ));
 }
 
