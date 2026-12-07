@@ -253,8 +253,17 @@ export class GitWorktreeService {
     };
   }
 
+  private _canonicalPath(p: string): string {
+    const resolved = path.resolve(p);
+    try {
+      return fs.realpathSync(resolved);
+    } catch {
+      return resolved;
+    }
+  }
+
   async listWorktrees(repoPath: string): Promise<GitWorktreeEntry[]> {
-    const repoRoot = await this._resolveRepoRoot(repoPath);
+    const repoRoot = this._canonicalPath(await this._resolveRepoRoot(repoPath));
     const raw = await this._git(repoRoot, ["worktree", "list", "--porcelain"]);
     const blocks = raw.trim().split(/\r?\n\r?\n/).filter(Boolean);
     const entries: GitWorktreeEntry[] = [];
@@ -269,7 +278,7 @@ export class GitWorktreeService {
 
       for (const line of lines) {
         if (line.startsWith("worktree ")) {
-          wtPath = path.resolve(line.slice("worktree ".length).trim());
+          wtPath = this._canonicalPath(line.slice("worktree ".length).trim());
         } else if (line.startsWith("HEAD ")) {
           head = line.slice("HEAD ".length).trim();
         } else if (line.startsWith("branch ")) {
@@ -288,7 +297,7 @@ export class GitWorktreeService {
         branch,
         bare,
         detached,
-        isMain: i === 0 || path.resolve(wtPath) === repoRoot,
+        isMain: wtPath === repoRoot,
         anchorKey: `worktree:${wtPath}`,
       });
     }
@@ -335,14 +344,14 @@ export class GitWorktreeService {
   }
 
   async removeWorktree(input: RemoveWorktreeInput): Promise<{ removed: boolean; deletedBranch?: string | null }> {
-    const repoRoot = await this._resolveRepoRoot(input.repoPath);
-    const targetPath = path.resolve(String(input.worktreePath || ""));
+    const repoRoot = this._canonicalPath(await this._resolveRepoRoot(input.repoPath));
+    const targetPath = this._canonicalPath(String(input.worktreePath || ""));
     if (!targetPath || targetPath === repoRoot) {
       throw new Error("Cannot remove the main repository worktree.");
     }
 
     const existing = (await this.listWorktrees(repoRoot)).find(
-      (w) => path.resolve(w.path) === targetPath,
+      (w) => this._canonicalPath(w.path) === targetPath,
     );
 
     const args = ["worktree", "remove"];

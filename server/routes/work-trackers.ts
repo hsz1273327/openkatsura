@@ -340,7 +340,12 @@ export function createWorkTrackersRoute(engine: WorkTrackerRouteEngine) {
       if (!body?.repoPath || !body?.taskId) {
         return c.json({ error: "repoPath and taskId are required" }, 400);
       }
-      const created = await requireGitService().createWorktree(body);
+      const created = await requireGitService().createWorktree({
+        repoPath: body.repoPath,
+        taskId: body.taskId,
+        ...(body.branchName ? { branchName: body.branchName } : {}),
+        ...(body.baseRef ? { baseRef: body.baseRef } : {}),
+      });
       recordSecurityAuditEvent(c, engine, {
         action: "git.worktree.create",
         target: created.path,
