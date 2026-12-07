@@ -467,6 +467,7 @@ export class HanaEngine {
       getModelRegistry: () => this._models._modelRegistry,
       resolveModelWithCredentialsFresh: (ref) => this.resolveModelWithCredentialsFresh(ref),
       getUsageLedger: () => this.usageLedger,
+      getLocalRuntimeScheduler: () => this._localRuntimeScheduler,
       hanakoHome: this.hanakoHome,
     });
     this._incrementalCompactionLogStore = new IncrementalCompactionLogStore({
@@ -476,6 +477,7 @@ export class HanaEngine {
       providerRegistry: this._models.providerRegistry,
       preferences: this._prefs,
       sessionFiles: this._sessionFiles,
+      localRuntimeScheduler: this._localRuntimeScheduler,
       emitEvent: (event, sessionPath) => this._emitEvent(event, sessionPath),
     });
     this._media = new UniversalMediaManager({

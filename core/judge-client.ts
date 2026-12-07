@@ -15,6 +15,10 @@ import fs from "fs";
 import path from "path";
 import crypto from "crypto";
 import { callText } from "./llm-client.ts";
+import {
+  resolveLocalRuntimeAnchorKey,
+  type LocalRuntimeScheduler,
+} from "./local-runtime-scheduler.ts";
 import { callTextConfigFromResolvedModel } from "./model-execution-config.ts";
 import { parseModelRef } from "../shared/model-ref.ts";
 
@@ -259,6 +263,7 @@ export interface JudgeClientDeps {
   getModelRegistry?: () => any;
   resolveModelWithCredentialsFresh?: (ref: { id: string; provider: string }) => Promise<any>;
   getUsageLedger?: () => any;
+  getLocalRuntimeScheduler?: () => LocalRuntimeScheduler | null | undefined;
   hanakoHome?: string | null;
   callTextFn?: typeof callText;
 }
@@ -542,15 +547,35 @@ export class JudgeClient {
     });
 
     try {
+      const runJudge = () => this._executeJudge(target, {
+        input: inputText,
+        labels,
+        threshold,
+        instructions: request.instructions,
+        timeoutMs,
+        signal: controller.signal,
+      });
+
+      const scheduler = this._deps.getLocalRuntimeScheduler?.() ?? null;
+      const providerEntry = this._deps.getProviderRegistry?.()?.get?.(target.provider) ?? null;
+      const execPromise =
+        scheduler && providerEntry?.providerClass === "local-runtime"
+          ? scheduler.schedule(
+              {
+                anchorKey: resolveLocalRuntimeAnchorKey(providerEntry),
+                maxConcurrentRequests: providerEntry.runtimePolicy?.maxConcurrentRequests ?? 1,
+                allowBackgroundTasks: providerEntry.runtimePolicy?.allowBackgroundTasks ?? true,
+                priority: "background",
+                workload: "judge",
+                signal: controller.signal,
+                queueTimeoutMs: timeoutMs,
+              },
+              runJudge,
+            )
+          : runJudge();
+
       const outcome = await Promise.race([
-        this._executeJudge(target, {
-          input: inputText,
-          labels,
-          threshold,
-          instructions: request.instructions,
-          timeoutMs,
-          signal: controller.signal,
-        }),
+        execPromise,
         timeoutPromise,
       ]);
 

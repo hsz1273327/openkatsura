@@ -17,10 +17,11 @@ export default {
     const sttBaseUrl = typeof cfg.sttBaseUrl === "string" && cfg.sttBaseUrl.trim() ? cfg.sttBaseUrl.trim() : null;
     const ttsBaseUrl = typeof cfg.ttsBaseUrl === "string" && cfg.ttsBaseUrl.trim() ? cfg.ttsBaseUrl.trim() : null;
 
+    const fetchImpl = typeof ctx.network?.fetch === "function" ? ctx.network.fetch.bind(ctx.network) : undefined;
+
     // Best-effort probe of running llama-server; never fail plugin load if server is offline.
     let probe = null;
     try {
-      const fetchImpl = typeof ctx.network?.fetch === "function" ? ctx.network.fetch.bind(ctx.network) : undefined;
       probe = await probeLlamaServer({ baseUrl, fetchImpl, timeoutMs: 3_000 });
     } catch {
       probe = null;
@@ -67,7 +68,11 @@ export default {
           hardwareAnchorKey,
         },
         capabilities,
-        probe: (opts = {}) => probeLlamaServer({ baseUrl: opts.baseUrl || baseUrl, ...opts }),
+        probe: (opts = {}) => probeLlamaServer({
+          baseUrl: opts.baseUrl || baseUrl,
+          fetchImpl: opts.fetchImpl || fetchImpl,
+          ...opts,
+        }),
       },
     });
     if (!res?.ok) {

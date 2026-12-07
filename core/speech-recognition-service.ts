@@ -1,4 +1,8 @@
 import { MediaAdapterRegistry } from "./media-adapter-registry.ts";
+import {
+  resolveLocalRuntimeAnchorKey,
+  type LocalRuntimeScheduler,
+} from "./local-runtime-scheduler.ts";
 import { builtinSpeechRecognitionAdapters } from "./speech-recognition/adapters.ts";
 import { createModuleLogger } from "../lib/debug-log.ts";
 
@@ -38,10 +42,12 @@ export class SpeechRecognitionService {
   declare _providers: any;
   declare _registry: any;
   declare _sessionFiles: any;
+  declare _localRuntimeScheduler: LocalRuntimeScheduler | null;
   constructor({
     providerRegistry,
     preferences,
     sessionFiles,
+    localRuntimeScheduler = null,
     emitEvent,
     fetch,
     logger = log,
@@ -53,6 +59,7 @@ export class SpeechRecognitionService {
     this._providers = providerRegistry;
     this._prefs = preferences;
     this._sessionFiles = sessionFiles;
+    this._localRuntimeScheduler = localRuntimeScheduler || null;
     this._emitEvent = typeof emitEvent === "function" ? emitEvent : () => {};
     this._fetch = fetch;
     this._logger = logger;
@@ -173,7 +180,7 @@ export class SpeechRecognitionService {
     try {
       const credentialProviderId = target.credentialLane?.providerId || target.providerId;
       const credentials = this._providers.getCredentials(credentialProviderId) || {};
-      const result = await adapter.transcribe({
+      const runTranscribe = () => adapter.transcribe({
         file,
         provider: target.provider,
         model: target.model,
@@ -181,6 +188,20 @@ export class SpeechRecognitionService {
         language,
         fetch: this._fetch,
       });
+      const providerEntry = this._providers.get?.(target.providerId) || target.provider;
+      const result =
+        this._localRuntimeScheduler && providerEntry?.providerClass === "local-runtime"
+          ? await this._localRuntimeScheduler.schedule(
+              {
+                anchorKey: resolveLocalRuntimeAnchorKey(providerEntry),
+                maxConcurrentRequests: providerEntry.runtimePolicy?.maxConcurrentRequests ?? 1,
+                allowBackgroundTasks: providerEntry.runtimePolicy?.allowBackgroundTasks ?? true,
+                priority: "foreground",
+                workload: "speechRecognition",
+              },
+              runTranscribe,
+            )
+          : await runTranscribe();
       const ready = this._updateTranscription({ sessionId, sessionPath }, fileId, {
         status: "ready",
         text: result.text || "",
@@ -240,7 +261,7 @@ export class SpeechRecognitionService {
     try {
       const credentialProviderId = target.credentialLane?.providerId || target.providerId;
       const credentials = this._providers.getCredentials(credentialProviderId) || {};
-      const result = await adapter.transcribe({
+      const runTranscribe = () => adapter.transcribe({
         file,
         provider: target.provider,
         model: target.model,
@@ -248,6 +269,20 @@ export class SpeechRecognitionService {
         language,
         fetch: this._fetch,
       });
+      const providerEntry = this._providers.get?.(target.providerId) || target.provider;
+      const result =
+        this._localRuntimeScheduler && providerEntry?.providerClass === "local-runtime"
+          ? await this._localRuntimeScheduler.schedule(
+              {
+                anchorKey: resolveLocalRuntimeAnchorKey(providerEntry),
+                maxConcurrentRequests: providerEntry.runtimePolicy?.maxConcurrentRequests ?? 1,
+                allowBackgroundTasks: providerEntry.runtimePolicy?.allowBackgroundTasks ?? true,
+                priority: "foreground",
+                workload: "speechRecognition",
+              },
+              runTranscribe,
+            )
+          : await runTranscribe();
       const ready = this._updateTranscription({ sessionId, sessionPath }, fileId, {
         status: "ready",
         text: result.text || "",
