@@ -256,10 +256,16 @@ export class GitWorktreeService {
   private _canonicalPath(p: string): string {
     const resolved = path.resolve(p);
     try {
-      return fs.realpathSync(resolved);
+      return fs.realpathSync.native(resolved);
     } catch {
       return resolved;
     }
+  }
+
+  private _samePath(a: string, b: string): boolean {
+    const ca = this._canonicalPath(a);
+    const cb = this._canonicalPath(b);
+    return process.platform === "win32" ? ca.toLowerCase() === cb.toLowerCase() : ca === cb;
   }
 
   async listWorktrees(repoPath: string): Promise<GitWorktreeEntry[]> {
@@ -297,7 +303,7 @@ export class GitWorktreeService {
         branch,
         bare,
         detached,
-        isMain: wtPath === repoRoot,
+        isMain: this._samePath(wtPath, repoRoot),
         anchorKey: `worktree:${wtPath}`,
       });
     }
@@ -332,7 +338,7 @@ export class GitWorktreeService {
     }
 
     const head = (await this._git(targetPath, ["rev-parse", "--short", "HEAD"]).catch(() => "")).trim() || null;
-    const realTarget = fs.realpathSync(targetPath);
+    const realTarget = this._canonicalPath(targetPath);
 
     return {
       path: realTarget,
@@ -346,12 +352,12 @@ export class GitWorktreeService {
   async removeWorktree(input: RemoveWorktreeInput): Promise<{ removed: boolean; deletedBranch?: string | null }> {
     const repoRoot = this._canonicalPath(await this._resolveRepoRoot(input.repoPath));
     const targetPath = this._canonicalPath(String(input.worktreePath || ""));
-    if (!targetPath || targetPath === repoRoot) {
+    if (!targetPath || this._samePath(targetPath, repoRoot)) {
       throw new Error("Cannot remove the main repository worktree.");
     }
 
     const existing = (await this.listWorktrees(repoRoot)).find(
-      (w) => this._canonicalPath(w.path) === targetPath,
+      (w) => this._samePath(w.path, targetPath),
     );
 
     const args = ["worktree", "remove"];

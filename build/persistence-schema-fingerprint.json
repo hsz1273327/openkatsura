@@ -677,7 +677,7 @@
     ],
     "version": 3
   },
-  "payloadFingerprint": "sha256:c8ce051b40a8f72a60c31aa398bc838ce5a3d4841026da80fc0b887de587667d",
+  "payloadFingerprint": "sha256:ad2765ac6e609afdba405f07faa141758e2240e7be0e49cb213aa25bd4b07683",
   "registry": [
     {
       "affectedByEpochMigration": true,
@@ -3168,7 +3168,7 @@
   "review": {
     "classification": "compatible",
     "compatibilityReason": "Add git-worktree-state store for ephemeral per-task git worktree working directories",
-    "payloadFingerprint": "sha256:c8ce051b40a8f72a60c31aa398bc838ce5a3d4841026da80fc0b887de587667d"
+    "payloadFingerprint": "sha256:ad2765ac6e609afdba405f07faa141758e2240e7be0e49cb213aa25bd4b07683"
   },
   "schemas": [
     {
@@ -3428,7 +3428,7 @@
       "contract": "Isolated per-task git worktree working directories",
       "kind": "directory-contract",
       "module": "core/git/worktree-service.ts",
-      "sourceHash": "sha256:a0cbb3e22479cc90a20ef416d7e95c85f173c73dd485b48a4e6afd1f3b4e6127",
+      "sourceHash": "sha256:f0e95ad8c04d718d5905ba401cbb80636d2ddd58ebfabf8db79fea66f4fe1525",
       "storeId": "git-worktree-state"
     },
     {
