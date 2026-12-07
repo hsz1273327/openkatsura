@@ -1610,6 +1610,7 @@
       "configInvalid": "このプロバイダー設定は壊れているため、一時的にスキップしました。設定を保存し直すか、削除して作り直してください。",
       "configIncomplete": "このプロバイダー設定は未完了です。API Key、Base URL を入力し、モデルを追加または取得してください。",
       "selectHint": "プロバイダーを選択して詳細を表示",
+      "localRuntimeGroup": "ローカルランタイム",
       "addCustom": "カスタムプロバイダーを追加",
       "noKey": "未設定",
       "remove": "削除",

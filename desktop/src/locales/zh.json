@@ -1684,6 +1684,7 @@
       "configInvalid": "该供应商配置损坏，已被暂时跳过。请重新保存配置，或删除后重建。",
       "configIncomplete": "该供应商配置不完整，请补全 API Key、Base URL，并添加或读取模型。",
       "selectHint": "选择一个供应商查看详情",
+      "localRuntimeGroup": "本地运行时",
       "addCustom": "添加自定义供应商",
       "noKey": "未配置",
       "remove": "移除",

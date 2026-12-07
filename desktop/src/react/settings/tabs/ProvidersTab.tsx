@@ -34,10 +34,12 @@ export function ProvidersTab() {
   const setupProviderIds = providerIds.filter(id => providersSummary[id].is_configured === false);
   const selected = selectedProviderId;
 
-  // 分组：OAuth / Coding Plan / API Key
+  // 分组：OAuth / Coding Plan / Local Runtime / Cloud API
+  const isLocalRuntime = (id: string) => providersSummary[id]?.provider_class === 'local-runtime';
   const oauthProviders = configuredProviderIds.filter(id => providersSummary[id].supports_oauth);
-  const codingPlanProviders = configuredProviderIds.filter(id => !providersSummary[id].supports_oauth && providersSummary[id].is_coding_plan);
-  const registeredApiKey = configuredProviderIds.filter(id => !providersSummary[id].supports_oauth && !providersSummary[id].is_coding_plan);
+  const localRuntimeProviders = configuredProviderIds.filter(id => !providersSummary[id].supports_oauth && isLocalRuntime(id));
+  const codingPlanProviders = configuredProviderIds.filter(id => !providersSummary[id].supports_oauth && !isLocalRuntime(id) && providersSummary[id].is_coding_plan);
+  const registeredApiKey = configuredProviderIds.filter(id => !providersSummary[id].supports_oauth && !isLocalRuntime(id) && !providersSummary[id].is_coding_plan);
   const registeredSet = new Set(configuredProviderIds);
 
   const unregisteredPresets = PROVIDER_PRESETS.filter(p =>
@@ -46,8 +48,9 @@ export function ProvidersTab() {
   const presetValues = new Set(PROVIDER_PRESETS.map(p => p.value));
   const unregisteredCodingPresets = unregisteredPresets.filter(p => p.value.endsWith('-coding'));
   const unregisteredApiPresets = unregisteredPresets.filter(p => !p.value.endsWith('-coding'));
-  const registryOnlyCodingProviders = setupProviderIds.filter(id => !presetValues.has(id) && providersSummary[id].is_coding_plan);
-  const registryOnlyApiProviders = setupProviderIds.filter(id => !presetValues.has(id) && !providersSummary[id].supports_oauth && !providersSummary[id].is_coding_plan);
+  const registryOnlyLocalProviders = setupProviderIds.filter(id => !presetValues.has(id) && !providersSummary[id].supports_oauth && isLocalRuntime(id));
+  const registryOnlyCodingProviders = setupProviderIds.filter(id => !presetValues.has(id) && !isLocalRuntime(id) && providersSummary[id].is_coding_plan);
+  const registryOnlyApiProviders = setupProviderIds.filter(id => !presetValues.has(id) && !providersSummary[id].supports_oauth && !isLocalRuntime(id) && !providersSummary[id].is_coding_plan);
   const customProviders = registeredApiKey.filter(id => !presetValues.has(id));
   const presetProviders = registeredApiKey.filter(id => presetValues.has(id));
 
@@ -120,6 +123,14 @@ export function ProvidersTab() {
                 {codingPlanProviders.map(renderRegistered)}
                 {unregisteredCodingPresets.map(renderUnregistered)}
                 {registryOnlyCodingProviders.map(renderRegistrySetup)}
+              </>
+            )}
+
+            {(localRuntimeProviders.length > 0 || registryOnlyLocalProviders.length > 0) && (
+              <>
+                <div className={styles['pv-list-group-label']}>{t('settings.providers.localRuntimeGroup')}</div>
+                {localRuntimeProviders.map(renderRegistered)}
+                {registryOnlyLocalProviders.map(renderRegistrySetup)}
               </>
             )}
 
