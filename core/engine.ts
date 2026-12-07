@@ -49,6 +49,7 @@ import { registerBridgeBusHandlers } from "../lib/bridge/bridge-bus-handlers.ts"
 import { parseSessionKey } from "../lib/bridge/session-key.ts";
 import { JudgeClient } from "./judge-client.ts";
 import { registerJudgeBusHandlers } from "../lib/judge/judge-bus-handlers.ts";
+import { registerProviderBusHandlers } from "./provider-bus-handlers.ts";
 import { IncrementalCompactionLogStore } from "./incremental-compaction.ts";
 import { compactSessionWithCachePreservationRecoveringRuntime } from "./session-compactor.ts";
 import { resolveRequestReasoningLevelForContext } from "./request-reasoning-level.ts";
@@ -293,6 +294,7 @@ export class HanaEngine {
   declare _subagentBackendRegistry: SubagentBackendRegistry;
   declare _headlessCliDriverRegistry: HeadlessCliDriverRegistry;
   declare _subagentBackendBusCleanup: (() => void) | null;
+  declare _providerBusCleanup: (() => void) | null;
   declare _configCoord: any;
   declare _confirmStore: any;
   declare _coreExtensionFactories: any;
@@ -445,6 +447,7 @@ export class HanaEngine {
     this._subagentBackendRegistry = new SubagentBackendRegistry();
     this._headlessCliDriverRegistry = new HeadlessCliDriverRegistry();
     this._subagentBackendBusCleanup = null;
+    this._providerBusCleanup = null;
     this._subagentBackendRegistry.register(
       new BuiltinSubagentExecutionBackend({
         executeIsolated: (prompt, opts) => this.executeIsolated(prompt, opts),
@@ -3642,6 +3645,15 @@ export class HanaEngine {
       backendRegistry: this._subagentBackendRegistry,
       driverRegistry: this._headlessCliDriverRegistry,
       createCliBackend: (driver) => new CliSubagentBackend(driver),
+    });
+    this._providerBusCleanup?.();
+    this._providerBusCleanup = registerProviderBusHandlers(bus, {
+      getProviderRegistry: () => this._models?.providerRegistry ?? null,
+      onProvidersChanged: async () => {
+        if (typeof this._models?.reloadAndSync === "function") {
+          await this._models.reloadAndSync();
+        }
+      },
     });
   }
 

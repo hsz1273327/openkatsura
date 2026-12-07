@@ -677,7 +677,7 @@
     ],
     "version": 3
   },
-  "payloadFingerprint": "sha256:1c6c021b167f699266a219595f3d2be982c1586d8e0d697d8ba29ff71683eb2e",
+  "payloadFingerprint": "sha256:6985f5bad1c59547dd44c440ae4774107527ff78871f35c145f7c3813efef69e",
   "registry": [
     {
       "affectedByEpochMigration": true,
@@ -3092,8 +3092,8 @@
   ],
   "review": {
     "classification": "compatible",
-    "compatibilityReason": "PluginManager emits plugin_unloaded on unload for subagent backend cleanup; no persistence format change.",
-    "payloadFingerprint": "sha256:1c6c021b167f699266a219595f3d2be982c1586d8e0d697d8ba29ff71683eb2e"
+    "compatibilityReason": "ProviderRegistry adds read-only getPluginContribution helper for atomic rollback; no persistence format change.",
+    "payloadFingerprint": "sha256:6985f5bad1c59547dd44c440ae4774107527ff78871f35c145f7c3813efef69e"
   },
   "schemas": [
     {
@@ -3416,7 +3416,7 @@
       "contract": "verified plugin release ZIP naming by pluginId/version and expected sha256",
       "kind": "directory-contract",
       "module": "server/routes/plugins.ts",
-      "sourceHash": "sha256:adf34df30d60c3dc6eae5eabaccb7475dd79b2c688ecc1d68601d98f55df3e41",
+      "sourceHash": "sha256:55003b71457821da3227960e2f912c2a0cb5bd135df1f5e551cc1a1f98c9a7ea",
       "storeId": "plugin-download-cache"
     },
     {

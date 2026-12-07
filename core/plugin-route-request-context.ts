@@ -141,6 +141,13 @@ export function createPluginRouteRequestContext({
     ) {
       return PLUGIN_CAPABILITY_1_1.SUBAGENT_BACKEND;
     }
+    if (
+      type === "provider:register"
+      || type === "provider:unregister"
+      || type === "provider:list"
+    ) {
+      return PLUGIN_CAPABILITY_1_1.PROVIDER_PROVIDE;
+    }
     if (type === "session:send") {
       return PLUGIN_CAPABILITY_1_1.SESSION_START_TURN;
     }
