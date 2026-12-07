@@ -23,10 +23,16 @@ import type {
   WorkTrackerMilestoneState,
   WorkTrackerRegistry,
 } from "../../core/tracker/index.ts";
+import type {
+  CreateWorktreeInput,
+  GitWorktreeService,
+  RemoveWorktreeInput,
+} from "../../core/git/index.ts";
 
 interface WorkTrackerRouteEngine {
   workTrackerRegistry?: WorkTrackerRegistry | null;
   workTrackerDispatcher?: WorkTrackerDispatcher | null;
+  gitWorktreeService?: GitWorktreeService | null;
 }
 
 export function createWorkTrackersRoute(engine: WorkTrackerRouteEngine) {
@@ -44,6 +50,13 @@ export function createWorkTrackersRoute(engine: WorkTrackerRouteEngine) {
       throw new Error("work tracker dispatcher unavailable");
     }
     return engine.workTrackerDispatcher;
+  };
+
+  const requireGitService = (): GitWorktreeService => {
+    if (!engine?.gitWorktreeService) {
+      throw new Error("git worktree service unavailable");
+    }
+    return engine.gitWorktreeService;
   };
 
   route.get("/work-trackers/adapters", (c) => {
@@ -273,6 +286,106 @@ export function createWorkTrackersRoute(engine: WorkTrackerRouteEngine) {
       }
       const run = await requireDispatcher().handleEvent(event);
       return c.json({ ok: true, dispatched: Boolean(run), run });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return c.json({ error: msg }, 400);
+    }
+  });
+
+  // ── Git Repository, Worktree Isolation & Diff/PR Status Routes (#49) ───────
+
+  route.get("/git/inspect", async (c) => {
+    try {
+      const repoPath = c.req.query("repoPath") || "";
+      if (!repoPath.trim()) return c.json({ error: "repoPath query parameter is required" }, 400);
+      const info = await requireGitService().inspectRepository(repoPath);
+      return c.json(info);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return c.json({ error: msg }, 400);
+    }
+  });
+
+  route.get("/git/diff", async (c) => {
+    try {
+      const repoPath = c.req.query("repoPath") || "";
+      if (!repoPath.trim()) return c.json({ error: "repoPath query parameter is required" }, 400);
+      const staged = c.req.query("staged") === "true";
+      const baseRef = c.req.query("baseRef") || undefined;
+      const diff = await requireGitService().getDiff(repoPath, { staged, baseRef });
+      return c.json(diff);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return c.json({ error: msg }, 400);
+    }
+  });
+
+  route.get("/git/worktrees", async (c) => {
+    try {
+      const repoPath = c.req.query("repoPath") || "";
+      if (!repoPath.trim()) return c.json({ error: "repoPath query parameter is required" }, 400);
+      const worktrees = await requireGitService().listWorktrees(repoPath);
+      return c.json({ worktrees, count: worktrees.length });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return c.json({ error: msg }, 400);
+    }
+  });
+
+  route.post("/git/worktrees", async (c) => {
+    const denied = denyWithoutScope(c, "settings.write");
+    if (denied) return denied;
+    try {
+      const body = (await safeJson(c)) as CreateWorktreeInput | null;
+      if (!body?.repoPath || !body?.taskId) {
+        return c.json({ error: "repoPath and taskId are required" }, 400);
+      }
+      const created = await requireGitService().createWorktree({
+        repoPath: body.repoPath,
+        taskId: body.taskId,
+        ...(body.branchName ? { branchName: body.branchName } : {}),
+        ...(body.baseRef ? { baseRef: body.baseRef } : {}),
+      });
+      recordSecurityAuditEvent(c, engine, {
+        action: "git.worktree.create",
+        target: created.path,
+        metadata: { branch: created.branch, anchorKey: created.anchorKey },
+      });
+      return c.json({ ok: true, worktree: created }, 201);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return c.json({ error: msg }, 400);
+    }
+  });
+
+  route.delete("/git/worktrees", async (c) => {
+    const denied = denyWithoutScope(c, "settings.write");
+    if (denied) return denied;
+    try {
+      const body = (await safeJson(c)) as RemoveWorktreeInput | null;
+      if (!body?.repoPath || !body?.worktreePath) {
+        return c.json({ error: "repoPath and worktreePath are required" }, 400);
+      }
+      const result = await requireGitService().removeWorktree(body);
+      recordSecurityAuditEvent(c, engine, {
+        action: "git.worktree.remove",
+        target: body.worktreePath,
+        metadata: { deletedBranch: result.deletedBranch || null },
+      });
+      return c.json({ ok: true, ...result });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return c.json({ error: msg }, 400);
+    }
+  });
+
+  route.get("/git/pr-status", async (c) => {
+    try {
+      const repoPath = c.req.query("repoPath") || "";
+      if (!repoPath.trim()) return c.json({ error: "repoPath query parameter is required" }, 400);
+      const branch = c.req.query("branch") || undefined;
+      const status = await requireGitService().getBranchPrStatus(repoPath, branch);
+      return c.json(status);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       return c.json({ error: msg }, 400);

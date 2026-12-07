@@ -677,7 +677,7 @@
     ],
     "version": 3
   },
-  "payloadFingerprint": "sha256:337a6d4c1f11cd1a12177c9ba956467534f36eee0b52ef19776d3486c38fe06d",
+  "payloadFingerprint": "sha256:ad2765ac6e609afdba405f07faa141758e2240e7be0e49cb213aa25bd4b07683",
   "registry": [
     {
       "affectedByEpochMigration": true,
@@ -1626,6 +1626,42 @@
         "contract": "FileHistoryStore runtime DDL and meta.schema_version",
         "kind": "sqlite-runtime",
         "module": "lib/file-history/history-store.ts"
+      }
+    },
+    {
+      "affectedByEpochMigration": true,
+      "bootstrapSafety": null,
+      "checkpointPolicy": "Ephemeral per-task git worktrees; may be pruned or recreated on demand.",
+      "epochPolicy": "compatible",
+      "exemption": null,
+      "firstPossibleOpenPhase": "engine_construct",
+      "firstPossibleWritePhase": "runtime_ready",
+      "format": "mixed-directory",
+      "id": "git-worktree-state",
+      "identityContract": "repoHash/taskId uniquely identifies an isolated git worktree directory.",
+      "migrationEntry": [],
+      "openEntry": [
+        "GitWorktreeService"
+      ],
+      "ownerModule": "core/git/worktree-service.ts",
+      "pathExclusions": [],
+      "pathKind": "tree",
+      "pathPattern": "git-worktrees/{repoHash}/{taskId}",
+      "pathPatterns": [
+        "git-worktrees/{repoHash}/{taskId}"
+      ],
+      "preCoordinatorReadProjection": null,
+      "protocolModules": [],
+      "restorePolicy": "Restore only through the owning module after reader compatibility is established.",
+      "schemaContract": {
+        "compatibility": "The named runtime reader is canonical; this inventory does not imply stricter validation than runtime currently performs.",
+        "kind": "protocol",
+        "source": "core/git/worktree-service.ts"
+      },
+      "schemaSource": {
+        "contract": "Isolated per-task git worktree working directories",
+        "kind": "directory-contract",
+        "module": "core/git/worktree-service.ts"
       }
     },
     {
@@ -3131,8 +3167,8 @@
   ],
   "review": {
     "classification": "compatible",
-    "compatibilityReason": "Add work-tracker-state store for WorkTracker bindings, owner-only credentials, and local JSON task boards",
-    "payloadFingerprint": "sha256:337a6d4c1f11cd1a12177c9ba956467534f36eee0b52ef19776d3486c38fe06d"
+    "compatibilityReason": "Add git-worktree-state store for ephemeral per-task git worktree working directories",
+    "payloadFingerprint": "sha256:ad2765ac6e609afdba405f07faa141758e2240e7be0e49cb213aa25bd4b07683"
   },
   "schemas": [
     {
@@ -3387,6 +3423,13 @@
       },
       "sourceHash": "sha256:d06b4e7e0f6f4bc7040bad4d517fe77c220a1f680a5f51d42086bae66622683d",
       "storeId": "file-history-sqlite"
+    },
+    {
+      "contract": "Isolated per-task git worktree working directories",
+      "kind": "directory-contract",
+      "module": "core/git/worktree-service.ts",
+      "sourceHash": "sha256:f0e95ad8c04d718d5905ba401cbb80636d2ddd58ebfabf8db79fea66f4fe1525",
+      "storeId": "git-worktree-state"
     },
     {
       "contract": "installed manifest, install receipt, backup, and source-package directory protocols",
@@ -4443,6 +4486,14 @@
       "reason": "First-run seeds several registered stores from packaged templates. Flow-sensitive attribution moves into the future coordinator; this exact composition file is not ignored by directory.",
       "sourceFile": "core/first-run.ts",
       "storeId": null
+    },
+    {
+      "exemptionId": null,
+      "kind": "mkdir",
+      "ordinal": 0,
+      "reason": "Creates parent directories for isolated per-task git worktrees.",
+      "sourceFile": "core/git/worktree-service.ts",
+      "storeId": "git-worktree-state"
     },
     {
       "exemptionId": null,

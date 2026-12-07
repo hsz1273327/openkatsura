@@ -392,6 +392,10 @@ function isSettingsReadRoute(verb, routePath) {
     || routePath === "/api/work-trackers/bindings"
     || routePath === "/api/work-trackers/dispatcher/status"
     || routePath === "/api/work-trackers/dispatcher/runs"
+    || routePath === "/api/git/inspect"
+    || routePath === "/api/git/diff"
+    || routePath === "/api/git/worktrees"
+    || routePath === "/api/git/pr-status"
     || /^\/api\/work-trackers\/bindings\/[^/]+\/(?:issues|milestones)$/.test(routePath)
     || /^\/api\/agents\/[^/]+\/(?:identity|agents-md|public-agents-md|ishiki|public-ishiki|pinned|experience)$/.test(routePath)
     || /^\/api\/agents\/[^/]+\/config$/.test(routePath);
@@ -474,6 +478,7 @@ function isSettingsWriteRoute(verb, routePath) {
       || routePath === "/api/memories/compiled"
       || /^\/api\/preferences\/subagent-roles\/[^/]+$/.test(routePath)
       || /^\/api\/work-trackers\/bindings\/[^/]+$/.test(routePath)
+      || routePath === "/api/git/worktrees"
     ))
     || (verb === "POST" && (
       routePath === "/api/memories/import"
@@ -489,6 +494,7 @@ function isSettingsWriteRoute(verb, routePath) {
       || routePath === "/api/work-trackers/dispatcher/pause"
       || routePath === "/api/work-trackers/dispatcher/resume"
       || routePath === "/api/work-trackers/dispatcher/webhook"
+      || routePath === "/api/git/worktrees"
     ));
 }
 
