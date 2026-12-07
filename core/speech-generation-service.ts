@@ -221,6 +221,9 @@ export class SpeechGenerationService {
     }
 
     const config = this.getConfig();
+    if (!config.enabled) {
+      throw new Error("speech generation is disabled");
+    }
     const targetProvider = String(payload.providerId || payload.provider || config.defaultModel?.provider || "").trim();
     const targetModel = String(payload.modelId || payload.model || config.defaultModel?.id || "").trim();
     if (!targetProvider || !targetModel) {

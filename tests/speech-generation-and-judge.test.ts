@@ -106,6 +106,10 @@ describe("SpeechGenerationService & local-runtime concurrency", () => {
     const listed = service.listProviders();
     expect(Object.keys(listed.providers)).toEqual(["openai"]);
 
+    await expect(service.generateSpeech({ text: "Blocked while disabled" })).rejects.toThrow(
+      "speech generation is disabled",
+    );
+
     const saved = service.setConfig({
       enabled: true,
       defaultModel: { provider: "openai", id: "tts-1" },
@@ -192,6 +196,7 @@ describe("SpeechGenerationService & local-runtime concurrency", () => {
         };
       },
     });
+    service.setConfig({ enabled: true });
 
     // Occupy the same hardware anchor with a simulated local LLM task
     const llmTask = scheduler.schedule(
