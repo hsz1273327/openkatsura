@@ -22,8 +22,8 @@ OpenKatsura separates the core tracker contract from remote tracker integrations
 
 ### Security & Credential Isolation / 安全与凭据隔离
 
-- Binding metadata is stored in `~/.katsura/trackers/bindings.json` (atomic temp-file + rename).
-- Personal access tokens and webhook secrets are **never** written into `bindings.json` or returned by REST GET endpoints. They are stored separately in `~/.katsura/trackers/credentials.json` with owner-only file permissions (`0600` via `writeSecretFileSync`), and REST responses expose only `hasCredentials: boolean`.
+- Binding metadata is stored in `~/.katsura/work-trackers/bindings.json` (atomic temp-file + rename).
+- Personal access tokens and webhook secrets are **never** written into `bindings.json` or returned by REST GET endpoints. They are stored separately in `~/.katsura/work-trackers/credentials.json` with owner-only file permissions (`0600` via `writeSecretFileSync`), and REST responses expose only `hasCredentials: boolean`.
 - Remote tracker plugins must declare `app/tracker.provide` and `app/network.fetch` with explicit `network.allowedHosts` and `network.methods` in `manifest.json`.
 
 ### Minimal Plugin Protocol 1.1 Tracker Manifest / 最小插件清单示例
@@ -121,9 +121,11 @@ Because `WorkTracker` is domain-agnostic (issues, milestones, comments, and prev
 | `POST /api/work-trackers/bindings` | `settings.write` | Create a binding and persist optional credentials securely |
 | `PATCH /api/work-trackers/bindings/:id` | `settings.write` | Update binding display name, config, or credentials |
 | `DELETE /api/work-trackers/bindings/:id` | `settings.write` | Delete binding and purge its credentials |
-| `GET / POST /api/work-trackers/bindings/:id/issues` | `settings.read` / `write` | List or create issues on the bound tracker |
+| `GET /api/work-trackers/bindings/:id/issues` | `settings.read` | List issues on the bound tracker |
+| `POST /api/work-trackers/bindings/:id/issues` | `settings.write` | Create an issue on the bound tracker |
 | `GET /api/work-trackers/bindings/:id/milestones` | `settings.read` | List milestones on the bound tracker |
 | `GET /api/work-trackers/dispatcher/{status,runs}` | `settings.read` | Inspect dispatcher pause state, active counts, and run history |
 | `POST /api/work-trackers/dispatcher/{poll,dispatch,pause,resume,webhook}` | `settings.write` | Poll trackers, dispatch an issue, pause/resume, or ingest webhooks |
 | `GET /api/git/{inspect,diff,worktrees,pr-status}` | `settings.read` | Inspect repo status, working-tree diff, worktrees, and linked PR/CI checks |
-| `POST / DELETE /api/git/worktrees` | `settings.write` | Create or safely remove isolated Git worktrees |
+| `POST /api/git/worktrees` | `settings.write` | Create an isolated Git worktree |
+| `DELETE /api/git/worktrees` | `settings.write` | Safely remove an isolated Git worktree |
