@@ -33,7 +33,7 @@ function initTempGitRepo(): string {
   fs.writeFileSync(path.join(repoDir, "README.md"), "# Demo Repo\n", "utf-8");
   execFileSync("git", ["add", "README.md"], { cwd: repoDir, stdio: "ignore" });
   execFileSync("git", ["commit", "-m", "initial commit"], { cwd: repoDir, stdio: "ignore" });
-  return fs.realpathSync(repoDir);
+  return fs.realpathSync.native(repoDir);
 }
 
 afterEach(() => {
