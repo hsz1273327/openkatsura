@@ -190,4 +190,5 @@ Issue 只描述问题或需求，不接受代码实现（修复建议、补丁�
 - [子代理角色、锚点队列与会话模式指南](docs/SUBAGENT_ARCHITECTURE.md)
 - [插件化无头 CLI 执行后端指南（agy / 外部 pi / opencode 与插件开发样例）](docs/HEADLESS_CLI_BACKENDS.md)
 - [类型化供应商运行时与 Provider 插件开发指南（cloud-api / local-runtime / 音频 TTS·STT 与 Judge 配置）](docs/PROVIDER_PLUGIN_GUIDE.md)
+- [工程工作台与工单跟踪指南（WorkTracker 插件、事件驱动分发、Git Worktree 与非编程工程角色包）](docs/ENGINEERING_WORKBENCH.md)
 - [国内 AtomGit 托管](https://gitcode.com/liliMozi/OpenHanako)
