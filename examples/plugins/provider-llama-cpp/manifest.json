@@ -1,0 +1,59 @@
+{
+  "manifestVersion": "1.1",
+  "id": "provider-llama-cpp",
+  "name": "llama.cpp (GGUF Local Runtime)",
+  "version": "0.1.0",
+  "description": "Official local-runtime provider plugin for llama.cpp (llama-server) and the GGUF ecosystem, with /health, /props, /slots probing, multimodal audio/vision detection, and shared GPU concurrency anchoring.",
+  "entry": "index.js",
+  "execution": "in-process",
+  "capabilities": [
+    "app/provider.provide",
+    "app/network.fetch"
+  ],
+  "network": {
+    "allowedHosts": ["localhost"],
+    "methods": ["GET", "POST"],
+    "timeoutMs": 15000
+  },
+  "activation": {
+    "mode": "on-startup"
+  },
+  "contributes": {
+    "settings": {
+      "title": {
+        "en": "llama.cpp (GGUF Local Runtime)",
+        "zh": "llama.cpp（GGUF 本地运行时）"
+      },
+      "schema": {
+        "type": "object",
+        "properties": {
+          "baseUrl": {
+            "type": "string",
+            "default": "http://localhost:8080/v1",
+            "title": "llama-server OpenAI Base URL"
+          },
+          "hardwareAnchorKey": {
+            "type": "string",
+            "default": "local-gpu:llama-cpp",
+            "title": "Shared Hardware Anchor Key"
+          },
+          "maxConcurrentRequests": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64,
+            "default": 1,
+            "title": "Max Concurrent Requests (auto-updated from /slots when probed)"
+          },
+          "sttBaseUrl": {
+            "type": "string",
+            "title": "Optional Sibling whisper.cpp / GGUF STT Base URL"
+          },
+          "ttsBaseUrl": {
+            "type": "string",
+            "title": "Optional Sibling GGUF / OpenAI-Compatible TTS Base URL"
+          }
+        }
+      }
+    }
+  }
+}
