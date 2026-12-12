@@ -1,0 +1,33 @@
+{
+  "manifestVersion": "1.1",
+  "id": "provider-deepseek-responses",
+  "name": "DeepSeek Responses API Provider",
+  "version": "0.1.0",
+  "description": "Official Plugin Protocol 1.1 cloud-api provider for DeepSeek OpenAI Responses API.",
+  "entry": "index.js",
+  "execution": "in-process",
+  "capabilities": [
+    "app/provider.provide"
+  ],
+  "activation": {
+    "mode": "on-startup"
+  },
+  "contributes": {
+    "settings": {
+      "title": {
+        "en": "DeepSeek (Responses) Provider",
+        "zh": "DeepSeek（Responses 接口）供应商"
+      },
+      "schema": {
+        "type": "object",
+        "properties": {
+          "baseUrl": {
+            "type": "string",
+            "default": "https://api.deepseek.com",
+            "title": "DeepSeek Responses API Base URL"
+          }
+        }
+      }
+    }
+  }
+}

@@ -132,59 +132,20 @@ describe('OnboardingApp locale switching', () => {
     });
   });
 
-  it('lets first-run users connect to an existing LAN server from the welcome page', async () => {
-    const fetchMock = vi.fn(async (url: string) => {
-      if (url === 'http://127.0.0.1:62950/api/agents?fresh=1') {
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({ agents: [{ id: 'hana-primary', isPrimary: true, isCurrent: true }] }),
-        } as Response;
-      }
-      if (url === 'http://192.168.31.75:14500/api/web-auth/login') {
-        return { ok: true, json: async () => ({ ok: true }) } as Response;
-      }
-      if (url === 'http://192.168.31.75:14500/api/server/identity') {
-        return {
-          ok: true,
-          json: async () => ({
-            connectionKind: 'lan',
-            serverId: 'server_lan',
-            serverNodeId: 'node_lan',
-            userId: 'user_lan',
-            studioId: 'studio_lan',
-            label: 'LAN Server',
-            trustState: 'lan',
-            authState: 'paired',
-            credentialKind: 'device_credential',
-            capabilities: ['chat', 'resources', 'files'],
-          }),
-        } as Response;
-      }
-      throw new Error(`unexpected URL ${url}`);
-    });
-    vi.stubGlobal('fetch', fetchMock);
+  it('does not render removed LAN server connection controls on the welcome page', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ agents: [{ id: 'hana-primary', isPrimary: true, isCurrent: true }] }),
+    } as Response)));
 
     render(<OnboardingApp preview={false} skipToTutorial={false} />);
 
-    fireEvent.click(await screen.findByRole('button', { name: '已有服务器？使用局域网连接' }));
-    fireEvent.change(screen.getByLabelText('服务器地址'), {
-      target: { value: 'http://192.168.31.75:14500' },
-    });
-    fireEvent.change(screen.getByLabelText('访问密钥'), {
-      target: { value: 'fixture-key' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: '连接' }));
-
-    await waitFor(() => {
-      expect(window.hana.onboardingComplete).toHaveBeenCalledTimes(1);
-    });
-    expect(fetchMock).toHaveBeenCalledWith('http://192.168.31.75:14500/api/web-auth/login', expect.objectContaining({
-      credentials: 'include',
-    }));
+    expect(await screen.findByRole('heading', { name: '欢迎' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '已有服务器？使用局域网连接' })).not.toBeInTheDocument();
   });
 
-  it('shows an ambiguous agent error without hiding the LAN connection escape hatch', async () => {
+  it('shows an ambiguous agent error on the welcome page', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.stubGlobal('fetch', vi.fn(async () => ({
       ok: true,
@@ -196,7 +157,6 @@ describe('OnboardingApp locale switching', () => {
 
     expect(await screen.findByRole('heading', { name: '欢迎' })).toBeInTheDocument();
     expect(screen.getByText('Onboarding target agent is ambiguous')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '已有服务器？使用局域网连接' })).toBeInTheDocument();
   });
 
   it('uses a six-step flow and moves directly from model selection to workspace selection', async () => {

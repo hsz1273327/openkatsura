@@ -1,11 +1,11 @@
 /**
- * ProviderStep.tsx — Step 2: Provider configuration + connection test
+ * ProviderStep.tsx — Step 2: Provider configuration, plugin discovery, and connection test
  */
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect, useMemo } from 'react';
 import { PROVIDER_PRESETS } from '../constants';
 import type { ProviderPreset } from '../constants';
-import { getProviderPresetLabel } from '../../utils/provider-presets';
+import { CURATED_PROVIDER_PLUGINS, getProviderPresetLabel } from '../../utils/provider-presets';
 import { describeOnboardingError, testConnection, saveProvider as saveProviderAction } from '../onboarding-actions';
 import type { HanaFetch, OnboardingVerificationPlan } from '../onboarding-actions';
 import { StepContainer, Multiline } from '../onboarding-ui';
@@ -26,6 +26,13 @@ const EyeOffIcon = () => (
     <line x1="1" y1="1" x2="23" y2="23" />
   </svg>
 );
+
+interface InstalledPluginSummary {
+  id: string;
+  name?: string;
+  enabled?: boolean;
+  capabilities?: string[];
+}
 
 interface ProviderStepProps {
   preview: boolean;
@@ -53,23 +60,110 @@ export function ProviderStep({
   const [providerMenuOpen, setProviderMenuOpen] = useState(false);
   const [providerSearch, setProviderSearch] = useState('');
 
+  // ── Dynamic plugin providers & installed provider plugins ──
+  const [pluginPresets, setPluginPresets] = useState<ProviderPreset[]>([]);
+  const [installedPlugins, setInstalledPlugins] = useState<InstalledPluginSummary[]>([]);
+  const [enablingPluginId, setEnablingPluginId] = useState<string | null>(null);
+
   // ── Custom provider fields ──
   const [customName, setCustomName] = useState('');
   const [customUrl, setCustomUrl] = useState('');
   const [customApi, setCustomApi] = useState('openai-completions');
+
+  const refreshPluginProviders = useCallback(async () => {
+    if (preview) return;
+    try {
+      const [summaryOutcome, pluginsOutcome] = await Promise.allSettled([
+        hanaFetch('/api/providers/summary'),
+        hanaFetch('/api/plugins'),
+      ]);
+
+      if (summaryOutcome.status === 'fulfilled' && summaryOutcome.value?.ok) {
+        const data = await summaryOutcome.value.json();
+        const rows = Array.isArray(data?.providers) ? data.providers : [];
+        const dynamicPresets: ProviderPreset[] = [];
+        for (const row of rows) {
+          if (!row || typeof row !== 'object' || !row.plugin_id) continue;
+          const id = String(row.id || '').trim();
+          if (!id) continue;
+          dynamicPresets.push({
+            value: id,
+            label: String(row.name || id),
+            url: String(row.base_url || ''),
+            api: String(row.api || 'openai-completions'),
+            local: row.provider_class === 'local-runtime',
+            pluginId: String(row.plugin_id),
+            providerClass: String(row.provider_class || 'cloud-api'),
+          });
+        }
+        setPluginPresets(dynamicPresets);
+      }
+
+      if (pluginsOutcome.status === 'fulfilled' && pluginsOutcome.value?.ok) {
+        const data = await pluginsOutcome.value.json();
+        const list = Array.isArray(data?.plugins) ? data.plugins : [];
+        const providerPlugins: InstalledPluginSummary[] = list.filter((p: InstalledPluginSummary) => {
+          const caps = Array.isArray(p?.capabilities) ? p.capabilities : [];
+          return caps.includes('app/provider.provide') || String(p?.id || '').startsWith('provider-');
+        });
+        setInstalledPlugins(providerPlugins);
+      }
+    } catch {
+      // Non-fatal in preview or restricted test harnesses
+    }
+  }, [preview, hanaFetch]);
+
+  useEffect(() => {
+    void refreshPluginProviders();
+  }, [refreshPluginProviders]);
+
+  const allPresets = useMemo(() => {
+    const customEntry = PROVIDER_PRESETS.find((p) => p.custom);
+    const corePresets = PROVIDER_PRESETS.filter((p) => !p.custom);
+    const seen = new Set(corePresets.map((p) => p.value));
+    const merged: ProviderPreset[] = [...corePresets];
+    for (const preset of pluginPresets) {
+      if (!seen.has(preset.value)) {
+        seen.add(preset.value);
+        merged.push(preset);
+      }
+    }
+    if (customEntry) merged.push(customEntry);
+    return merged;
+  }, [pluginPresets]);
+
+  const handleEnablePlugin = useCallback(async (pluginId: string) => {
+    if (preview) return;
+    setEnablingPluginId(pluginId);
+    try {
+      const res = await hanaFetch(`/api/plugins/${encodeURIComponent(pluginId)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: true }),
+      });
+      if (!res?.ok) {
+        throw new Error(t('onboarding.error'));
+      }
+      await refreshPluginProviders();
+    } catch (err) {
+      showError(describeOnboardingError(err, t('onboarding.error')));
+    } finally {
+      setEnablingPluginId(null);
+    }
+  }, [preview, hanaFetch, refreshPluginProviders, showError]);
 
   const providerLabel = useCallback((preset: ProviderPreset) => (
     preset.custom ? t('onboarding.provider.custom') : getProviderPresetLabel(preset, i18n.locale)
   ), []);
 
   const selectedProviderLabel = selectedPreset
-    ? providerLabel(PROVIDER_PRESETS.find(preset => preset.value === selectedPreset) || PROVIDER_PRESETS[PROVIDER_PRESETS.length - 1])
+    ? providerLabel(allPresets.find(preset => preset.value === selectedPreset) || allPresets[allPresets.length - 1])
     : '';
 
   const providerQuery = providerSearch.trim().toLowerCase();
   const filteredProviders = providerQuery
-    ? PROVIDER_PRESETS.filter(preset => providerLabel(preset).toLowerCase().includes(providerQuery) || preset.value.toLowerCase().includes(providerQuery))
-    : PROVIDER_PRESETS;
+    ? allPresets.filter(preset => providerLabel(preset).toLowerCase().includes(providerQuery) || preset.value.toLowerCase().includes(providerQuery))
+    : allPresets;
 
   // ── Preset selection ──
   const selectPreset = useCallback((preset: ProviderPreset) => {
@@ -116,7 +210,10 @@ export function ProviderStep({
   }, []);
 
   // ── Button states ──
-  const hasKey = !!apiKey || isLocalProvider;
+  // Local runtime plugins (e.g. llama.cpp) and custom OpenAI-compatible endpoints
+  // do not force an API key, so users can test/save local servers directly.
+  const isCustomPreset = selectedPreset === '_custom';
+  const hasKey = !!apiKey || isLocalProvider || isCustomPreset;
   const hasProvider = !!providerName;
   const hasUrl = !!providerUrl;
   const testBtnDisabled = preview ? false : !(hasProvider && hasUrl && hasKey);
@@ -160,6 +257,20 @@ export function ProviderStep({
     }
   }, [preview, connectionTested, hanaFetch, agentId, providerName, providerUrl, apiKey, providerApi, verificationPlan, goToStep, showError, onProviderReady]);
 
+  // ── Skip provider setup (enter app & install plugins in Settings → Plugins) ──
+  const onSkip = useCallback(() => {
+    goToStep(4);
+  }, [goToStep]);
+
+  const isZh = (i18n.locale || '').startsWith('zh');
+  const installedById = useMemo(() => {
+    const map = new Map<string, InstalledPluginSummary>();
+    for (const plugin of installedPlugins) {
+      map.set(plugin.id, plugin);
+    }
+    return map;
+  }, [installedPlugins]);
+
   return (
     <StepContainer>
       <h1 className="onboarding-title">{t('onboarding.provider.title')}</h1>
@@ -201,8 +312,39 @@ export function ProviderStep({
         )}
       </div>
 
+      {/* Provider Plugins Discovery Box */}
+      <div className="ob-provider-plugins" data-testid="onboarding-provider-plugins">
+        <div className="ob-provider-plugins-title">{t('onboarding.provider.pluginsTitle')}</div>
+        <div className="ob-provider-plugins-hint">{t('onboarding.provider.pluginsHint')}</div>
+        <div className="ob-provider-plugins-list">
+          {CURATED_PROVIDER_PLUGINS.map((item) => {
+            const installed = installedById.get(item.id);
+            const active = installed?.enabled === true;
+            return (
+              <div key={item.id} className="ob-provider-plugin-row">
+                <span className="ob-provider-plugin-name">{isZh ? item.nameZh : item.name}</span>
+                {active ? (
+                  <span className="ob-provider-plugin-badge">{t('onboarding.provider.pluginInstalled')}</span>
+                ) : installed ? (
+                  <button
+                    type="button"
+                    className="ob-test-btn"
+                    disabled={enablingPluginId === item.id}
+                    onClick={() => handleEnablePlugin(item.id)}
+                  >
+                    {t('onboarding.provider.pluginEnable')}
+                  </button>
+                ) : (
+                  <span className="ob-provider-plugin-badge">{t('onboarding.provider.pluginNotInstalled')}</span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Custom provider fields */}
-      {selectedPreset === '_custom' && (
+      {isCustomPreset && (
         <div className="custom-provider-row">
           <div className="custom-provider-fields">
             <div className="custom-field">
@@ -251,7 +393,7 @@ export function ProviderStep({
             <input
               className="ob-input"
               type={showKey ? 'text' : 'password'}
-              placeholder={t('onboarding.provider.keyPlaceholder')}
+              placeholder={isCustomPreset ? t('onboarding.provider.keyOptionalLocal') : t('onboarding.provider.keyPlaceholder')}
               value={apiKey}
               onChange={e => onApiKeyInput(e.target.value)}
               autoComplete="off"
@@ -280,6 +422,9 @@ export function ProviderStep({
       <div className="onboarding-actions">
         <button className="ob-btn ob-btn-secondary" onClick={() => goToStep(1)}>
           {t('onboarding.provider.back')}
+        </button>
+        <button type="button" className="ob-btn ob-btn-secondary" onClick={onSkip}>
+          {t('onboarding.provider.skip')}
         </button>
         <button
           className="ob-btn ob-btn-primary"

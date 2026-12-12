@@ -34,14 +34,44 @@ describe('ProviderStep', () => {
     vi.unstubAllGlobals();
   });
 
-  it('uses a dropdown with the model settings provider presets and saves the selected provider', async () => {
+  it('exposes universal core presets, merges plugin-registered local runtimes without API key, and saves', async () => {
     const goToStep = vi.fn();
     const onProviderReady = vi.fn();
+    const hanaFetch = vi.fn(async (url: string) => {
+      if (url === '/api/providers/summary') {
+        return {
+          ok: true,
+          json: async () => ({
+            providers: [
+              {
+                id: 'llama-cpp',
+                name: 'llama.cpp (Local)',
+                base_url: 'http://127.0.0.1:8080/v1',
+                api: 'openai-completions',
+                provider_class: 'local-runtime',
+                plugin_id: 'provider-llama-cpp',
+              },
+            ],
+          }),
+        } as unknown as Response;
+      }
+      if (url === '/api/plugins') {
+        return {
+          ok: true,
+          json: async () => ({
+            plugins: [
+              { id: 'provider-llama-cpp', name: 'llama.cpp', enabled: true, capabilities: ['app/provider.provide'] },
+            ],
+          }),
+        } as unknown as Response;
+      }
+      return { ok: false, json: async () => ({}) } as unknown as Response;
+    });
 
     render(
       <ProviderStep
         preview={false}
-        hanaFetch={vi.fn()}
+        hanaFetch={hanaFetch}
         agentId="hana-primary"
         verificationPlan={{ agentConfig: {}, preferenceModels: {}, requiredAgentSecretPaths: [] }}
         goToStep={goToStep}
@@ -50,25 +80,28 @@ describe('ProviderStep', () => {
       />,
     );
 
-    expect(screen.queryByText('OpenRouter')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText('onboarding.provider.pluginInstalled')).toBeInTheDocument();
+    });
 
     fireEvent.click(screen.getByRole('button', { name: 'onboarding.provider.selectPlaceholder' }));
 
-    expect(screen.getByRole('button', { name: 'Kimi Coding Plan' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'OpenRouter' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Xiaomi (MiMo)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'OpenAI' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Anthropic' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Google Gemini' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'llama.cpp (Local)' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Kimi Coding Plan' }));
-    fireEvent.change(screen.getByPlaceholderText('onboarding.provider.keyPlaceholder'), {
-      target: { value: 'sk-test' },
-    });
+    // Select plugin-registered local runtime — no API key required
+    fireEvent.click(screen.getByRole('button', { name: 'llama.cpp (Local)' }));
+    expect(screen.queryByPlaceholderText('onboarding.provider.keyPlaceholder')).not.toBeInTheDocument();
+
     fireEvent.click(screen.getByRole('button', { name: 'onboarding.provider.test' }));
 
     await waitFor(() => {
       expect(mocks.testConnection).toHaveBeenCalledWith(expect.objectContaining({
-        providerUrl: 'https://api.kimi.com/coding/',
-        providerApi: 'anthropic-messages',
-        apiKey: 'sk-test',
+        providerUrl: 'http://127.0.0.1:8080/v1',
+        providerApi: 'openai-completions',
+        apiKey: '',
       }));
     });
 
@@ -80,13 +113,31 @@ describe('ProviderStep', () => {
 
     await waitFor(() => {
       expect(mocks.saveProvider).toHaveBeenCalledWith(expect.objectContaining({
-        providerName: 'kimi-coding',
-        providerUrl: 'https://api.kimi.com/coding/',
-        providerApi: 'anthropic-messages',
-        apiKey: 'sk-test',
+        providerName: 'llama-cpp',
+        providerUrl: 'http://127.0.0.1:8080/v1',
+        providerApi: 'openai-completions',
+        apiKey: '',
       }));
     });
-    expect(onProviderReady).toHaveBeenCalledWith('kimi-coding', 'https://api.kimi.com/coding/', 'anthropic-messages', 'sk-test');
+    expect(onProviderReady).toHaveBeenCalledWith('llama-cpp', 'http://127.0.0.1:8080/v1', 'openai-completions', '');
     expect(goToStep).toHaveBeenCalledWith(3);
+  });
+
+  it('allows skipping provider setup directly to workspace step', () => {
+    const goToStep = vi.fn();
+    render(
+      <ProviderStep
+        preview={false}
+        hanaFetch={vi.fn()}
+        agentId="hana-primary"
+        verificationPlan={{ agentConfig: {}, preferenceModels: {}, requiredAgentSecretPaths: [] }}
+        goToStep={goToStep}
+        showError={vi.fn()}
+        onProviderReady={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.provider.skip' }));
+    expect(goToStep).toHaveBeenCalledWith(4);
   });
 });
