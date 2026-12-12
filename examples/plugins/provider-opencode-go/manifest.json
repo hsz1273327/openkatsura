@@ -1,0 +1,33 @@
+{
+  "manifestVersion": "1.1",
+  "id": "provider-opencode-go",
+  "name": "OpenCode Go Cloud API Provider",
+  "version": "0.1.0",
+  "description": "Official Plugin Protocol 1.1 cloud-api provider for OpenCode Go (https://opencode.ai/zen/go/v1).",
+  "entry": "index.js",
+  "execution": "in-process",
+  "capabilities": [
+    "app/provider.provide"
+  ],
+  "activation": {
+    "mode": "on-startup"
+  },
+  "contributes": {
+    "settings": {
+      "title": {
+        "en": "OpenCode Go Provider",
+        "zh": "OpenCode Go 模型供应商"
+      },
+      "schema": {
+        "type": "object",
+        "properties": {
+          "baseUrl": {
+            "type": "string",
+            "default": "https://opencode.ai/zen/go/v1",
+            "title": "OpenCode Go API Base URL"
+          }
+        }
+      }
+    }
+  }
+}

@@ -19,7 +19,9 @@ describe('provider presets', () => {
     expect(CURATED_PROVIDER_PLUGINS.map((p) => p.id)).toEqual([
       'provider-llama-cpp',
       'provider-deepseek',
+      'provider-deepseek-responses',
       'provider-qwen-token-plan-cn',
+      'provider-opencode-go',
     ]);
   });
 });

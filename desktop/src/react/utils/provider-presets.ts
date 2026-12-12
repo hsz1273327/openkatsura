@@ -46,11 +46,25 @@ export const CURATED_PROVIDER_PLUGINS: CuratedProviderPluginInfo[] = [
     examplePath: 'examples/plugins/provider-deepseek',
   },
   {
+    id: 'provider-deepseek-responses',
+    name: 'DeepSeek (Responses)',
+    nameZh: 'DeepSeek（Responses 接口）',
+    providerClass: 'cloud-api',
+    examplePath: 'examples/plugins/provider-deepseek-responses',
+  },
+  {
     id: 'provider-qwen-token-plan-cn',
     name: 'Qwen Token Plan CN',
     nameZh: '通义千问 Token Plan CN',
     providerClass: 'cloud-api',
     examplePath: 'examples/plugins/provider-qwen-token-plan-cn',
+  },
+  {
+    id: 'provider-opencode-go',
+    name: 'OpenCode Go',
+    nameZh: 'OpenCode Go 官方插件',
+    providerClass: 'cloud-api',
+    examplePath: 'examples/plugins/provider-opencode-go',
   },
 ];
 
