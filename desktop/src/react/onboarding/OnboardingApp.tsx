@@ -13,9 +13,7 @@ import { TutorialStep } from './steps/TutorialStep';
 import {
   appendConnectionAuth,
   buildConnectionUrl,
-  connectDeviceServerConnection,
   createLocalServerConnection,
-  persistServerConnectionSelection,
   type ServerConnection,
 } from '../services/server-connection';
 
@@ -85,15 +83,6 @@ export function OnboardingApp({ preview, skipToTutorial }: OnboardingAppProps) {
     setApiKey(key);
   }, []);
 
-  const connectLanServer = useCallback(async (baseUrl: string, credential: string) => {
-    const connection = await connectDeviceServerConnection({ baseUrl, credential });
-    persistServerConnectionSelection(connection);
-    setServerConnection(connection);
-    if (!preview) {
-      await window.hana.onboardingComplete?.();
-    }
-  }, [preview]);
-
   useEffect(() => {
     (async () => {
       let localeLoaded = false;
@@ -146,7 +135,7 @@ export function OnboardingApp({ preview, skipToTutorial }: OnboardingAppProps) {
         ))}
       </div>
 
-      {activeStep === 0 && <LocaleStep key={`step-0-${stepKey}`} preview={preview} hanaFetch={hanaFetch} agentId={agentId} verificationPlan={verificationPlan} avatarSrc={avatarSrc} initialLocale={locale} goToStep={goToStep} showError={showError} onLocaleChange={onLocaleChange} onConnectLanServer={connectLanServer} />}
+      {activeStep === 0 && <LocaleStep key={`step-0-${stepKey}`} preview={preview} hanaFetch={hanaFetch} agentId={agentId} verificationPlan={verificationPlan} avatarSrc={avatarSrc} initialLocale={locale} goToStep={goToStep} showError={showError} onLocaleChange={onLocaleChange} />}
       {activeStep === 1 && <NameStep key={`step-1-${stepKey}`} preview={preview} hanaFetch={hanaFetch} agentId={agentId} verificationPlan={verificationPlan} goToStep={goToStep} showError={showError} />}
       {activeStep === 2 && <ProviderStep key={`step-2-${stepKey}`} preview={preview} hanaFetch={hanaFetch} agentId={agentId} verificationPlan={verificationPlan} goToStep={goToStep} showError={showError} onProviderReady={onProviderReady} />}
       {activeStep === 3 && <ModelStep key={`step-3-${stepKey}`} preview={preview} hanaFetch={hanaFetch} agentId={agentId} verificationPlan={verificationPlan} providerName={providerName} providerUrl={providerUrl} providerApi={providerApi} apiKey={apiKey} goToStep={goToStep} showError={showError} />}
