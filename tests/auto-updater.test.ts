@@ -129,8 +129,8 @@ describe("auto-updater", () => {
     initWithMockWindow();
     expect(mockAutoUpdater.setFeedURL).toHaveBeenCalledWith({
       provider: "github",
-      owner: "liliMozi",
-      repo: "openhanako",
+      owner: "hsz1273327",
+      repo: "openkatsura",
     });
     expect(mockAutoUpdater.autoDownload).toBe(false);
     expect(mockAutoUpdater.autoInstallOnAppQuit).toBe(false);
@@ -140,8 +140,8 @@ describe("auto-updater", () => {
     const config = mod.resolveUpdateFeedConfig({});
     expect(config.feedURL).toEqual({
       provider: "github",
-      owner: "liliMozi",
-      repo: "openhanako",
+      owner: "hsz1273327",
+      repo: "openkatsura",
     });
     expect(config).not.toHaveProperty("fallbackConfigs");
   });
@@ -150,11 +150,11 @@ describe("auto-updater", () => {
     const config = mod.resolveUpdateFeedConfig({ HANA_UPDATE_SOURCE: source });
     expect(config.feedURL).toEqual({
       provider: "github",
-      owner: "liliMozi",
-      repo: "openhanako",
+      owner: "hsz1273327",
+      repo: "openkatsura",
     });
     expect(mod.buildReleaseDigestUrl("0.425.4", config)).toBe(
-      "https://github.com/liliMozi/openhanako/releases/download/v0.425.4/release-digest.v1.json",
+      "https://github.com/hsz1273327/openkatsura/releases/download/v0.425.4/release-digest.v1.json",
     );
   });
 
@@ -162,8 +162,8 @@ describe("auto-updater", () => {
     const config = mod.resolveUpdateFeedConfig({ HANA_UPDATE_SOURCE: "github" });
     expect(config.feedURL).toEqual({
       provider: "github",
-      owner: "liliMozi",
-      repo: "openhanako",
+      owner: "hsz1273327",
+      repo: "openkatsura",
     });
     expect(config).not.toHaveProperty("fallbackConfigs");
   });
@@ -236,13 +236,13 @@ describe("auto-updater", () => {
     }));
     expect(mockAutoUpdater.setFeedURL).toHaveBeenLastCalledWith({
       provider: "github",
-      owner: "liliMozi",
-      repo: "openhanako",
+      owner: "hsz1273327",
+      repo: "openkatsura",
     });
     expect(mod.getState().updateSource).toEqual({
       provider: "github",
-      owner: "liliMozi",
-      repo: "openhanako",
+      owner: "hsz1273327",
+      repo: "openkatsura",
     });
   });
 
@@ -266,15 +266,15 @@ describe("auto-updater", () => {
     expect(mockAutoUpdater.allowPrerelease).toBe(true);
     expect(mockAutoUpdater.setFeedURL).toHaveBeenLastCalledWith({
       provider: "github",
-      owner: "liliMozi",
-      repo: "openhanako",
+      owner: "hsz1273327",
+      repo: "openkatsura",
     });
     mod.setUpdateChannel("stable");
     expect(mockAutoUpdater.allowPrerelease).toBe(false);
     expect(mockAutoUpdater.setFeedURL).toHaveBeenLastCalledWith({
       provider: "github",
-      owner: "liliMozi",
-      repo: "openhanako",
+      owner: "hsz1273327",
+      repo: "openkatsura",
     });
   });
 
@@ -504,8 +504,8 @@ describe("auto-updater", () => {
     const config = mod.resolveUpdateFeedConfig({});
     expect(config.feedURL).toEqual({
       provider: "github",
-      owner: "liliMozi",
-      repo: "openhanako",
+      owner: "hsz1273327",
+      repo: "openkatsura",
     });
     expect(config.channel).toBe("default");
     expect(config.channelError).toBeNull();
@@ -547,13 +547,12 @@ describe("auto-updater", () => {
     }));
   });
 
-  it("falls back to the baked-in default endpoint when neither env nor override is present", async () => {
+  it("keeps the invite channel unconfigured by default when neither env nor override is present", async () => {
     const home = createTempHome();
     initWithMockWindow({ hanakoHome: home });
 
-    // 2026-08-20 起内置默认端点随版发布：无任何覆盖时通道即视为已配置。
     await expect(ipcHandlers["invite:status"]()).resolves.toEqual(expect.objectContaining({
-      configured: true,
+      configured: false,
       active: false,
       channel: "default",
     }));
