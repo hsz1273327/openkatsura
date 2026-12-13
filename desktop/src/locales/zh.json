@@ -2689,6 +2689,8 @@
       "pluginsHint": "可直接启用已安装的供应商插件，或先点「稍后配置」进入主界面后在「设置 → 插件」中安装。",
       "pluginInstalled": "已启用",
       "pluginEnable": "启用",
+      "pluginInstall": "安装",
+      "pluginInstalling": "安装中...",
       "pluginNotInstalled": "支持插件安装",
       "keyOptionalLocal": "本地服务可留空（如 llama.cpp）",
       "back": "上一步",

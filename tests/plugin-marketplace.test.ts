@@ -64,7 +64,7 @@ describe("PluginMarketplace", () => {
     });
   });
 
-  it("uses the official OH-Plugins marketplace URL by default", async () => {
+  it("uses the official openkatsura-plugins marketplace URL by default", async () => {
     const marketplace = createDefaultPluginMarketplace({
       env: {},
       fetchImpl: async (url) => {

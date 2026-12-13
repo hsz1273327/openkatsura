@@ -2690,6 +2690,8 @@
       "pluginsHint": "インストール済みのプロバイダープラグインをここで有効化するか、「あとで設定」から「設定 → プラグイン」で導入できます。",
       "pluginInstalled": "有効",
       "pluginEnable": "有効化",
+      "pluginInstall": "インストール",
+      "pluginInstalling": "インストール中...",
       "pluginNotInstalled": "プラグイン対応",
       "keyOptionalLocal": "ローカルサーバーでは省略可（例: llama.cpp）",
       "back": "戻る",

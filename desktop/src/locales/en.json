@@ -2689,6 +2689,8 @@
       "pluginsHint": "Enable an installed Provider plugin here, or skip and install plugins in Settings → Plugins.",
       "pluginInstalled": "Active",
       "pluginEnable": "Enable",
+      "pluginInstall": "Install",
+      "pluginInstalling": "Installing...",
       "pluginNotInstalled": "Plugin available",
       "keyOptionalLocal": "Optional for local servers (e.g. llama.cpp)",
       "back": "Back",

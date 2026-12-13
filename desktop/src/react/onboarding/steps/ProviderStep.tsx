@@ -1,5 +1,5 @@
 /**
- * ProviderStep.tsx — Step 2: Provider configuration, plugin discovery, and connection test
+ * ProviderStep.tsx — Step 2: Provider configuration, live marketplace plugin install, and connection test
  */
 
 import { useState, useCallback, useEffect, useMemo } from 'react';
@@ -34,6 +34,15 @@ interface InstalledPluginSummary {
   capabilities?: string[];
 }
 
+interface MarketplacePluginSummary {
+  id: string;
+  name: string;
+  categories?: string[];
+  permissions?: string[];
+  installed?: boolean;
+  canInstall?: boolean;
+}
+
 interface ProviderStepProps {
   preview: boolean;
   hanaFetch: HanaFetch;
@@ -60,10 +69,11 @@ export function ProviderStep({
   const [providerMenuOpen, setProviderMenuOpen] = useState(false);
   const [providerSearch, setProviderSearch] = useState('');
 
-  // ── Dynamic plugin providers & installed provider plugins ──
+  // ── Dynamic plugin providers & marketplace discovery ──
   const [pluginPresets, setPluginPresets] = useState<ProviderPreset[]>([]);
   const [installedPlugins, setInstalledPlugins] = useState<InstalledPluginSummary[]>([]);
-  const [enablingPluginId, setEnablingPluginId] = useState<string | null>(null);
+  const [marketplacePlugins, setMarketplacePlugins] = useState<MarketplacePluginSummary[]>([]);
+  const [busyPluginId, setBusyPluginId] = useState<string | null>(null);
 
   // ── Custom provider fields ──
   const [customName, setCustomName] = useState('');
@@ -73,9 +83,10 @@ export function ProviderStep({
   const refreshPluginProviders = useCallback(async () => {
     if (preview) return;
     try {
-      const [summaryOutcome, pluginsOutcome] = await Promise.allSettled([
+      const [summaryOutcome, pluginsOutcome, marketplaceOutcome] = await Promise.allSettled([
         hanaFetch('/api/providers/summary'),
         hanaFetch('/api/plugins'),
+        hanaFetch('/api/plugins/marketplace'),
       ]);
 
       if (summaryOutcome.status === 'fulfilled' && summaryOutcome.value?.ok) {
@@ -104,9 +115,20 @@ export function ProviderStep({
         const list = Array.isArray(data?.plugins) ? data.plugins : [];
         const providerPlugins: InstalledPluginSummary[] = list.filter((p: InstalledPluginSummary) => {
           const caps = Array.isArray(p?.capabilities) ? p.capabilities : [];
-          return caps.includes('app/provider.provide') || String(p?.id || '').startsWith('provider-');
+          return caps.includes('app/provider.provide') || String(p?.id || '').includes('provider-');
         });
         setInstalledPlugins(providerPlugins);
+      }
+
+      if (marketplaceOutcome.status === 'fulfilled' && marketplaceOutcome.value?.ok) {
+        const data = await marketplaceOutcome.value.json();
+        const list = Array.isArray(data?.plugins) ? data.plugins : [];
+        const providerEntries: MarketplacePluginSummary[] = list.filter((p: MarketplacePluginSummary) => {
+          const cats = Array.isArray(p?.categories) ? p.categories : [];
+          const perms = Array.isArray(p?.permissions) ? p.permissions : [];
+          return cats.includes('provider') || perms.includes('app/provider.provide');
+        });
+        setMarketplacePlugins(providerEntries);
       }
     } catch {
       // Non-fatal in preview or restricted test harnesses
@@ -134,7 +156,7 @@ export function ProviderStep({
 
   const handleEnablePlugin = useCallback(async (pluginId: string) => {
     if (preview) return;
-    setEnablingPluginId(pluginId);
+    setBusyPluginId(pluginId);
     try {
       const res = await hanaFetch(`/api/plugins/${encodeURIComponent(pluginId)}`, {
         method: 'PUT',
@@ -148,7 +170,38 @@ export function ProviderStep({
     } catch (err) {
       showError(describeOnboardingError(err, t('onboarding.error')));
     } finally {
-      setEnablingPluginId(null);
+      setBusyPluginId(null);
+    }
+  }, [preview, hanaFetch, refreshPluginProviders, showError]);
+
+  const handleInstallMarketplacePlugin = useCallback(async (plugin: MarketplacePluginSummary) => {
+    if (preview) return;
+    setBusyPluginId(plugin.id);
+    try {
+      const installRes = await hanaFetch(`/api/plugins/marketplace/${encodeURIComponent(plugin.id)}/install`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      if (!installRes?.ok) {
+        const errBody = await installRes?.json?.().catch(() => null);
+        throw new Error(errBody?.error || t('onboarding.error'));
+      }
+      const perms = Array.isArray(plugin.permissions) && plugin.permissions.length > 0
+        ? plugin.permissions
+        : ['app/provider.provide'];
+      for (const capability of perms) {
+        await hanaFetch(`/api/plugins/${encodeURIComponent(plugin.id)}/permissions`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ capability, decision: 'allow' }),
+        });
+      }
+      await refreshPluginProviders();
+    } catch (err) {
+      showError(describeOnboardingError(err, t('onboarding.error')));
+    } finally {
+      setBusyPluginId(null);
     }
   }, [preview, hanaFetch, refreshPluginProviders, showError]);
 
@@ -210,8 +263,6 @@ export function ProviderStep({
   }, []);
 
   // ── Button states ──
-  // Local runtime plugins (e.g. llama.cpp) and custom OpenAI-compatible endpoints
-  // do not force an API key, so users can test/save local servers directly.
   const isCustomPreset = selectedPreset === '_custom';
   const hasKey = !!apiKey || isLocalProvider || isCustomPreset;
   const hasProvider = !!providerName;
@@ -257,7 +308,7 @@ export function ProviderStep({
     }
   }, [preview, connectionTested, hanaFetch, agentId, providerName, providerUrl, apiKey, providerApi, verificationPlan, goToStep, showError, onProviderReady]);
 
-  // ── Skip provider setup (enter app & install plugins in Settings → Plugins) ──
+  // ── Skip provider setup ──
   const onSkip = useCallback(() => {
     goToStep(4);
   }, [goToStep]);
@@ -312,34 +363,68 @@ export function ProviderStep({
         )}
       </div>
 
-      {/* Provider Plugins Discovery Box */}
+      {/* Provider Plugins Discovery & One-Click Marketplace Install */}
       <div className="ob-provider-plugins" data-testid="onboarding-provider-plugins">
         <div className="ob-provider-plugins-title">{t('onboarding.provider.pluginsTitle')}</div>
         <div className="ob-provider-plugins-hint">{t('onboarding.provider.pluginsHint')}</div>
         <div className="ob-provider-plugins-list">
-          {CURATED_PROVIDER_PLUGINS.map((item) => {
-            const installed = installedById.get(item.id);
-            const active = installed?.enabled === true;
-            return (
-              <div key={item.id} className="ob-provider-plugin-row">
-                <span className="ob-provider-plugin-name">{isZh ? item.nameZh : item.name}</span>
-                {active ? (
-                  <span className="ob-provider-plugin-badge">{t('onboarding.provider.pluginInstalled')}</span>
-                ) : installed ? (
-                  <button
-                    type="button"
-                    className="ob-test-btn"
-                    disabled={enablingPluginId === item.id}
-                    onClick={() => handleEnablePlugin(item.id)}
-                  >
-                    {t('onboarding.provider.pluginEnable')}
-                  </button>
-                ) : (
-                  <span className="ob-provider-plugin-badge">{t('onboarding.provider.pluginNotInstalled')}</span>
-                )}
-              </div>
-            );
-          })}
+          {marketplacePlugins.length > 0 ? (
+            marketplacePlugins.map((mp) => {
+              const installed = installedById.get(mp.id);
+              const active = installed?.enabled === true;
+              const isBusy = busyPluginId === mp.id;
+              return (
+                <div key={mp.id} className="ob-provider-plugin-row">
+                  <span className="ob-provider-plugin-name">{mp.name}</span>
+                  {active ? (
+                    <span className="ob-provider-plugin-badge">{t('onboarding.provider.pluginInstalled')}</span>
+                  ) : installed ? (
+                    <button
+                      type="button"
+                      className="ob-test-btn"
+                      disabled={isBusy}
+                      onClick={() => handleEnablePlugin(mp.id)}
+                    >
+                      {t('onboarding.provider.pluginEnable')}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="ob-test-btn"
+                      disabled={isBusy || mp.canInstall === false}
+                      onClick={() => handleInstallMarketplacePlugin(mp)}
+                    >
+                      {isBusy ? t('onboarding.provider.pluginInstalling') : t('onboarding.provider.pluginInstall')}
+                    </button>
+                  )}
+                </div>
+              );
+            })
+          ) : (
+            CURATED_PROVIDER_PLUGINS.map((item) => {
+              const installed = installedById.get(item.id);
+              const active = installed?.enabled === true;
+              return (
+                <div key={item.id} className="ob-provider-plugin-row">
+                  <span className="ob-provider-plugin-name">{isZh ? item.nameZh : item.name}</span>
+                  {active ? (
+                    <span className="ob-provider-plugin-badge">{t('onboarding.provider.pluginInstalled')}</span>
+                  ) : installed ? (
+                    <button
+                      type="button"
+                      className="ob-test-btn"
+                      disabled={busyPluginId === item.id}
+                      onClick={() => handleEnablePlugin(item.id)}
+                    >
+                      {t('onboarding.provider.pluginEnable')}
+                    </button>
+                  ) : (
+                    <span className="ob-provider-plugin-badge">{t('onboarding.provider.pluginNotInstalled')}</span>
+                  )}
+                </div>
+              );
+            })
+          )}
         </div>
       </div>
 

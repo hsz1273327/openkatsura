@@ -2690,6 +2690,8 @@
       "pluginsHint": "可直接啟用已安裝的供應商外掛，或先點「稍後設定」進入主介面後於「設定 → 外掛」安裝。",
       "pluginInstalled": "已啟用",
       "pluginEnable": "啟用",
+      "pluginInstall": "安裝",
+      "pluginInstalling": "安裝中...",
       "pluginNotInstalled": "支援外掛安裝",
       "keyOptionalLocal": "本地服務可留空（如 llama.cpp）",
       "back": "上一步",

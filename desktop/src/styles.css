@@ -3247,9 +3247,15 @@ html[data-platform="linux"] .onboarding {
 /* ── Buttons ── */
 .onboarding-actions {
     display: flex;
+    justify-content: center;
     gap: var(--space-12);
+    width: 100%;
     margin-top: auto;
-    padding-top: var(--space-16);
+    padding: var(--space-12) 0 var(--space-4);
+    background: var(--bg);
+    position: sticky;
+    bottom: 0;
+    flex-shrink: 0;
 }
 
 .ob-remote-connect {
@@ -3440,6 +3446,8 @@ html[data-platform="linux"] .onboarding {
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
+    max-height: 112px;
+    overflow-y: auto;
 }
 .ob-provider-plugin-row {
     display: flex;

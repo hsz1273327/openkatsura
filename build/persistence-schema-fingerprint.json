@@ -677,7 +677,7 @@
     ],
     "version": 3
   },
-  "payloadFingerprint": "sha256:ad2765ac6e609afdba405f07faa141758e2240e7be0e49cb213aa25bd4b07683",
+  "payloadFingerprint": "sha256:62e0bb4501651c0c7cece1dd205f7249a0db956408e91466cd5355411b6f4651",
   "registry": [
     {
       "affectedByEpochMigration": true,
@@ -3167,8 +3167,8 @@
   ],
   "review": {
     "classification": "compatible",
-    "compatibilityReason": "Add git-worktree-state store for ephemeral per-task git worktree working directories",
-    "payloadFingerprint": "sha256:ad2765ac6e609afdba405f07faa141758e2240e7be0e49cb213aa25bd4b07683"
+    "compatibilityReason": "Switch auto-updater, OTA channel, and plugin marketplace URLs from upstream openhanako to openkatsura",
+    "payloadFingerprint": "sha256:62e0bb4501651c0c7cece1dd205f7249a0db956408e91466cd5355411b6f4651"
   },
   "schemas": [
     {
@@ -3351,7 +3351,7 @@
       "contract": "update channel record version, device identifier, activation flag, update feed address, activation time, and held invite codes",
       "kind": "runtime-contract",
       "module": "desktop/auto-updater.cjs",
-      "sourceHash": "sha256:5316a178068e2932604d7c83faaeb598b8368019221e7f9ef4a3640bcb4f6930",
+      "sourceHash": "sha256:a06e518aec07581ead8e5c85ea90f72695d8f84851620d4191be476fe60c8b04",
       "storeId": "desktop-update-channel"
     },
     {
