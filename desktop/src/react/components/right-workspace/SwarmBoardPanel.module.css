@@ -1,0 +1,376 @@
+.panel {
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+    padding: var(--space-8) var(--space-10) calc(var(--right-workspace-jian-reserved, 48px) + var(--space-6));
+    overflow: hidden;
+    font-size: var(--fs-caption);
+    color: var(--text-primary);
+}
+
+.toolbar {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: var(--space-6);
+}
+
+.select {
+    flex: 1;
+    min-width: 0;
+    height: 28px;
+    padding: 0 var(--space-8);
+    border-radius: var(--radius-input);
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: var(--fs-caption);
+}
+
+.iconBtn {
+    flex: 0 0 auto;
+    height: 28px;
+    padding: 0 var(--space-8);
+    border-radius: var(--radius-input);
+    border: 1px solid var(--border);
+    background: var(--bg-subtle);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: var(--fs-hint);
+    cursor: pointer;
+    transition: background var(--duration-fast) var(--ease-out);
+}
+
+.iconBtn:hover:not(:disabled) {
+    background: var(--overlay-subtle);
+}
+
+.iconBtn:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.goalCard {
+    flex: 0 0 auto;
+    padding: var(--space-8) var(--space-10);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--overlay-light);
+    background: var(--bg-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+.goalTitle {
+    font-weight: 600;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.goalMeta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-8);
+    font-size: var(--fs-hint);
+    color: var(--text-muted);
+}
+
+.scrollArea {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-10);
+    padding-right: var(--space-2);
+}
+
+.section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+}
+
+.sectionHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: var(--fs-hint);
+    font-weight: 600;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.rosterList {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+}
+
+.workerCard {
+    padding: var(--space-6) var(--space-8);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--overlay-light);
+    background: var(--bg-card);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+.workerTop {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-6);
+}
+
+.workerIdentity {
+    display: flex;
+    align-items: center;
+    gap: var(--space-6);
+    min-width: 0;
+}
+
+.workerMentionBtn {
+    border: none;
+    background: transparent;
+    padding: 0;
+    color: var(--accent);
+    font-family: inherit;
+    font-size: var(--fs-caption);
+    font-weight: 600;
+    cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.workerMentionBtn:hover {
+    text-decoration: underline;
+}
+
+.stateBadge {
+    flex: 0 0 auto;
+    padding: var(--space-2) var(--space-6);
+    border-radius: var(--radius-lg);
+    font-size: var(--fs-micro);
+    font-weight: 500;
+    background: var(--overlay-subtle);
+    color: var(--text-muted);
+}
+
+.stateWorking {
+    background: var(--accent-soft, var(--overlay-light));
+    color: var(--accent);
+}
+
+.stateWaiting {
+    background: var(--overlay-subtle);
+    color: var(--text-secondary, var(--text-muted));
+}
+
+.stateStopped {
+    background: var(--overlay-subtle);
+    color: var(--text-muted);
+}
+
+.stateKilled {
+    background: var(--overlay-subtle);
+    color: var(--text-muted);
+    text-decoration: line-through;
+}
+
+.workerMeta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-6);
+    font-size: var(--fs-hint);
+    color: var(--text-muted);
+}
+
+.workerActions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+}
+
+.actionBtn {
+    padding: var(--space-2) var(--space-6);
+    border-radius: var(--radius-xs);
+    border: 1px solid var(--border);
+    background: var(--bg-subtle);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: var(--fs-micro);
+    cursor: pointer;
+}
+
+.actionBtn:hover:not(:disabled) {
+    background: var(--overlay-subtle);
+}
+
+.actionBtnDanger {
+    color: var(--danger, var(--error, var(--text-primary)));
+}
+
+.boardList {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+}
+
+.messageCard {
+    padding: var(--space-6) var(--space-8);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--overlay-light);
+    background: var(--bg-card);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+.messageIntervention {
+    border-color: var(--accent);
+    background: var(--bg-subtle);
+}
+
+.messageHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-6);
+    font-size: var(--fs-hint);
+    color: var(--text-muted);
+}
+
+.messageAuthor {
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.kindTag {
+    padding: 0 var(--space-4);
+    border-radius: var(--radius-xs);
+    background: var(--overlay-subtle);
+    font-size: var(--fs-micro);
+    color: var(--text-muted);
+}
+
+.messageBody {
+    white-space: pre-wrap;
+    word-break: break-word;
+    line-height: 1.45;
+    color: var(--text-primary);
+}
+
+.mention {
+    display: inline-block;
+    padding: 0 var(--space-4);
+    border-radius: var(--radius-xs);
+    background: var(--accent-soft, var(--overlay-subtle));
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.artifactList {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+.artifactItem {
+    padding: var(--space-6) var(--space-8);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--overlay-light);
+    background: var(--bg-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.artifactTitle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-6);
+    font-size: var(--fs-caption);
+    font-weight: 500;
+}
+
+.artifactPath {
+    font-size: var(--fs-hint);
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.composer {
+    flex: 0 0 auto;
+    display: flex;
+    gap: var(--space-6);
+    align-items: flex-end;
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--overlay-light);
+}
+
+.composerInput {
+    flex: 1;
+    min-width: 0;
+    min-height: 36px;
+    max-height: 96px;
+    padding: var(--space-6) var(--space-8);
+    border-radius: var(--radius-input);
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: var(--fs-caption);
+    resize: vertical;
+}
+
+.sendBtn {
+    flex: 0 0 auto;
+    height: 34px;
+    padding: 0 var(--space-10);
+    border-radius: var(--radius-input);
+    border: none;
+    background: var(--accent);
+    color: var(--text-on-accent, var(--bg-card));
+    font-family: inherit;
+    font-size: var(--fs-caption);
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.sendBtn:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.emptyState {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-8);
+    padding: var(--space-16);
+    text-align: center;
+    color: var(--text-muted);
+}
+
+.errorBanner {
+    flex: 0 0 auto;
+    padding: var(--space-6) var(--space-8);
+    border-radius: var(--radius-sm);
+    background: var(--overlay-subtle);
+    color: var(--danger, var(--error, var(--text-primary)));
+    font-size: var(--fs-hint);
+}

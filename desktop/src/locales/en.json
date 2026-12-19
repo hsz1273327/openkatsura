@@ -2918,7 +2918,37 @@
     "tabs": {
       "label": "Right workspace",
       "sessionFiles": "Conversation Files",
-      "workspace": "Workspace"
+      "workspace": "Workspace",
+      "swarm": "Swarm"
+    },
+    "swarm": {
+      "loading": "Loading Swarm...",
+      "emptyTitle": "No active Swarm yet",
+      "emptyHint": "Start a Swarm from Engineering Mode or via the Coordinator swarm tool.",
+      "selectLabel": "Select Swarm",
+      "refresh": "Refresh",
+      "workersCount": "{count} workers",
+      "turnsCount": "{count} turns",
+      "messagesCount": "{count} posts",
+      "rosterTitle": "Roster",
+      "noWorkers": "No workers spawned yet.",
+      "mentionHint": "Insert @mention into composer",
+      "boardTitle": "Shared Board",
+      "noMessages": "No board messages yet.",
+      "artifactsTitle": "Artifacts Timeline",
+      "noArtifacts": "No artifacts or previews captured yet.",
+      "composerPlaceholder": "Post to the board (use @name or @all)...",
+      "send": "Post",
+      "state": {
+        "working": "Working",
+        "waiting": "Waiting",
+        "stopped": "Stopped",
+        "killed": "Killed"
+      },
+      "actions": {
+        "pause": "Pause",
+        "kill": "Kill"
+      }
     },
     "sessionFiles": {
       "title": "Conversation Files",

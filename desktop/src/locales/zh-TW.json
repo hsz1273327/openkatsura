@@ -2919,7 +2919,37 @@
     "tabs": {
       "label": "右側工作台",
       "sessionFiles": "對話檔案",
-      "workspace": "工作台"
+      "workspace": "工作台",
+      "swarm": "協作組"
+    },
+    "swarm": {
+      "loading": "正在載入 Swarm 協作組...",
+      "emptyTitle": "暫無活躍的 Swarm 協作組",
+      "emptyHint": "在工程模式中透過 Coordinator 的 swarm 工具啟動多子代理協作。",
+      "selectLabel": "選擇 Swarm 協作組",
+      "refresh": "重新整理",
+      "workersCount": "{count} 位成員",
+      "turnsCount": "{count} 輪",
+      "messagesCount": "{count} 則留言",
+      "rosterTitle": "成員名冊",
+      "noWorkers": "尚未派生任何 Worker。",
+      "mentionHint": "點擊插入 @提及 到輸入框",
+      "boardTitle": "共享留言板",
+      "noMessages": "留言板尚無訊息。",
+      "artifactsTitle": "產物與預覽時間線",
+      "noArtifacts": "尚未產生任何產物或截圖。",
+      "composerPlaceholder": "向留言板發言（可用 @成員名 或 @all）...",
+      "send": "發送",
+      "state": {
+        "working": "執行中",
+        "waiting": "待命中",
+        "stopped": "已暫停",
+        "killed": "已終止"
+      },
+      "actions": {
+        "pause": "暫停",
+        "kill": "終止"
+      }
     },
     "sessionFiles": {
       "title": "對話檔案",

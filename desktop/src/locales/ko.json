@@ -2919,7 +2919,37 @@
     "tabs": {
       "label": "오른쪽 작업공간",
       "sessionFiles": "대화 파일",
-      "workspace": "작업공간"
+      "workspace": "작업공간",
+      "swarm": "Swarm"
+    },
+    "swarm": {
+      "loading": "Swarm 불러오는 중...",
+      "emptyTitle": "활성화된 Swarm이 없어요",
+      "emptyHint": "엔지니어링 모드에서 Coordinator의 swarm 도구로 멀티 에이전트 협업을 시작하세요.",
+      "selectLabel": "Swarm 선택",
+      "refresh": "새로고침",
+      "workersCount": "워커 {count}명",
+      "turnsCount": "{count}턴",
+      "messagesCount": "게시글 {count}개",
+      "rosterTitle": "멤버 목록",
+      "noWorkers": "아직 생성된 워커가 없어요.",
+      "mentionHint": "입력창에 @멘션 삽입",
+      "boardTitle": "공유 보드",
+      "noMessages": "보드 메시지가 아직 없어요.",
+      "artifactsTitle": "아티팩트 타임라인",
+      "noArtifacts": "생성된 아티팩트나 미리보기가 아직 없어요.",
+      "composerPlaceholder": "보드에 메시지 작성 (@이름 또는 @all 사용)...",
+      "send": "전송",
+      "state": {
+        "working": "작업 중",
+        "waiting": "대기 중",
+        "stopped": "일시정지",
+        "killed": "종료됨"
+      },
+      "actions": {
+        "pause": "일시정지",
+        "kill": "종료"
+      }
     },
     "sessionFiles": {
       "title": "대화 파일",

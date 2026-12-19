@@ -6,6 +6,7 @@ import { DeskCwdSkillsButton, DeskCwdSkillsPanel } from '../desk/DeskCwdSkills';
 import { JianEditor } from '../desk/DeskEditor';
 import { PluginWidgetView } from '../plugin/PluginWidgetView';
 import { SessionRegistryFilesPanel } from './SessionRegistryFilesPanel';
+import { SwarmBoardPanel } from './SwarmBoardPanel';
 import { SessionTodoCard } from './SessionTodoCard';
 import { WorkflowCard } from './WorkflowCard';
 import { AgentActivityCard } from './AgentActivityCard';
@@ -21,6 +22,7 @@ interface RightWorkspaceTabDef {
 const BASE_TABS: RightWorkspaceTabDef[] = [
   { id: 'session-files', labelKey: 'rightWorkspace.tabs.sessionFiles' },
   { id: 'workspace', labelKey: 'rightWorkspace.tabs.workspace' },
+  { id: 'swarm', labelKey: 'rightWorkspace.tabs.swarm' },
 ];
 
 function Chevron({ open }: { open: boolean }) {
@@ -70,6 +72,7 @@ function JianFloatingToggle() {
 
 function TabContent({ activeTab }: { activeTab: RightWorkspaceTab }) {
   if (activeTab === 'session-files') return <SessionRegistryFilesPanel />;
+  if (activeTab === 'swarm') return <SwarmBoardPanel />;
   return <DeskSection framed={false} showHeader={false} rightWorkspaceLayout />;
 }
 
@@ -119,7 +122,10 @@ export function RightWorkspacePanel({ compact = false }: { compact?: boolean }) 
   const activeTabIndex = Math.max(0, BASE_TABS.findIndex(tab => tab.id === activeTab));
   const tabsStyle = {
     '--right-workspace-active-tab-index': `${activeTabIndex}`,
-    '--right-workspace-tab-slider-offset': activeTabIndex === 0 ? '0px' : 'calc(100% + 2px)',
+    '--right-workspace-tab-count': `${BASE_TABS.length}`,
+    '--right-workspace-tab-slider-offset': activeTabIndex === 0
+      ? '0px'
+      : `calc(${activeTabIndex} * (100% + 2px))`,
   } as CSSProperties;
 
   return (

@@ -159,6 +159,9 @@ export function handleAppEvent(type: string, data: any = {}, options: AppEventOp
       }
       break;
     }
+    case 'swarm:event':
+      useStore.setState(s => ({ swarmRevision: (s.swarmRevision || 0) + 1 }));
+      break;
     case 'skills-changed': {
       useStore.setState((state: any) => ({
         skillCatalogVersion: (Number(state.skillCatalogVersion) || 0) + 1,
