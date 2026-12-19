@@ -81,6 +81,7 @@ const AUTO_REVIEW_TOOLS = new Set([
 const SUBAGENT_BLOCKED_TOOLS = new Set([
   // ① 扇出
   "subagent",          // 防自递归
+  "swarm",             // 防止子代理递归创建 Swarm
   "workflow",          // 间接扇出
   "session",           // 跨 session 扇出（触发别的 session 跑回合）
   // ② 长期记忆（与「subagent 不带长期记忆」原则一致：可读不可写）

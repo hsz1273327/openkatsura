@@ -870,6 +870,11 @@
       "resumeFromRunIdDesc": "runId (taskId) of a previous workflow, used for checkpoint resume: completed agent nodes whose prompt+opts are unchanged return cached results instantly, re-execution starts from the first changed position.",
       "journalResuming": "Resuming from {count} cached entries"
     },
+    "swarm": {
+      "running": "🐝 {name} is coordinating the swarm",
+      "done": "🐝 {name} updated the swarm",
+      "failed": "🐝 Swarm coordination failed"
+    },
     "installSkill": {
       "safetyBlocked": "[Security Policy] Skill safety review failed. Installation blocked.\nReason: {reason}\n\nPlease inform the user that this skill did not pass the safety review and explain the specific reason. The user can disable safety review in settings (not recommended)."
     },

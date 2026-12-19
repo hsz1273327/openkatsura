@@ -44,6 +44,7 @@ import { createLoopControlTool } from "../lib/tools/loop-control-tool.ts";
 import { createStopTaskTool } from "../lib/tools/stop-task-tool.ts";
 import { createCurrentStatusTool } from "../lib/tools/current-status-tool.ts";
 import { createWorkflowTool } from "../lib/tools/workflow-tool.ts";
+import { createSwarmTool } from "../lib/tools/swarm-tool.ts";
 import { createCardGuideTool } from "../lib/tools/card-guide-tool.ts";
 import { createSessionTool } from "../lib/tools/session-tool.ts";
 import { createShowCardTool } from "../lib/tools/show-card-tool.ts";
@@ -136,6 +137,7 @@ export class Agent {
   declare _subagentCloseTool: any;
   declare _subagentReplyTool: any;
   declare _subagentTool: any;
+  declare _swarmTool: any;
   declare _summaryManager: any;
   declare _systemPrompt: any;
   declare _todoTool: any;
@@ -234,6 +236,7 @@ export class Agent {
     this._notifyTool = null;
     this._stopTaskTool = null;
     this._subagentTool = null;
+    this._swarmTool = null;
     this._subagentReplyTool = null;
     this._subagentCloseTool = null;
     this._cardGuideTool = null;
@@ -692,6 +695,16 @@ export class Agent {
     this._subagentTool = createSubagentTool(subagentToolDeps);
     this._subagentReplyTool = createSubagentReplyTool(subagentToolDeps);
     this._subagentCloseTool = createSubagentCloseTool(subagentToolDeps);
+    this._swarmTool = createSwarmTool({
+      getSwarmManager: () => this._cb?.getEngine?.()?.getSwarmManager?.() || null,
+      getSessionIdForPath: (sp) => this._cb?.getEngine?.()?.getSessionIdForPath?.(sp) || null,
+      getCwd: () => this._cb?.getCwd?.() || null,
+      getAgentId: () => this.id,
+      getCoordinatorModel: () => {
+        const sp = this._cb?.getCurrentSessionPath?.();
+        return sp ? this._cb?.getEngine?.()?.getSessionByPath?.(sp)?.model || null : null;
+      },
+    });
 
     // 13. workflow 工具（per-agent 工具开关，默认关；纳入与否由 tools.disabled 决定）
     this._workflowTool = createWorkflowTool({
@@ -960,6 +973,7 @@ export class Agent {
       this._subagentTool,
       this._subagentReplyTool,
       this._subagentCloseTool,
+      this._swarmTool,
       this._workflowTool,
       this._checkDeferredTool,
       this._loopControlTool,

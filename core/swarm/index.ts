@@ -58,3 +58,14 @@ export {
   type SwarmRuntimeEvent,
   type SwarmWorkerRuntimeOptions,
 } from "./worker-runtime.ts";
+
+export {
+  SwarmManager,
+  type CreateOrGetSwarmInput,
+  type SwarmArtifactTimelineEntry,
+  type SwarmManagerOptions,
+  type SwarmSnapshot,
+  type SwarmStreamEvent,
+  type SwarmSummary,
+  type SwitchWorkerModelInput,
+} from "./manager.ts";

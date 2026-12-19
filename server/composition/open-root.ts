@@ -32,6 +32,7 @@ import { createDmRoute } from "../routes/dm.ts";
 import { createFsRoute } from "../routes/fs.ts";
 import { createPreferencesRoute } from "../routes/preferences.ts";
 import { createSubagentRolesRoute } from "../routes/subagent-roles.ts";
+import { createSwarmsRoute } from "../routes/swarms.ts";
 import { createInputDraftsRoute } from "../routes/input-drafts.ts";
 import { createSettingsSnapshotRoute } from "../routes/settings-snapshot.ts";
 import { createExperimentsRoute } from "../routes/experiments.ts";
@@ -97,6 +98,7 @@ export function registerOpenRoutes(app: Hono, ctx: CompositionContext): void {
   app.route("/api", createFsRoute(engine));
   app.route("/api", createPreferencesRoute(engine));
   app.route("/api", createSubagentRolesRoute(engine));
+  app.route("/api", createSwarmsRoute(engine));
   app.route("/api", createInputDraftsRoute(engine));
   app.route("/api", createSettingsSnapshotRoute(engine, {
     bridgeManagerRef,

@@ -58,6 +58,7 @@ import { getFreshCompactNoopReason } from "../lib/fresh-compact/policy.ts";
 import { DeferredResultCoordinator } from "../lib/deferred-result-coordinator.ts";
 import { LoopAlarmService } from "../lib/loop/alarm-service.ts";
 import { LoopController } from "../lib/loop/loop-controller.ts";
+import { SwarmManager } from "./swarm/index.ts";
 import {
   getToolSessionPath,
   normalizeToolRuntimeContext,
@@ -306,6 +307,7 @@ export class HanaEngine {
   declare _workTrackerRegistry: WorkTrackerRegistry;
   declare _workTrackerDispatcher: WorkTrackerDispatcher;
   declare _gitWorktreeService: GitWorktreeService;
+  declare _swarmManager: SwarmManager;
   declare _workTrackerBusCleanup: (() => void) | null;
   declare _localRuntimeScheduler: LocalRuntimeScheduler;
   declare _configCoord: any;
@@ -495,6 +497,26 @@ export class HanaEngine {
       },
     });
     this._localRuntimeScheduler = new LocalRuntimeScheduler();
+    this._swarmManager = new SwarmManager({
+      baseDir: this.hanakoHome,
+      roleRegistry: this._subagentRoleRegistry,
+      backendRegistry: this._subagentBackendRegistry,
+      scheduler: this._anchorQueueScheduler,
+      worktreeService: this._gitWorktreeService,
+      onEvent: (event) => {
+        this.emitEvent?.(
+          {
+            type: "app_event",
+            event: {
+              type: "swarm:event",
+              payload: event,
+              source: "server",
+            },
+          },
+          null,
+        );
+      },
+    });
     this._subagentBackendRegistry.register(
       new BuiltinSubagentExecutionBackend({
         executeIsolated: (prompt, opts) => this.executeIsolated(prompt, opts),
@@ -3031,6 +3053,7 @@ export class HanaEngine {
       this._deferredResultCoordinator = null;
       this._loopAlarm?.dispose?.();
       this._loopController?.dispose?.();
+      await this._swarmManager?.disposeAll?.();
       await this._anchorQueueScheduler?.dispose?.();
       await this._agentMgr.disposeAll(this._sessionCoord);
       await this._sessionCoord.cleanupSession();
@@ -3687,6 +3710,8 @@ export class HanaEngine {
   get workTrackerRegistry() { return this._workTrackerRegistry; }
   get workTrackerDispatcher() { return this._workTrackerDispatcher; }
   get gitWorktreeService() { return this._gitWorktreeService; }
+  get swarmManager() { return this._swarmManager; }
+  getSwarmManager() { return this._swarmManager; }
   getJudgeConfig() { return this._prefs.getJudgeConfig(); }
   setJudgeConfig(config) { return this._prefs.setJudgeConfig(config); }
 
