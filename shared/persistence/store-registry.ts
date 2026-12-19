@@ -1011,6 +1011,33 @@ export const PERSISTENT_STORES: readonly StoreDescriptor[] = Object.freeze([
     ],
   }),
   defineStore({
+    id: "swarm-state",
+    ownerModule: "core/swarm/board.ts",
+    pathPatterns: [
+      "swarms/{swarmId}/board.jsonl",
+      "swarms/{swarmId}/roster.json",
+    ],
+    pathKind: "tree",
+    format: "mixed-directory",
+    schemaSource: directorySource("core/swarm/board.ts", "Swarm append-only JSONL message board and JSON roster state"),
+    openEntry: ["SwarmBoard", "SwarmRoster", "SwarmWakeupRouter"],
+    epochPolicy: "compatible",
+    checkpointPolicy: "Include swarm board logs and roster state snapshots; board.jsonl is append-only.",
+    identityContract: "swarmId is the validated session key; member names are unique lowercase identifiers per swarm.",
+    siteRules: [
+      ...rules(
+        ["core/swarm/board.ts"],
+        "Appends immutable JSONL messages to the SwarmBoard.",
+        ["append-file", "mkdir"],
+      ),
+      ...rules(
+        ["core/swarm/roster.ts"],
+        "Atomically writes SwarmRoster snapshots.",
+        ["write-file", "rename", "mkdir"],
+      ),
+    ],
+  }),
+  defineStore({
     id: "plugin-development-state",
     ownerModule: "core/plugin-dev-service.ts",
     pathPatterns: ["plugins-dev/{pluginId}", "plugin-dev-runs/{runId}.json", "plugin-dev-sources/{sourceId}"],
