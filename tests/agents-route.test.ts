@@ -42,7 +42,7 @@ describe("agents route", () => {
       ]),
       getHomeCwd: vi.fn((agentId) => agentId === "hana"
         ? "/workspace/hana"
-        : "/home/test/Desktop/OH-WorkSpace"),
+        : "/home/test/Desktop/OK-WorkSpace"),
     };
     app.route("/api", createAgentsRoute(engine));
 
@@ -61,7 +61,7 @@ describe("agents route", () => {
           id: "mio",
           name: "Mio",
           homeFolder: null,
-          effectiveHomeFolder: "/home/test/Desktop/OH-WorkSpace",
+          effectiveHomeFolder: "/home/test/Desktop/OK-WorkSpace",
         },
       ],
     });

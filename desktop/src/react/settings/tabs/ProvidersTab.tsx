@@ -32,12 +32,18 @@ export function ProvidersTab() {
 
   const providerIds = Object.keys(providersSummary);
   const configuredProviderIds = providerIds.filter(id => providersSummary[id].is_configured !== false);
-  const setupProviderIds = providerIds.filter(id => providersSummary[id].is_configured === false);
+  // Unconfigured registry entries are only surfaced when backed by an installed provider plugin.
+  // Core universal presets (OpenAI, Anthropic, Google Gemini) come from PROVIDER_PRESETS below.
+  const setupProviderIds = providerIds.filter(id =>
+    providersSummary[id].is_configured === false && !!providersSummary[id].plugin_id
+  );
   const selected = selectedProviderId;
 
   // 分组：OAuth / Coding Plan / Local Runtime / Cloud API
   const isLocalRuntime = (id: string) => providersSummary[id]?.provider_class === 'local-runtime';
-  const oauthProviders = configuredProviderIds.filter(id => providersSummary[id].supports_oauth);
+  const oauthProviders = configuredProviderIds.filter(id =>
+    providersSummary[id].supports_oauth && (providersSummary[id].logged_in === true || !!providersSummary[id].plugin_id)
+  );
   const localRuntimeProviders = configuredProviderIds.filter(id => !providersSummary[id].supports_oauth && isLocalRuntime(id));
   const codingPlanProviders = configuredProviderIds.filter(id => !providersSummary[id].supports_oauth && !isLocalRuntime(id) && providersSummary[id].is_coding_plan);
   const registeredApiKey = configuredProviderIds.filter(id => !providersSummary[id].supports_oauth && !isLocalRuntime(id) && !providersSummary[id].is_coding_plan);

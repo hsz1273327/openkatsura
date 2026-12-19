@@ -14,9 +14,9 @@ describe("default workspace contract", () => {
   it("places the default workspace under the user's Desktop", () => {
     const homeDir = path.join(os.tmpdir(), "hana-default-workspace-home");
 
-    expect(DEFAULT_WORKSPACE_DIRNAME).toBe("OH-WorkSpace");
+    expect(DEFAULT_WORKSPACE_DIRNAME).toBe("OK-WorkSpace");
     expect(resolveDefaultWorkspacePath(homeDir)).toBe(
-      path.join(homeDir, "Desktop", "OH-WorkSpace"),
+      path.join(homeDir, "Desktop", "OK-WorkSpace"),
     );
   });
 
@@ -26,7 +26,7 @@ describe("default workspace contract", () => {
 
   it("identifies the default workspace path without creating it", () => {
     const homeDir = path.join(os.tmpdir(), "hana-default-workspace-identify");
-    const defaultPath = path.join(homeDir, "Desktop", "OH-WorkSpace");
+    const defaultPath = path.join(homeDir, "Desktop", "OK-WorkSpace");
 
     expect(isDefaultWorkspacePath(defaultPath, homeDir)).toBe(true);
     expect(isDefaultWorkspacePath(path.join(homeDir, "custom-work"), homeDir)).toBe(false);
@@ -41,7 +41,7 @@ describe("default workspace contract", () => {
       const coordinator = new ConfigCoordinator({
         getAgentById: () => ({ config: { desk: {} } }),
       });
-      const expected = path.join(tmpHome, "Desktop", "OH-WorkSpace");
+      const expected = path.join(tmpHome, "Desktop", "OK-WorkSpace");
 
       expect(coordinator.getHomeFolder("hana")).toBe(expected);
       expect(fs.existsSync(expected)).toBe(false);

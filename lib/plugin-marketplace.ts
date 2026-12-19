@@ -7,7 +7,7 @@ import {
 } from "./plugin-versioning.ts";
 
 const DEFAULT_EMPTY_MARKETPLACE = Object.freeze({ schemaVersion: 1, plugins: [] });
-export const DEFAULT_OFFICIAL_PLUGIN_MARKETPLACE_URL = "https://raw.githubusercontent.com/liliMozi/OH-Plugins/main/marketplace.json";
+export const DEFAULT_OFFICIAL_PLUGIN_MARKETPLACE_URL = "https://raw.githubusercontent.com/hsz1273327/openkatsura-plugins/main/marketplace.json";
 
 export class PluginMarketplace {
   declare indexPath: string;

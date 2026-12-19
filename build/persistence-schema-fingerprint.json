@@ -677,7 +677,7 @@
     ],
     "version": 3
   },
-  "payloadFingerprint": "sha256:ad2765ac6e609afdba405f07faa141758e2240e7be0e49cb213aa25bd4b07683",
+  "payloadFingerprint": "sha256:74d8e3a0126e8bf210de2de0297b1f5d9bc05cc0ceeed62ff33f5f7ab8efa238",
   "registry": [
     {
       "affectedByEpochMigration": true,
@@ -3167,8 +3167,8 @@
   ],
   "review": {
     "classification": "compatible",
-    "compatibilityReason": "Add git-worktree-state store for ephemeral per-task git worktree working directories",
-    "payloadFingerprint": "sha256:ad2765ac6e609afdba405f07faa141758e2240e7be0e49cb213aa25bd4b07683"
+    "compatibilityReason": "Support plain-object plugin lifecycle exports, pre-grant declared capabilities during marketplace install, and enable runtime key override for keyless local-runtime providers",
+    "payloadFingerprint": "sha256:74d8e3a0126e8bf210de2de0297b1f5d9bc05cc0ceeed62ff33f5f7ab8efa238"
   },
   "schemas": [
     {
@@ -3351,7 +3351,7 @@
       "contract": "update channel record version, device identifier, activation flag, update feed address, activation time, and held invite codes",
       "kind": "runtime-contract",
       "module": "desktop/auto-updater.cjs",
-      "sourceHash": "sha256:5316a178068e2932604d7c83faaeb598b8368019221e7f9ef4a3640bcb4f6930",
+      "sourceHash": "sha256:a06e518aec07581ead8e5c85ea90f72695d8f84851620d4191be476fe60c8b04",
       "storeId": "desktop-update-channel"
     },
     {
@@ -3435,7 +3435,7 @@
       "contract": "installed manifest, install receipt, backup, and source-package directory protocols",
       "kind": "directory-contract",
       "module": "core/plugin-manager.ts",
-      "sourceHash": "sha256:223ddb38303aa9455e813bd5daeaf7cb92ac2df78d0aa30fe829439695bd00cf",
+      "sourceHash": "sha256:cf55985e9ff54ecd46ef8043d0069b8d4aa6fe2c76c1289f58d11ea4f19544e9",
       "storeId": "installed-plugins"
     },
     {
@@ -3498,7 +3498,7 @@
       "contract": "verified plugin release ZIP naming by pluginId/version and expected sha256",
       "kind": "directory-contract",
       "module": "server/routes/plugins.ts",
-      "sourceHash": "sha256:5372873f8d38ff76f2d34eefc7112fcec7395009c7e0fbda3a0784638da28268",
+      "sourceHash": "sha256:79c63b18db2f6c15e25702d1d6de2722bfeb636856023278f77d83609460856e",
       "storeId": "plugin-download-cache"
     },
     {

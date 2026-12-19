@@ -2690,6 +2690,8 @@
       "pluginsHint": "可直接啟用已安裝的供應商外掛，或先點「稍後設定」進入主介面後於「設定 → 外掛」安裝。",
       "pluginInstalled": "已啟用",
       "pluginEnable": "啟用",
+      "pluginInstall": "安裝",
+      "pluginInstalling": "安裝中...",
       "pluginNotInstalled": "支援外掛安裝",
       "keyOptionalLocal": "本地服務可留空（如 llama.cpp）",
       "back": "上一步",
@@ -2735,7 +2737,7 @@
     },
     "workspace": {
       "title": "建立工作台",
-      "subtitle": "我會把預設工作台放在桌面上的 OH-WorkSpace。\n你也可以選擇一個已有資料夾。",
+      "subtitle": "我會把預設工作台放在桌面上的 OK-WorkSpace。\n你也可以選擇一個已有資料夾。",
       "defaultLabel": "預設工作台",
       "customLabel": "自選工作台",
       "defaultHint": "如果不選擇其他資料夾，將自動建立這個目錄。\n巡檢預設關閉，之後可在設定中開啟。",

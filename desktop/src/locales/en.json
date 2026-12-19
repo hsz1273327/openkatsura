@@ -2689,6 +2689,8 @@
       "pluginsHint": "Enable an installed Provider plugin here, or skip and install plugins in Settings → Plugins.",
       "pluginInstalled": "Active",
       "pluginEnable": "Enable",
+      "pluginInstall": "Install",
+      "pluginInstalling": "Installing...",
       "pluginNotInstalled": "Plugin available",
       "keyOptionalLocal": "Optional for local servers (e.g. llama.cpp)",
       "back": "Back",
@@ -2734,7 +2736,7 @@
     },
     "workspace": {
       "title": "Create a Workspace",
-      "subtitle": "The default workspace will be OH-WorkSpace on your Desktop.\nYou can choose another existing folder.",
+      "subtitle": "The default workspace will be OK-WorkSpace on your Desktop.\nYou can choose another existing folder.",
       "defaultLabel": "Default workspace",
       "customLabel": "Chosen workspace",
       "defaultHint": "If you do not choose another folder, this directory will be created automatically.\nPatrol is off by default and can be enabled later in settings.",

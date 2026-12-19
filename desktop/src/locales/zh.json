@@ -2689,6 +2689,8 @@
       "pluginsHint": "可直接启用已安装的供应商插件，或先点「稍后配置」进入主界面后在「设置 → 插件」中安装。",
       "pluginInstalled": "已启用",
       "pluginEnable": "启用",
+      "pluginInstall": "安装",
+      "pluginInstalling": "安装中...",
       "pluginNotInstalled": "支持插件安装",
       "keyOptionalLocal": "本地服务可留空（如 llama.cpp）",
       "back": "上一步",
@@ -2734,7 +2736,7 @@
     },
     "workspace": {
       "title": "创建工作台",
-      "subtitle": "我会把默认工作台放在桌面上的 OH-WorkSpace。\n你也可以选择一个已有文件夹。",
+      "subtitle": "我会把默认工作台放在桌面上的 OK-WorkSpace。\n你也可以选择一个已有文件夹。",
       "defaultLabel": "默认工作台",
       "customLabel": "自选工作台",
       "defaultHint": "如果不选择其他文件夹，将自动创建这个目录。\n巡检默认关闭，之后可在设置中开启。",

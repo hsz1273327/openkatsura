@@ -314,7 +314,7 @@ describe('WelcomeScreen workspace picker', () => {
           yuan: 'hanako',
           isPrimary: false,
           homeFolder: null,
-          effectiveHomeFolder: '/home/test/Desktop/OH-WorkSpace',
+          effectiveHomeFolder: '/home/test/Desktop/OK-WorkSpace',
         },
       ],
       currentAgentId: 'hana',
@@ -328,7 +328,7 @@ describe('WelcomeScreen workspace picker', () => {
     fireEvent.click(screen.getByRole('button', { name: /Mio/ }));
 
     expect(useStore.getState().selectedAgentId).toBe('mio');
-    expect(useStore.getState().selectedFolder).toBe('/home/test/Desktop/OH-WorkSpace');
+    expect(useStore.getState().selectedFolder).toBe('/home/test/Desktop/OK-WorkSpace');
   });
 
   it('does not reload the visible workspace when two agents resolve to the same folder', async () => {
@@ -339,23 +339,23 @@ describe('WelcomeScreen workspace picker', () => {
           name: 'Hanako',
           yuan: 'hanako',
           isPrimary: true,
-          homeFolder: '/home/test/Desktop/OH-WorkSpace',
-          effectiveHomeFolder: '/home/test/Desktop/OH-WorkSpace',
+          homeFolder: '/home/test/Desktop/OK-WorkSpace',
+          effectiveHomeFolder: '/home/test/Desktop/OK-WorkSpace',
         },
         {
           id: 'mio',
           name: 'Mio',
           yuan: 'hanako',
           isPrimary: false,
-          homeFolder: '/home/test/Desktop/OH-WorkSpace',
-          effectiveHomeFolder: '/home/test/Desktop/OH-WorkSpace',
+          homeFolder: '/home/test/Desktop/OK-WorkSpace',
+          effectiveHomeFolder: '/home/test/Desktop/OK-WorkSpace',
         },
       ],
       currentAgentId: 'hana',
       selectedAgentId: null,
-      selectedFolder: '/home/test/Desktop/OH-WorkSpace',
-      deskBasePath: '/home/test/Desktop/OH-WorkSpace',
-      homeFolder: '/home/test/Desktop/OH-WorkSpace',
+      selectedFolder: '/home/test/Desktop/OK-WorkSpace',
+      deskBasePath: '/home/test/Desktop/OK-WorkSpace',
+      homeFolder: '/home/test/Desktop/OK-WorkSpace',
     } as never);
     const deskActions = await import('../../stores/desk-actions');
     const activateSpy = vi.spyOn(deskActions, 'activateWorkspaceDesk');
@@ -365,7 +365,7 @@ describe('WelcomeScreen workspace picker', () => {
     fireEvent.click(screen.getByRole('button', { name: /Mio/ }));
 
     expect(useStore.getState().selectedAgentId).toBe('mio');
-    expect(useStore.getState().selectedFolder).toBe('/home/test/Desktop/OH-WorkSpace');
+    expect(useStore.getState().selectedFolder).toBe('/home/test/Desktop/OK-WorkSpace');
     expect(activateSpy).not.toHaveBeenCalled();
   });
 });

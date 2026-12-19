@@ -342,10 +342,16 @@ export class ModelManager {
       const provider = projection.providers?.[plan.sourceProviderId] || {};
       const runtimeProviderId = plan.runtimeProviderId || plan.sourceProviderId;
       const cleanupIds = new Set([runtimeProviderId, plan.sourceProviderId]);
-      if (plan.credentialSource === "provider-catalog"
-        && typeof provider.api_key === "string"
-        && provider.api_key.length > 0) {
-        await target.setRuntimeApiKey(runtimeProviderId, provider.api_key);
+      const baseUrl = typeof provider.base_url === "string" ? provider.base_url.trim() : "";
+      const allowsMissingApiKey = !!baseUrl
+        && (this.providerRegistry?.allowsMissingApiKey?.(plan.sourceProviderId, baseUrl)
+          ?? isLocalBaseUrl(baseUrl));
+      const effectiveRuntimeKey = typeof provider.api_key === "string" && provider.api_key.length > 0
+        ? provider.api_key
+        : (allowsMissingApiKey ? "local" : "");
+      if ((plan.credentialSource === "provider-catalog" || plan.credentialSource === "none")
+        && effectiveRuntimeKey.length > 0) {
+        await target.setRuntimeApiKey(runtimeProviderId, effectiveRuntimeKey);
         for (const providerId of cleanupIds) {
           if (providerId !== runtimeProviderId) await target.removeRuntimeApiKey?.(providerId);
         }

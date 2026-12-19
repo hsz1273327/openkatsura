@@ -140,4 +140,80 @@ describe('ProviderStep', () => {
     fireEvent.click(screen.getByRole('button', { name: 'onboarding.provider.skip' }));
     expect(goToStep).toHaveBeenCalledWith(4);
   });
+
+  it('installs a provider plugin from marketplace and grants its capabilities in one click', async () => {
+    const calls: Array<{ url: string; method?: string; body?: unknown }> = [];
+    const hanaFetch = vi.fn(async (url: string, init?: RequestInit) => {
+      const parsedBody = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
+      calls.push({ url, method: init?.method, body: parsedBody });
+      if (url === '/api/providers/summary') {
+        return { ok: true, json: async () => ({ providers: [] }) } as unknown as Response;
+      }
+      if (url === '/api/plugins') {
+        return { ok: true, json: async () => ({ plugins: [] }) } as unknown as Response;
+      }
+      if (url === '/api/plugins/marketplace') {
+        return {
+          ok: true,
+          json: async () => ({
+            plugins: [
+              {
+                id: 'katsura-provider-llama-cpp',
+                name: 'llama.cpp (GGUF Local Runtime)',
+                categories: ['provider', 'local-runtime'],
+                permissions: ['app/provider.provide', 'app/network.fetch'],
+                installed: false,
+                canInstall: true,
+              },
+              {
+                id: 'bridge-qq',
+                name: 'QQ Bot Bridge',
+                categories: ['bridge', 'im'],
+                permissions: ['app/bridge.provide'],
+                installed: false,
+                canInstall: true,
+              },
+            ],
+          }),
+        } as unknown as Response;
+      }
+      if (url === '/api/plugins/marketplace/katsura-provider-llama-cpp/install' && init?.method === 'POST') {
+        return { ok: true, json: async () => ({ id: 'katsura-provider-llama-cpp' }) } as unknown as Response;
+      }
+      if (url === '/api/plugins/katsura-provider-llama-cpp/permissions' && init?.method === 'PUT') {
+        return { ok: true, json: async () => ({ ok: true }) } as unknown as Response;
+      }
+      return { ok: false, json: async () => ({}) } as unknown as Response;
+    });
+
+    render(
+      <ProviderStep
+        preview={false}
+        hanaFetch={hanaFetch}
+        agentId="hana-primary"
+        verificationPlan={{ agentConfig: {}, preferenceModels: {}, requiredAgentSecretPaths: [] }}
+        goToStep={vi.fn()}
+        showError={vi.fn()}
+        onProviderReady={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('llama.cpp (GGUF Local Runtime)')).toBeInTheDocument();
+    });
+    // Non-provider marketplace plugins (like bridge-qq) must be filtered out
+    expect(screen.queryByText('QQ Bot Bridge')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.provider.pluginInstall' }));
+
+    await waitFor(() => {
+      expect(calls).toContainEqual({
+        url: '/api/plugins/marketplace/katsura-provider-llama-cpp/install',
+        method: 'POST',
+        body: {
+          grantedCapabilities: ['app/provider.provide', 'app/network.fetch'],
+        },
+      });
+    });
+  });
 });
