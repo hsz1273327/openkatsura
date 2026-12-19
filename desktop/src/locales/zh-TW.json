@@ -851,6 +851,11 @@
       "resumeFromRunIdDesc": "前次 workflow 的 runId（taskId），用于断点续跑：已完成且 prompt+opts 未变的 agent 节点瞬间返回缓存结果，首个变化位置起重新执行。",
       "journalResuming": "从 {count} 条缓存恢复"
     },
+    "swarm": {
+      "running": "🐝 {name} 正在協調 Swarm 協作組",
+      "done": "🐝 {name} 已更新 Swarm 協作組",
+      "failed": "🐝 Swarm 協調失敗"
+    },
     "_fallback": {
       "running": "🔧 {name} 正在忙碌中…",
       "done": "🔧 {name} 忙完了",

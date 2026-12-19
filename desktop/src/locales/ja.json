@@ -851,6 +851,11 @@
       "resumeFromRunIdDesc": "以前のワークフローの runId（taskId）。チェックポイントからの再開に使用します: prompt+opts が変更されていない完了済み Agent ノードはキャッシュ結果を即座に返し、再実行は最初に変更された位置から始まります。",
       "journalResuming": "{count} 件のキャッシュエントリから再開中"
     },
+    "swarm": {
+      "running": "🐝 {name} が Swarm を調整中",
+      "done": "🐝 {name} が Swarm を更新した",
+      "failed": "🐝 Swarm の調整に失敗した"
+    },
     "_fallback": {
       "running": "🔧 {name} は作業中…",
       "done": "🔧 {name} 終わった",

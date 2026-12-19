@@ -52,7 +52,7 @@ export const BUILTIN_TOOL_NAMES: ReadonlySet<string> = new Set([
   'search_memory', 'pin_memory', 'unpin_memory', 'recall_experience', 'record_experience',
   'web_search', 'web_fetch', 'todo_write', 'automation', 'stage_files', 'file', 'channel',
   'browser', 'computer', 'install_skill', 'notify', 'stop_task', 'update_settings',
-  'session_folders', 'subagent', 'subagent_reply', 'subagent_close', 'workflow',
+  'session_folders', 'subagent', 'subagent_reply', 'subagent_close', 'swarm', 'workflow',
   'check_pending_tasks', 'loop_control', 'current_status', 'session',
   'hana_card_guide', 'show_card',
   'channel_read_context', 'channel_reply', 'channel_pass',
