@@ -191,4 +191,5 @@ Issue 只描述问题或需求，不接受代码实现（修复建议、补丁�
 - [插件化无头 CLI 执行后端指南（agy / 外部 pi / opencode 与插件开发样例）](docs/HEADLESS_CLI_BACKENDS.md)
 - [类型化供应商运行时与 Provider 插件开发指南（cloud-api / local-runtime / 音频 TTS·STT 与 Judge 配置）](docs/PROVIDER_PLUGIN_GUIDE.md)
 - [工程工作台与工单跟踪指南（WorkTracker 插件、事件驱动分发、Git Worktree 与非编程工程角色包）](docs/ENGINEERING_WORKBENCH.md)
+- [Swarm 多子代理协作指南（共享留言板、@mention 唤醒、安全护栏与人工介入）](docs/SWARM_MODE.md)
 - [国内 AtomGit 托管](https://gitcode.com/liliMozi/OpenHanako)
