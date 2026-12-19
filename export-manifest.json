@@ -220,6 +220,7 @@
     "core/swarm/roster.ts",
     "core/swarm/router.ts",
     "core/swarm/types.ts",
+    "core/swarm/worker-runtime.ts",
     "core/tool-availability.ts",
     "core/tool-catalog-bridge.ts",
     "core/tool-catalog.ts",
