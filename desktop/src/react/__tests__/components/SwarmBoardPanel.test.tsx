@@ -193,8 +193,8 @@ describe('SwarmBoardPanel (Milestone #6 · #55)', () => {
     // Renders goal, roster, highlighted @mention, and artifact timeline
     await waitFor(() => {
       expect(screen.getByTestId('swarm-board-panel')).toBeInTheDocument();
+      expect(screen.getByText('2 workers')).toBeInTheDocument();
     });
-    expect(screen.getByText('2 workers')).toBeInTheDocument();
     expect(screen.getByText('Working')).toBeInTheDocument();
     expect(screen.getByText('auth-middleware.patch')).toBeInTheDocument();
     const highlightedMentions = screen.getAllByText('@reviewer');
