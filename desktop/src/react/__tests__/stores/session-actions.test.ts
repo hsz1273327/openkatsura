@@ -652,14 +652,14 @@ function mockPermissionDefault(mode = 'ask') {
           name: 'Hana',
           isPrimary: true,
           homeFolder: null,
-          effectiveHomeFolder: '/home/test/Desktop/OH-WorkSpace',
+          effectiveHomeFolder: '/home/test/Desktop/OK-WorkSpace',
         },
         {
           id: 'mio',
           name: 'Mio',
           isPrimary: false,
           homeFolder: null,
-          effectiveHomeFolder: '/home/test/Desktop/OH-WorkSpace',
+          effectiveHomeFolder: '/home/test/Desktop/OK-WorkSpace',
         },
       ];
       (mockState as Record<string, unknown>).currentAgentId = 'mio';
@@ -672,10 +672,10 @@ function mockPermissionDefault(mode = 'ask') {
       await createNewSession();
 
       expect(mockState.selectedAgentId).toBe('hana');
-      expect(mockState.selectedFolder).toBe('/home/test/Desktop/OH-WorkSpace');
-      expect(mockState.deskBasePath).toBe('/home/test/Desktop/OH-WorkSpace');
+      expect(mockState.selectedFolder).toBe('/home/test/Desktop/OK-WorkSpace');
+      expect(mockState.deskBasePath).toBe('/home/test/Desktop/OK-WorkSpace');
       expect(mockState.deskCurrentPath).toBe('');
-      expect(mockLoadDeskFiles).toHaveBeenCalledWith('', '/home/test/Desktop/OH-WorkSpace', null);
+      expect(mockLoadDeskFiles).toHaveBeenCalledWith('', '/home/test/Desktop/OK-WorkSpace', null);
     });
 
     it('invalidates an in-flight session switch so the new-session desk stays on the agent home folder', async () => {

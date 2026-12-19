@@ -677,7 +677,7 @@
     ],
     "version": 3
   },
-  "payloadFingerprint": "sha256:62e0bb4501651c0c7cece1dd205f7249a0db956408e91466cd5355411b6f4651",
+  "payloadFingerprint": "sha256:74d8e3a0126e8bf210de2de0297b1f5d9bc05cc0ceeed62ff33f5f7ab8efa238",
   "registry": [
     {
       "affectedByEpochMigration": true,
@@ -3167,8 +3167,8 @@
   ],
   "review": {
     "classification": "compatible",
-    "compatibilityReason": "Switch auto-updater, OTA channel, and plugin marketplace URLs from upstream openhanako to openkatsura",
-    "payloadFingerprint": "sha256:62e0bb4501651c0c7cece1dd205f7249a0db956408e91466cd5355411b6f4651"
+    "compatibilityReason": "Support plain-object plugin lifecycle exports, pre-grant declared capabilities during marketplace install, and enable runtime key override for keyless local-runtime providers",
+    "payloadFingerprint": "sha256:74d8e3a0126e8bf210de2de0297b1f5d9bc05cc0ceeed62ff33f5f7ab8efa238"
   },
   "schemas": [
     {
@@ -3435,7 +3435,7 @@
       "contract": "installed manifest, install receipt, backup, and source-package directory protocols",
       "kind": "directory-contract",
       "module": "core/plugin-manager.ts",
-      "sourceHash": "sha256:223ddb38303aa9455e813bd5daeaf7cb92ac2df78d0aa30fe829439695bd00cf",
+      "sourceHash": "sha256:cf55985e9ff54ecd46ef8043d0069b8d4aa6fe2c76c1289f58d11ea4f19544e9",
       "storeId": "installed-plugins"
     },
     {
@@ -3498,7 +3498,7 @@
       "contract": "verified plugin release ZIP naming by pluginId/version and expected sha256",
       "kind": "directory-contract",
       "module": "server/routes/plugins.ts",
-      "sourceHash": "sha256:5372873f8d38ff76f2d34eefc7112fcec7395009c7e0fbda3a0784638da28268",
+      "sourceHash": "sha256:79c63b18db2f6c15e25702d1d6de2722bfeb636856023278f77d83609460856e",
       "storeId": "plugin-download-cache"
     },
     {

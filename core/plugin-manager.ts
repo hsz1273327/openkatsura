@@ -431,7 +431,7 @@ export class PluginManager {
         }
       }
       if (instance && typeof instance.onunload === "function") {
-        try { await instance.onunload(); } catch (err) {
+        try { await instance.onunload(entry.ctx); } catch (err) {
           log.error(`"${entry.id}" onunload error: ${err.message}`);
         }
       }
@@ -1025,9 +1025,14 @@ export class PluginManager {
       try {
         const indexPath = this._resolvePluginEntryScript(entry.pluginDir, entry.manifest);
         const mod = await this._runLoadStage(entry, "lifecycle import", () => freshImport(indexPath));
-        const PluginClass = mod.default;
-        if (PluginClass && typeof PluginClass === "function") {
-          const instance = new PluginClass();
+        const PluginExport = mod.default;
+        const instance = PluginExport && typeof PluginExport === "function"
+          ? new PluginExport()
+          : (PluginExport && typeof PluginExport === "object"
+            && (typeof PluginExport.onload === "function" || typeof PluginExport.onunload === "function")
+              ? { ...PluginExport }
+              : null);
+        if (instance) {
           entry.instance = instance;
           instance.ctx = entry.ctx;
           instance.register = (disposable) => {
@@ -1052,7 +1057,7 @@ export class PluginManager {
           };
           if (typeof instance.onload === "function") {
             this._assertActiveLoad(entry, loadToken);
-            await this._runLoadStage(entry, "lifecycle onload", () => instance.onload());
+            await this._runLoadStage(entry, "lifecycle onload", () => instance.onload(entry.ctx));
           }
         }
         entry.activationState = "activated";
@@ -1950,7 +1955,7 @@ export class PluginManager {
     }
     if (entry.instance) {
       if (typeof entry.instance.onunload === "function") {
-        try { await entry.instance.onunload(); } catch (err) {
+        try { await entry.instance.onunload(entry.ctx); } catch (err) {
           log.error(`"${pluginId}" onunload error: ${err.message}`);
         }
       }

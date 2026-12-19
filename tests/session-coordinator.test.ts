@@ -250,7 +250,7 @@ describe("SessionCoordinator", () => {
     fs.mkdirSync(homeDir, { recursive: true });
     const homedirSpy = vi.spyOn(os, "homedir").mockReturnValue(homeDir);
     try {
-      const defaultPath = path.join(homeDir, "Desktop", "OH-WorkSpace");
+      const defaultPath = path.join(homeDir, "Desktop", "OK-WorkSpace");
       const movedHome = path.join(tempDir, "moved-home");
       fs.mkdirSync(movedHome, { recursive: true });
 

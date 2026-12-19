@@ -41,12 +41,12 @@ describe("first run default workspace", () => {
     vi.resetModules();
   });
 
-  it("seeds hanako with the desktop OH-WorkSpace, enabled memory, and disabled patrol defaults", async () => {
+  it("seeds hanako with the desktop OK-WorkSpace, enabled memory, and disabled patrol defaults", async () => {
     const { ensureFirstRun } = await import("../core/first-run.ts");
 
     ensureFirstRun(hanakoHome, productDir);
 
-    const workspace = path.join(homeDir, "Desktop", "OH-WorkSpace");
+    const workspace = path.join(homeDir, "Desktop", "OK-WorkSpace");
     const cfgPath = path.join(hanakoHome, "agents", "hanako", "config.yaml");
     const cfg = YAML.load(fs.readFileSync(cfgPath, "utf-8"));
 

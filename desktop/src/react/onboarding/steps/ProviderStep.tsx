@@ -31,6 +31,7 @@ interface InstalledPluginSummary {
   id: string;
   name?: string;
   enabled?: boolean;
+  status?: string;
   capabilities?: string[];
 }
 
@@ -73,6 +74,7 @@ export function ProviderStep({
   const [pluginPresets, setPluginPresets] = useState<ProviderPreset[]>([]);
   const [installedPlugins, setInstalledPlugins] = useState<InstalledPluginSummary[]>([]);
   const [marketplacePlugins, setMarketplacePlugins] = useState<MarketplacePluginSummary[]>([]);
+  const [pluginsLoading, setPluginsLoading] = useState(!preview);
   const [busyPluginId, setBusyPluginId] = useState<string | null>(null);
 
   // ── Custom provider fields ──
@@ -80,8 +82,9 @@ export function ProviderStep({
   const [customUrl, setCustomUrl] = useState('');
   const [customApi, setCustomApi] = useState('openai-completions');
 
-  const refreshPluginProviders = useCallback(async () => {
-    if (preview) return;
+  const refreshPluginProviders = useCallback(async (): Promise<ProviderPreset[]> => {
+    if (preview) return [];
+    let dynamicPresets: ProviderPreset[] = [];
     try {
       const [summaryOutcome, pluginsOutcome, marketplaceOutcome] = await Promise.allSettled([
         hanaFetch('/api/providers/summary'),
@@ -91,15 +94,22 @@ export function ProviderStep({
 
       if (summaryOutcome.status === 'fulfilled' && summaryOutcome.value?.ok) {
         const data = await summaryOutcome.value.json();
-        const rows = Array.isArray(data?.providers) ? data.providers : [];
-        const dynamicPresets: ProviderPreset[] = [];
+        const rawProviders = data?.providers;
+        const rows: Array<Record<string, unknown>> = Array.isArray(rawProviders)
+          ? rawProviders
+          : (rawProviders && typeof rawProviders === 'object'
+              ? Object.entries(rawProviders as Record<string, unknown>).map(([key, val]) => (
+                  val && typeof val === 'object' ? { id: key, ...(val as Record<string, unknown>) } : { id: key }
+                ))
+              : []);
+        dynamicPresets = [];
         for (const row of rows) {
           if (!row || typeof row !== 'object' || !row.plugin_id) continue;
           const id = String(row.id || '').trim();
           if (!id) continue;
           dynamicPresets.push({
             value: id,
-            label: String(row.name || id),
+            label: String(row.display_name || row.name || id),
             url: String(row.base_url || ''),
             api: String(row.api || 'openai-completions'),
             local: row.provider_class === 'local-runtime',
@@ -112,7 +122,9 @@ export function ProviderStep({
 
       if (pluginsOutcome.status === 'fulfilled' && pluginsOutcome.value?.ok) {
         const data = await pluginsOutcome.value.json();
-        const list = Array.isArray(data?.plugins) ? data.plugins : [];
+        const list: InstalledPluginSummary[] = Array.isArray(data)
+          ? data
+          : (Array.isArray(data?.plugins) ? data.plugins : []);
         const providerPlugins: InstalledPluginSummary[] = list.filter((p: InstalledPluginSummary) => {
           const caps = Array.isArray(p?.capabilities) ? p.capabilities : [];
           return caps.includes('app/provider.provide') || String(p?.id || '').includes('provider-');
@@ -132,7 +144,10 @@ export function ProviderStep({
       }
     } catch {
       // Non-fatal in preview or restricted test harnesses
+    } finally {
+      setPluginsLoading(false);
     }
+    return dynamicPresets;
   }, [preview, hanaFetch]);
 
   useEffect(() => {
@@ -153,70 +168,6 @@ export function ProviderStep({
     if (customEntry) merged.push(customEntry);
     return merged;
   }, [pluginPresets]);
-
-  const handleEnablePlugin = useCallback(async (pluginId: string) => {
-    if (preview) return;
-    setBusyPluginId(pluginId);
-    try {
-      const res = await hanaFetch(`/api/plugins/${encodeURIComponent(pluginId)}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enabled: true }),
-      });
-      if (!res?.ok) {
-        throw new Error(t('onboarding.error'));
-      }
-      await refreshPluginProviders();
-    } catch (err) {
-      showError(describeOnboardingError(err, t('onboarding.error')));
-    } finally {
-      setBusyPluginId(null);
-    }
-  }, [preview, hanaFetch, refreshPluginProviders, showError]);
-
-  const handleInstallMarketplacePlugin = useCallback(async (plugin: MarketplacePluginSummary) => {
-    if (preview) return;
-    setBusyPluginId(plugin.id);
-    try {
-      const installRes = await hanaFetch(`/api/plugins/marketplace/${encodeURIComponent(plugin.id)}/install`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
-      });
-      if (!installRes?.ok) {
-        const errBody = await installRes?.json?.().catch(() => null);
-        throw new Error(errBody?.error || t('onboarding.error'));
-      }
-      const perms = Array.isArray(plugin.permissions) && plugin.permissions.length > 0
-        ? plugin.permissions
-        : ['app/provider.provide'];
-      for (const capability of perms) {
-        await hanaFetch(`/api/plugins/${encodeURIComponent(plugin.id)}/permissions`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ capability, decision: 'allow' }),
-        });
-      }
-      await refreshPluginProviders();
-    } catch (err) {
-      showError(describeOnboardingError(err, t('onboarding.error')));
-    } finally {
-      setBusyPluginId(null);
-    }
-  }, [preview, hanaFetch, refreshPluginProviders, showError]);
-
-  const providerLabel = useCallback((preset: ProviderPreset) => (
-    preset.custom ? t('onboarding.provider.custom') : getProviderPresetLabel(preset, i18n.locale)
-  ), []);
-
-  const selectedProviderLabel = selectedPreset
-    ? providerLabel(allPresets.find(preset => preset.value === selectedPreset) || allPresets[allPresets.length - 1])
-    : '';
-
-  const providerQuery = providerSearch.trim().toLowerCase();
-  const filteredProviders = providerQuery
-    ? allPresets.filter(preset => providerLabel(preset).toLowerCase().includes(providerQuery) || preset.value.toLowerCase().includes(providerQuery))
-    : allPresets;
 
   // ── Preset selection ──
   const selectPreset = useCallback((preset: ProviderPreset) => {
@@ -240,6 +191,67 @@ export function ProviderStep({
     }
   }, [customName, customUrl, customApi]);
 
+  const handleEnablePlugin = useCallback(async (pluginId: string) => {
+    if (preview) return;
+    setBusyPluginId(pluginId);
+    try {
+      const res = await hanaFetch(`/api/plugins/${encodeURIComponent(pluginId)}/enabled`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: true }),
+      });
+      if (!res?.ok) {
+        throw new Error(t('onboarding.error'));
+      }
+      const freshPresets = await refreshPluginProviders();
+      const matched = freshPresets.find((p) => p.pluginId === pluginId);
+      if (matched) selectPreset(matched);
+    } catch (err) {
+      showError(describeOnboardingError(err, t('onboarding.error')));
+    } finally {
+      setBusyPluginId(null);
+    }
+  }, [preview, hanaFetch, refreshPluginProviders, selectPreset, showError]);
+
+  const handleInstallMarketplacePlugin = useCallback(async (plugin: MarketplacePluginSummary) => {
+    if (preview) return;
+    setBusyPluginId(plugin.id);
+    try {
+      const perms = Array.isArray(plugin.permissions) && plugin.permissions.length > 0
+        ? plugin.permissions
+        : ['app/provider.provide'];
+      const installRes = await hanaFetch(`/api/plugins/marketplace/${encodeURIComponent(plugin.id)}/install`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ grantedCapabilities: perms }),
+      });
+      if (!installRes?.ok) {
+        const errBody = await installRes?.json?.().catch(() => null);
+        throw new Error(errBody?.error || t('onboarding.error'));
+      }
+      const freshPresets = await refreshPluginProviders();
+      const matched = freshPresets.find((p) => p.pluginId === plugin.id);
+      if (matched) selectPreset(matched);
+    } catch (err) {
+      showError(describeOnboardingError(err, t('onboarding.error')));
+    } finally {
+      setBusyPluginId(null);
+    }
+  }, [preview, hanaFetch, refreshPluginProviders, selectPreset, showError]);
+
+  const providerLabel = useCallback((preset: ProviderPreset) => (
+    preset.custom ? t('onboarding.provider.custom') : getProviderPresetLabel(preset, i18n.locale)
+  ), []);
+
+  const selectedProviderLabel = selectedPreset
+    ? providerLabel(allPresets.find(preset => preset.value === selectedPreset) || allPresets[allPresets.length - 1])
+    : '';
+
+  const providerQuery = providerSearch.trim().toLowerCase();
+  const filteredProviders = providerQuery
+    ? allPresets.filter(preset => providerLabel(preset).toLowerCase().includes(providerQuery) || preset.value.toLowerCase().includes(providerQuery))
+    : allPresets;
+
   // ── Custom input sync ──
   const onCustomInput = useCallback((name: string, url: string, api: string) => {
     setCustomName(name);
@@ -254,6 +266,13 @@ export function ProviderStep({
     }
   }, [selectedPreset]);
 
+  // ── Local runtime base URL input ──
+  const onLocalUrlInput = useCallback((val: string) => {
+    setProviderUrl(val);
+    setConnectionTested(false);
+    setTestStatus({ type: '', text: '' });
+  }, []);
+
   // ── API key input ──
   const onApiKeyInput = useCallback((val: string) => {
     const cleaned = val.replace(/[^\x20-\x7E]/g, '').trim();
@@ -266,7 +285,8 @@ export function ProviderStep({
   const isCustomPreset = selectedPreset === '_custom';
   const hasKey = !!apiKey || isLocalProvider || isCustomPreset;
   const hasProvider = !!providerName;
-  const hasUrl = !!providerUrl;
+  const trimmedProviderUrl = providerUrl.trim();
+  const hasUrl = !!trimmedProviderUrl;
   const testBtnDisabled = preview ? false : !(hasProvider && hasUrl && hasKey);
   const nextDisabled = preview ? false : !(hasProvider && hasUrl && hasKey && connectionTested);
 
@@ -279,7 +299,7 @@ export function ProviderStep({
     }
     setTestStatus({ type: 'loading', text: t('onboarding.provider.testing') });
     try {
-      const result = await testConnection({ hanaFetch, providerUrl, providerApi, apiKey });
+      const result = await testConnection({ hanaFetch, providerUrl: trimmedProviderUrl, providerApi, apiKey });
       if (result.ok) {
         setTestStatus({ type: 'success', text: result.text });
         setConnectionTested(true);
@@ -292,21 +312,21 @@ export function ProviderStep({
       setTestStatus({ type: 'error', text: msg });
       setConnectionTested(false);
     }
-  }, [preview, hanaFetch, providerUrl, providerApi, apiKey]);
+  }, [preview, hanaFetch, trimmedProviderUrl, providerApi, apiKey]);
 
   // ── Next ──
   const onNext = useCallback(async () => {
     if (preview) { goToStep(3); return; }
     if (!connectionTested) return;
     try {
-      await saveProviderAction({ hanaFetch, agentId, providerName, providerUrl, apiKey, providerApi, verificationPlan });
-      onProviderReady(providerName, providerUrl, providerApi, apiKey);
+      await saveProviderAction({ hanaFetch, agentId, providerName, providerUrl: trimmedProviderUrl, apiKey, providerApi, verificationPlan });
+      onProviderReady(providerName, trimmedProviderUrl, providerApi, apiKey);
       goToStep(3);
     } catch (err) {
       console.error('[onboarding] save provider failed:', err);
       showError(describeOnboardingError(err, t('onboarding.provider.testFailed')));
     }
-  }, [preview, connectionTested, hanaFetch, agentId, providerName, providerUrl, apiKey, providerApi, verificationPlan, goToStep, showError, onProviderReady]);
+  }, [preview, connectionTested, hanaFetch, agentId, providerName, trimmedProviderUrl, apiKey, providerApi, verificationPlan, goToStep, showError, onProviderReady]);
 
   // ── Skip provider setup ──
   const onSkip = useCallback(() => {
@@ -368,10 +388,17 @@ export function ProviderStep({
         <div className="ob-provider-plugins-title">{t('onboarding.provider.pluginsTitle')}</div>
         <div className="ob-provider-plugins-hint">{t('onboarding.provider.pluginsHint')}</div>
         <div className="ob-provider-plugins-list">
-          {marketplacePlugins.length > 0 ? (
+          {pluginsLoading ? (
+            <div className="ob-provider-plugin-row">
+              <span className="ob-provider-plugin-badge">{t('common.loading')}</span>
+            </div>
+          ) : marketplacePlugins.length > 0 ? (
             marketplacePlugins.map((mp) => {
               const installed = installedById.get(mp.id);
-              const active = installed?.enabled === true;
+              const active = installed?.enabled === true
+                || installed?.status === 'loaded'
+                || installed?.status === 'enabled'
+                || installed?.status === 'active';
               const isBusy = busyPluginId === mp.id;
               return (
                 <div key={mp.id} className="ob-provider-plugin-row">
@@ -403,7 +430,10 @@ export function ProviderStep({
           ) : (
             CURATED_PROVIDER_PLUGINS.map((item) => {
               const installed = installedById.get(item.id);
-              const active = installed?.enabled === true;
+              const active = installed?.enabled === true
+                || installed?.status === 'loaded'
+                || installed?.status === 'enabled'
+                || installed?.status === 'active';
               return (
                 <div key={item.id} className="ob-provider-plugin-row">
                   <span className="ob-provider-plugin-name">{isZh ? item.nameZh : item.name}</span>
@@ -466,6 +496,23 @@ export function ProviderStep({
                 onChange={value => onCustomInput(customName, customUrl, value)}
               />
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Local runtime base URL */}
+      {isLocalProvider && !isCustomPreset && (
+        <div className="custom-provider-row" data-testid="onboarding-local-url">
+          <div className="custom-field">
+            <span className="ob-field-label">{t('onboarding.provider.customUrl')}</span>
+            <input
+              className="ob-input"
+              type="text"
+              placeholder={t('onboarding.provider.customUrlPlaceholder')}
+              value={providerUrl}
+              onChange={e => onLocalUrlInput(e.target.value)}
+              autoComplete="off"
+            />
           </div>
         </div>
       )}

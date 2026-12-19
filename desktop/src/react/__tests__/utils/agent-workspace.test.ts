@@ -12,8 +12,8 @@ describe('agent workspace resolution', () => {
       yuan: 'hanako',
       isPrimary: true,
       homeFolder: null,
-      effectiveHomeFolder: '/home/test/Desktop/OH-WorkSpace',
-    })).toBe('/home/test/Desktop/OH-WorkSpace');
+      effectiveHomeFolder: '/home/test/Desktop/OK-WorkSpace',
+    })).toBe('/home/test/Desktop/OK-WorkSpace');
   });
 
   it('treats Windows drive paths with slash and case differences as the same workspace', () => {

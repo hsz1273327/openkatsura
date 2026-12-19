@@ -488,6 +488,8 @@ async function installPluginFromPath({
   expectedPluginId,
   expectedVersion,
   allowDowngrade = false,
+  grantedCapabilities = [],
+  actor = null,
   installRecord = {},
 }: {
   engine?: any;
@@ -497,6 +499,8 @@ async function installPluginFromPath({
   expectedPluginId?: string;
   expectedVersion?: string;
   allowDowngrade?: boolean;
+  grantedCapabilities?: string[];
+  actor?: unknown;
   installRecord?: Record<string, any>;
 } = {}) {
   fs.statSync(sourcePath);
@@ -535,12 +539,38 @@ async function installPluginFromPath({
     fs.rmSync(targetDir, { recursive: true, force: true });
     fs.renameSync(stagedDir, targetDir);
 
+    const newlyGrantedCaps: string[] = [];
+    const ledger = engine?.pluginPermissionLedger;
+    const declaredCaps = new Set<string>(Array.isArray(desc.capabilities) ? desc.capabilities : []);
+    if (ledger && Array.isArray(grantedCapabilities) && grantedCapabilities.length > 0) {
+      for (const rawCap of grantedCapabilities) {
+        const cap = String(rawCap || "").trim();
+        if (!cap || !declaredCaps.has(cap)) continue;
+        if (!ledger.isGranted?.(desc.id, cap)) {
+          ledger.setDecision(desc.id, cap, "allowed", {
+            pluginVersion: desc.version,
+            actor,
+          });
+          newlyGrantedCaps.push(cap);
+        }
+      }
+    }
+
     let entry;
     try {
       entry = await pm.installPlugin(targetDir, { source: "community" });
       assertInstallEntryHealthy(entry);
       await engine.syncPluginExtensions();
     } catch (err) {
+      if (ledger && newlyGrantedCaps.length > 0) {
+        for (const cap of newlyGrantedCaps) {
+          try {
+            ledger.revoke?.(desc.id, cap, { actor });
+          } catch (revokeErr) {
+            log.warn(`failed to roll back capability "${cap}" for "${desc.id}": ${revokeErr}`);
+          }
+        }
+      }
       await restoreAfterFailedInstall({ engine, pm, backup, targetDir, desc });
       throw err;
     }
@@ -1026,6 +1056,7 @@ export function createPluginsRoute(engine: any) {
       sessionPath,
       version: targetVersion,
       allowDowngrade = false,
+      grantedCapabilities = [],
     } = await c.req.json().catch(() => ({}));
     try {
       const installedPlugin = (pm.listPlugins?.({ source: "community" }) || []).find((item) => item.id === plugin.id);
@@ -1057,6 +1088,8 @@ export function createPluginsRoute(engine: any) {
         expectedPluginId: plugin.id,
         expectedVersion: versionState.selectedVersion,
         allowDowngrade: allowDowngrade === true,
+        grantedCapabilities: Array.isArray(grantedCapabilities) ? grantedCapabilities : [],
+        actor: readAuthPrincipal(c),
         installRecord: {
           source: "marketplace",
           marketplaceId: plugin.id,

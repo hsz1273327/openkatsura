@@ -222,7 +222,7 @@ describe("config workspace routes", () => {
     const app = new Hono();
     app.route("/api", createConfigRoute(engine));
 
-    const expected = path.join(homeDir, "Desktop", "OH-WorkSpace");
+    const expected = path.join(homeDir, "Desktop", "OK-WorkSpace");
 
     const getRes = await app.request("/api/config/default-workspace");
     expect(getRes.status).toBe(200);
