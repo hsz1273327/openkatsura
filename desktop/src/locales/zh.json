@@ -2918,7 +2918,37 @@
     "tabs": {
       "label": "右侧工作台",
       "sessionFiles": "对话文件",
-      "workspace": "工作台"
+      "workspace": "工作台",
+      "swarm": "协作组"
+    },
+    "swarm": {
+      "loading": "正在加载 Swarm 协作组...",
+      "emptyTitle": "暂无活跃的 Swarm 协作组",
+      "emptyHint": "在工程模式中通过 Coordinator 的 swarm 工具启动多子代理协作。",
+      "selectLabel": "选择 Swarm 协作组",
+      "refresh": "刷新",
+      "workersCount": "{count} 个成员",
+      "turnsCount": "{count} 轮",
+      "messagesCount": "{count} 条留言",
+      "rosterTitle": "成员名册",
+      "noWorkers": "暂未派生任何 Worker。",
+      "mentionHint": "点击插入 @提及 到输入框",
+      "boardTitle": "共享留言板",
+      "noMessages": "留言板暂无消息。",
+      "artifactsTitle": "产物与预览时间线",
+      "noArtifacts": "暂未产生任何产物或截图。",
+      "composerPlaceholder": "向留言板发言（可用 @成员名 或 @all）...",
+      "send": "发送",
+      "state": {
+        "working": "运行中",
+        "waiting": "待命中",
+        "stopped": "已暂停",
+        "killed": "已终止"
+      },
+      "actions": {
+        "pause": "暂停",
+        "kill": "终止"
+      }
     },
     "sessionFiles": {
       "title": "对话文件",

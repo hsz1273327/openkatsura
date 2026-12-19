@@ -2919,7 +2919,37 @@
     "tabs": {
       "label": "右側ワークスペース",
       "sessionFiles": "会話ファイル",
-      "workspace": "ワークスペース"
+      "workspace": "ワークスペース",
+      "swarm": "Swarm"
+    },
+    "swarm": {
+      "loading": "Swarm を読み込み中...",
+      "emptyTitle": "アクティブな Swarm はありません",
+      "emptyHint": "エンジニアリングモードで Coordinator の swarm ツールから開始してください。",
+      "selectLabel": "Swarm を選択",
+      "refresh": "更新",
+      "workersCount": "{count} 名のワーカー",
+      "turnsCount": "{count} ターン",
+      "messagesCount": "{count} 件の投稿",
+      "rosterTitle": "ロスター",
+      "noWorkers": "ワーカーはまだ作成されていません。",
+      "mentionHint": "入力欄に @メンション を挿入",
+      "boardTitle": "共有ボード",
+      "noMessages": "ボードのメッセージはまだありません。",
+      "artifactsTitle": "成果物タイムライン",
+      "noArtifacts": "成果物やプレビューはまだありません。",
+      "composerPlaceholder": "ボードに投稿（@名前 や @all を使用）...",
+      "send": "投稿",
+      "state": {
+        "working": "実行中",
+        "waiting": "待機中",
+        "stopped": "一時停止",
+        "killed": "終了済み"
+      },
+      "actions": {
+        "pause": "一時停止",
+        "kill": "終了"
+      }
     },
     "sessionFiles": {
       "title": "会話ファイル",

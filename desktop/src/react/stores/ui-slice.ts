@@ -32,6 +32,8 @@ export interface UiSlice {
   settingsModal: SettingsModalState;
   /** Skill catalog revision; bumped by app_event skills-changed to refresh derived lists. */
   skillCatalogVersion: number;
+  /** Swarm revision; bumped by app_event swarm:event to trigger live Swarm pane refresh. */
+  swarmRevision: number;
   /** 频道创建弹窗是否可见 */
   channelCreateOverlayVisible: boolean;
   setSidebarOpen: (open: boolean) => void;
@@ -73,6 +75,7 @@ export const createUiSlice = (
   mediaViewer: null,
   settingsModal: { open: false, activeTab: 'agent' },
   skillCatalogVersion: 0,
+  swarmRevision: 0,
   channelCreateOverlayVisible: false,
   setSidebarOpen: (open) => set({ sidebarOpen: open }),
   setSidebarAutoCollapsed: (collapsed) => set({ sidebarAutoCollapsed: collapsed }),
