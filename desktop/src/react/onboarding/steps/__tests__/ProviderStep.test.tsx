@@ -142,9 +142,10 @@ describe('ProviderStep', () => {
   });
 
   it('installs a provider plugin from marketplace and grants its capabilities in one click', async () => {
-    const calls: Array<{ url: string; method?: string }> = [];
+    const calls: Array<{ url: string; method?: string; body?: unknown }> = [];
     const hanaFetch = vi.fn(async (url: string, init?: RequestInit) => {
-      calls.push({ url, method: init?.method });
+      const parsedBody = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
+      calls.push({ url, method: init?.method, body: parsedBody });
       if (url === '/api/providers/summary') {
         return { ok: true, json: async () => ({ providers: [] }) } as unknown as Response;
       }
@@ -209,10 +210,9 @@ describe('ProviderStep', () => {
       expect(calls).toContainEqual({
         url: '/api/plugins/marketplace/katsura-provider-llama-cpp/install',
         method: 'POST',
-      });
-      expect(calls).toContainEqual({
-        url: '/api/plugins/katsura-provider-llama-cpp/permissions',
-        method: 'PUT',
+        body: {
+          grantedCapabilities: ['app/provider.provide', 'app/network.fetch'],
+        },
       });
     });
   });

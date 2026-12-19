@@ -162,7 +162,7 @@ describe('ProvidersTab provider-scoped form state', () => {
     expect(screen.queryByRole('button', { name: 'settings.providers.delete' })).not.toBeInTheDocument();
   });
 
-  it('keeps registry-only non-preset providers visible as setup entries', async () => {
+  it('keeps plugin-backed registry-only non-preset providers visible as setup entries', async () => {
     const registryOnlySummary = {
       baichuan: providerSummary({
         display_name: 'Baichuan',
@@ -172,6 +172,17 @@ describe('ProvidersTab provider-scoped form state', () => {
         can_delete: false,
         config_status: 'needs_setup',
         is_configured: false,
+        plugin_id: 'katsura-provider-baichuan',
+      }),
+      legacyVendor: providerSummary({
+        display_name: 'Legacy Uninstalled Vendor',
+        base_url: 'https://legacy.example.com/v1',
+        models: [],
+        has_credentials: false,
+        can_delete: false,
+        config_status: 'needs_setup',
+        is_configured: false,
+        plugin_id: null,
       }),
     };
 
@@ -191,6 +202,7 @@ describe('ProvidersTab provider-scoped form state', () => {
 
     const baichuanButton = await screen.findByRole('button', { name: /Baichuan/ });
     expect(baichuanButton.className).toContain('dim');
+    expect(screen.queryByRole('button', { name: /Legacy Uninstalled Vendor/ })).not.toBeInTheDocument();
     fireEvent.click(baichuanButton);
 
     await waitFor(() => {
@@ -261,6 +273,7 @@ describe('ProvidersTab provider-scoped form state', () => {
         display_name: 'Baichuan',
         base_url: 'https://api.baichuan-ai.com/v1',
         is_configured: false,
+        plugin_id: 'katsura-provider-baichuan',
       }),
       'my-proxy': providerSummary({
         display_name: 'My Proxy',
