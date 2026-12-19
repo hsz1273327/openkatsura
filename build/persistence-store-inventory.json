@@ -2212,6 +2212,45 @@
       "exemption": null
     },
     {
+      "id": "swarm-state",
+      "ownerModule": "core/swarm/board.ts",
+      "pathPattern": "swarms/{swarmId}/board.jsonl",
+      "pathPatterns": [
+        "swarms/{swarmId}/board.jsonl",
+        "swarms/{swarmId}/roster.json"
+      ],
+      "pathExclusions": [],
+      "pathKind": "tree",
+      "format": "mixed-directory",
+      "schemaSource": {
+        "kind": "directory-contract",
+        "module": "core/swarm/board.ts",
+        "contract": "Swarm append-only JSONL message board and JSON roster state"
+      },
+      "schemaContract": {
+        "kind": "protocol",
+        "source": "core/swarm/board.ts",
+        "compatibility": "The named runtime reader is canonical; this inventory does not imply stricter validation than runtime currently performs."
+      },
+      "openEntry": [
+        "SwarmBoard",
+        "SwarmRoster",
+        "SwarmWakeupRouter"
+      ],
+      "migrationEntry": [],
+      "protocolModules": [],
+      "firstPossibleOpenPhase": "engine_construct",
+      "firstPossibleWritePhase": "runtime_ready",
+      "epochPolicy": "compatible",
+      "checkpointPolicy": "Include swarm board logs and roster state snapshots; board.jsonl is append-only.",
+      "restorePolicy": "Restore only through the owning module after reader compatibility is established.",
+      "affectedByEpochMigration": true,
+      "bootstrapSafety": null,
+      "preCoordinatorReadProjection": null,
+      "identityContract": "swarmId is the validated session key; member names are unique lowercase identifiers per swarm.",
+      "exemption": null
+    },
+    {
       "id": "terminal-session-state",
       "ownerModule": "lib/terminal/terminal-session-manager.ts",
       "pathPattern": ".ephemeral/terminal-sessions/{terminalId}.json",
@@ -5176,6 +5215,51 @@
       "excerpt": "fs.mkdirSync(path.dirname(filePath), { recursive: true })",
       "reason": "Writes the studio mount registry.",
       "storeId": "studio-mount-registry",
+      "exemptionId": null,
+      "ordinal": 0
+    },
+    {
+      "sourceFile": "core/swarm/board.ts",
+      "kind": "append-file",
+      "excerpt": "fs.appendFileSync(this.boardFilePath, `${JSON.stringify(message)}\\n`, \"utf8\")",
+      "reason": "Appends immutable JSONL messages to the SwarmBoard.",
+      "storeId": "swarm-state",
+      "exemptionId": null,
+      "ordinal": 0
+    },
+    {
+      "sourceFile": "core/swarm/board.ts",
+      "kind": "mkdir",
+      "excerpt": "fs.mkdirSync(path.dirname(this.boardFilePath), { recursive: true })",
+      "reason": "Appends immutable JSONL messages to the SwarmBoard.",
+      "storeId": "swarm-state",
+      "exemptionId": null,
+      "ordinal": 0
+    },
+    {
+      "sourceFile": "core/swarm/roster.ts",
+      "kind": "mkdir",
+      "excerpt": "fs.mkdirSync(dir, { recursive: true })",
+      "reason": "Atomically writes SwarmRoster snapshots.",
+      "storeId": "swarm-state",
+      "exemptionId": null,
+      "ordinal": 0
+    },
+    {
+      "sourceFile": "core/swarm/roster.ts",
+      "kind": "rename",
+      "excerpt": "fs.renameSync(tmpPath, this.rosterFilePath)",
+      "reason": "Atomically writes SwarmRoster snapshots.",
+      "storeId": "swarm-state",
+      "exemptionId": null,
+      "ordinal": 0
+    },
+    {
+      "sourceFile": "core/swarm/roster.ts",
+      "kind": "write-file",
+      "excerpt": "fs.writeFileSync(tmpPath, `${JSON.stringify(this.snapshot(), null, 2)}\\n`, \"utf8\")",
+      "reason": "Atomically writes SwarmRoster snapshots.",
+      "storeId": "swarm-state",
       "exemptionId": null,
       "ordinal": 0
     },

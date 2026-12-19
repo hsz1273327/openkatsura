@@ -677,7 +677,7 @@
     ],
     "version": 3
   },
-  "payloadFingerprint": "sha256:74d8e3a0126e8bf210de2de0297b1f5d9bc05cc0ceeed62ff33f5f7ab8efa238",
+  "payloadFingerprint": "sha256:2b8ec4fd8e8bd3f8225ece4159df75c9bfb12f39ac99edc5bb5075c282bc1959",
   "registry": [
     {
       "affectedByEpochMigration": true,
@@ -2847,6 +2847,45 @@
     {
       "affectedByEpochMigration": true,
       "bootstrapSafety": null,
+      "checkpointPolicy": "Include swarm board logs and roster state snapshots; board.jsonl is append-only.",
+      "epochPolicy": "compatible",
+      "exemption": null,
+      "firstPossibleOpenPhase": "engine_construct",
+      "firstPossibleWritePhase": "runtime_ready",
+      "format": "mixed-directory",
+      "id": "swarm-state",
+      "identityContract": "swarmId is the validated session key; member names are unique lowercase identifiers per swarm.",
+      "migrationEntry": [],
+      "openEntry": [
+        "SwarmBoard",
+        "SwarmRoster",
+        "SwarmWakeupRouter"
+      ],
+      "ownerModule": "core/swarm/board.ts",
+      "pathExclusions": [],
+      "pathKind": "tree",
+      "pathPattern": "swarms/{swarmId}/board.jsonl",
+      "pathPatterns": [
+        "swarms/{swarmId}/board.jsonl",
+        "swarms/{swarmId}/roster.json"
+      ],
+      "preCoordinatorReadProjection": null,
+      "protocolModules": [],
+      "restorePolicy": "Restore only through the owning module after reader compatibility is established.",
+      "schemaContract": {
+        "compatibility": "The named runtime reader is canonical; this inventory does not imply stricter validation than runtime currently performs.",
+        "kind": "protocol",
+        "source": "core/swarm/board.ts"
+      },
+      "schemaSource": {
+        "contract": "Swarm append-only JSONL message board and JSON roster state",
+        "kind": "directory-contract",
+        "module": "core/swarm/board.ts"
+      }
+    },
+    {
+      "affectedByEpochMigration": true,
+      "bootstrapSafety": null,
       "checkpointPolicy": "Preserve metadata and transcript together only for diagnostic continuity; a live PTY handle is never checkpointed.",
       "epochPolicy": "epoch-managed",
       "exemption": null,
@@ -3167,8 +3206,8 @@
   ],
   "review": {
     "classification": "compatible",
-    "compatibilityReason": "Support plain-object plugin lifecycle exports, pre-grant declared capabilities during marketplace install, and enable runtime key override for keyless local-runtime providers",
-    "payloadFingerprint": "sha256:74d8e3a0126e8bf210de2de0297b1f5d9bc05cc0ceeed62ff33f5f7ab8efa238"
+    "compatibilityReason": "Add additive swarm-state persistence store for SwarmBoard JSONL logs and SwarmRoster snapshots (#52)",
+    "payloadFingerprint": "sha256:2b8ec4fd8e8bd3f8225ece4159df75c9bfb12f39ac99edc5bb5075c282bc1959"
   },
   "schemas": [
     {
@@ -3724,6 +3763,13 @@
       "module": "lib/subagent-run-store.ts",
       "sourceHash": "sha256:38375cadeacdde9078615c302af60ac1db61531b702a25b148ae6d10c0ee3570",
       "storeId": "subagent-state"
+    },
+    {
+      "contract": "Swarm append-only JSONL message board and JSON roster state",
+      "kind": "directory-contract",
+      "module": "core/swarm/board.ts",
+      "sourceHash": "sha256:744e00a7097768bd359ec25638added8de378d39ba922140334ccfcd5887bd53",
+      "storeId": "swarm-state"
     },
     {
       "contract": "terminal metadata JSON plus ordered transcript JSONL protocol",
@@ -6134,6 +6180,46 @@
       "reason": "Writes the studio mount registry.",
       "sourceFile": "core/studio-mounts.ts",
       "storeId": "studio-mount-registry"
+    },
+    {
+      "exemptionId": null,
+      "kind": "append-file",
+      "ordinal": 0,
+      "reason": "Appends immutable JSONL messages to the SwarmBoard.",
+      "sourceFile": "core/swarm/board.ts",
+      "storeId": "swarm-state"
+    },
+    {
+      "exemptionId": null,
+      "kind": "mkdir",
+      "ordinal": 0,
+      "reason": "Appends immutable JSONL messages to the SwarmBoard.",
+      "sourceFile": "core/swarm/board.ts",
+      "storeId": "swarm-state"
+    },
+    {
+      "exemptionId": null,
+      "kind": "mkdir",
+      "ordinal": 0,
+      "reason": "Atomically writes SwarmRoster snapshots.",
+      "sourceFile": "core/swarm/roster.ts",
+      "storeId": "swarm-state"
+    },
+    {
+      "exemptionId": null,
+      "kind": "rename",
+      "ordinal": 0,
+      "reason": "Atomically writes SwarmRoster snapshots.",
+      "sourceFile": "core/swarm/roster.ts",
+      "storeId": "swarm-state"
+    },
+    {
+      "exemptionId": null,
+      "kind": "write-file",
+      "ordinal": 0,
+      "reason": "Atomically writes SwarmRoster snapshots.",
+      "sourceFile": "core/swarm/roster.ts",
+      "storeId": "swarm-state"
     },
     {
       "exemptionId": null,
