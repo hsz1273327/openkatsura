@@ -47,3 +47,14 @@ export {
   SwarmWakeupRouter,
   type SwarmWakeupRouterOptions,
 } from "./router.ts";
+
+export {
+  SwarmWorkerRuntime,
+  type KillSwarmWorkerOptions,
+  type KillSwarmWorkerResult,
+  type ManagedSwarmWorktree,
+  type SpawnSwarmWorkerInput,
+  type SpawnSwarmWorkerResult,
+  type SwarmRuntimeEvent,
+  type SwarmWorkerRuntimeOptions,
+} from "./worker-runtime.ts";
