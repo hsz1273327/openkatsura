@@ -185,3 +185,4 @@ See [Contributing](CONTRIBUTING.md) for details.
 - [Pluginized Headless CLI Backends Guide (`agy`, external `pi`, `opencode` & Plugin Authoring Example)](docs/HEADLESS_CLI_BACKENDS.md)
 - [Typed Provider Runtime & Provider Plugin Guide (`cloud-api`, `local-runtime`, Audio TTS/STT & Judge Setup)](docs/PROVIDER_PLUGIN_GUIDE.md)
 - [Engineering Workbench & WorkTracker Guide (GitHub/Gitea Plugins, Event-Driven Dispatch, Git Worktrees & Non-Coding Packs)](docs/ENGINEERING_WORKBENCH.md)
+- [Swarm Multi-Subagent Collaboration Guide (Shared Board, @mention Wakeups, Guardrails & Human Intervention)](docs/SWARM_MODE.md)
