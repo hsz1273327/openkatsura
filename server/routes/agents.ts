@@ -100,7 +100,7 @@ function readAgentPersonaSource(engine, id, kind) {
   return resolvePersonaSource({
     agentDir: agentDir(engine, id),
     productDir: engine.productDir,
-    yuanType: cfg.agent?.yuan || "hanako",
+    yuanType: cfg.agent?.yuan || "katsura",
     locale: resolvePersonaLocale(cfg.locale, engine.getLocale?.()),
     kind,
   });
@@ -186,6 +186,10 @@ function emitAgentConfigAppEvents(engine, agentId, { globalFields, agentPartial,
   }
   if (hasOwn(agentPartial?.agent, "yuan")) {
     agentPayload.yuan = agentPartial.agent.yuan;
+    agentUpdated = true;
+  }
+  if (hasOwn(agentPartial?.agent, "mood_enabled")) {
+    agentPayload.moodEnabled = agentPartial.agent.mood_enabled === true;
     agentUpdated = true;
   }
   if (agentUpdated) {

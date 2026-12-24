@@ -844,6 +844,8 @@ export class Agent {
   get memoryMasterEnabled() { return this._memoryMasterEnabled; }
   /** agent 级别经验能力开关，缺省关闭 */
   get experienceEnabled() { return this._experienceEnabled === true; }
+  /** 显式内省独白（<mood>/<pulse>/<reflect>）输出开关，与角色性格独立，缺省关闭 */
+  get moodEnabled() { return this._config?.agent?.mood_enabled === true; }
   /** per-session 级别（持久化、API 返回用，不受 master 影响） */
   get sessionMemoryEnabled() { return this._memorySessionEnabled; }
   get yuanPrompt() { return this._readYuan(); }
@@ -1096,7 +1098,7 @@ export class Agent {
 
     // 更新身份。用户的名字不在这里刷新：它只存在于全局 preferences，写它走
     // 全局那条路，agent config 的改动影响不到它。
-    if (partial.agent?.name) this.agentName = this._config.agent?.name || "Hanako";
+    if (partial.agent?.name) this.agentName = this._config.agent?.name || "Katsura";
 
     // yuan 切换只需更新 config，buildSystemPrompt 会实时读模板
     if (partial.agent?.yuan) {
@@ -1147,7 +1149,7 @@ export class Agent {
     return resolvePersonaSource({
       agentDir: this.agentDir,
       productDir: this.productDir,
-      yuanType: this._config?.agent?.yuan || "hanako",
+      yuanType: this._config?.agent?.yuan || "katsura",
       locale: this.resolveLocale(),
       kind: "identity",
     });
@@ -1158,22 +1160,25 @@ export class Agent {
     return resolvePersonaSource({
       agentDir: this.agentDir,
       productDir: this.productDir,
-      yuanType: this._config?.agent?.yuan || "hanako",
+      yuanType: this._config?.agent?.yuan || "katsura",
       locale: this.resolveLocale(),
       kind: "agents",
     });
   }
 
-  /** 返回纯人格 prompt（identity + yuan + AGENTS.md），不含记忆、用户档案等 */
+  /** 返回纯人格 prompt（identity + 可选 yuan 内省协议 + AGENTS.md），不含记忆、用户档案等 */
   get personality() {
     const fill = (text) => text
       .replace(/\{\{userName\}\}/g, this.userName)
       .replace(/\{\{agentName\}\}/g, this.agentName)
       .replace(/\{\{agentId\}\}/g, this.id);
     const identityMd = this.readIdentitySource().content;
-    const yuanMd = this._readYuan();
+    const yuanMd = this.moodEnabled ? this._readYuan() : "";
     const agentsMd = this.readAgentsMdSource().content;
-    return fill(identityMd) + "\n\n" + fill(yuanMd || "") + "\n\n" + fill(agentsMd);
+    const sections = [fill(identityMd), fill(yuanMd || ""), fill(agentsMd)]
+      .map((section) => section.trim())
+      .filter(Boolean);
+    return sections.join("\n\n");
   }
 
   /** 返回花名册描述生成用的人格来源，不包含 yuan 输出协议。 */
@@ -1187,9 +1192,9 @@ export class Agent {
     return fill(identityMd) + "\n\n" + fill(agentsMd);
   }
 
-  /** 读取 yuan 模板（能力定义） */
+  /** 读取 yuan 模板（内省协议定义） */
   _readYuan() {
-    const yuanType = this._config?.agent?.yuan || "hanako";
+    const yuanType = this._config?.agent?.yuan || "katsura";
     const isZh = String(this.resolveLocale()).startsWith("zh");
     const langDir = isZh ? "" : "en/";
     return safeReadFile(path.join(this.productDir, "yuan", `${langDir}${yuanType}.md`), "")
@@ -1203,7 +1208,7 @@ export class Agent {
       .replace(/\{\{userName\}\}/g, this.userName)
       .replace(/\{\{agentName\}\}/g, this.agentName)
       .replace(/\{\{agentId\}\}/g, this.id);
-    const yuanType = this._config?.agent?.yuan || "hanako";
+    const yuanType = this._config?.agent?.yuan || "katsura";
     const isZh = String(this.resolveLocale()).startsWith("zh");
     const langDir = isZh ? "" : "en/";
     const raw = readFile(path.join(this.agentDir, PUBLIC_PERSONA_FILE_NAME))
@@ -1289,8 +1294,8 @@ export class Agent {
 
     const readFile = (filePath) => safeReadFile(filePath, "");
 
-    // identity + yuan + AGENTS.md（复用 personality getter）
-    const yuanType = this._config?.agent?.yuan || "hanako";
+    // identity + 可选 yuan 内省协议 + AGENTS.md（复用 personality getter）
+    const yuanType = this._config?.agent?.yuan || "katsura";
     if (!this._readYuan()) throw new Error(`Cannot find yuan "${yuanType}". Check lib/yuan/`);
     const agentsMd = this.personality;
 
