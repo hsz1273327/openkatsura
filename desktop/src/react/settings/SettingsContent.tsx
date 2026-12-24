@@ -28,7 +28,6 @@ import { MediaTab } from './tabs/MediaTab';
 import { AboutTab } from './tabs/AboutTab';
 import { PluginsTab } from './tabs/PluginsTab';
 import { PluginMarketplaceTab } from './tabs/PluginMarketplaceTab';
-import { ExperimentsTab } from './tabs/ExperimentsTab';
 import { SecurityTab } from './tabs/SecurityTab';
 import { CropOverlay } from './overlays/CropOverlay';
 import { AgentCreateOverlay } from './overlays/AgentCreateOverlay';
@@ -55,7 +54,6 @@ const TAB_COMPONENTS: Record<string, React.ComponentType> = {
   providers: ProvidersTab,
   media: MediaTab,
   plugins: PluginsTab,
-  experiments: ExperimentsTab,
   'plugin-marketplace': PluginMarketplaceTab,
   security: SecurityTab,
   about: AboutTab,
@@ -93,18 +91,15 @@ const TAB_TITLE_KEYS: Record<string, string> = {
   media: 'settings.tabs.media',
   access: 'settings.tabs.access',
   plugins: 'settings.tabs.plugins',
-  experiments: 'settings.tabs.experiments',
   'plugin-marketplace': 'settings.tabs.pluginMarketplace',
   security: 'settings.tabs.security',
   about: 'settings.tabs.about',
 };
 
-const TAB_DESCRIPTION_KEYS: Record<string, string> = {
-  experiments: 'settings.experiments.description',
-};
+const TAB_DESCRIPTION_KEYS: Record<string, string> = {};
 
 function normalizeSettingsTab(tab: string): string {
-  return tab === 'computer' ? 'experiments' : tab;
+  return tab === 'computer' || tab === 'experiments' ? 'security' : tab;
 }
 
 interface SettingsContentProps {

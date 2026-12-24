@@ -103,6 +103,11 @@ describe("GitWorktreeService (#49)", () => {
     let activeCount = 0;
     let peakActive = 0;
     const seenAnchors: string[] = [];
+    let releaseBoth!: () => void;
+    const bothStarted = new Promise<void>((resolve) => {
+      releaseBoth = resolve;
+    });
+    const safetyTimer = setTimeout(releaseBoth, 5_000);
 
     backendRegistry.register({
       id: "builtin",
@@ -113,7 +118,8 @@ describe("GitWorktreeService (#49)", () => {
         activeCount++;
         peakActive = Math.max(peakActive, activeCount);
         seenAnchors.push(input.anchorKey);
-        await new Promise((r) => setTimeout(r, 40));
+        if (activeCount >= 2) releaseBoth();
+        await bothStarted;
         activeCount--;
         return { status: "completed", summary: `Ran in ${input.cwd}`, artifacts: [] };
       },
@@ -143,10 +149,14 @@ describe("GitWorktreeService (#49)", () => {
       },
     });
 
-    await Promise.all([
-      dispatcher.dispatchIssue({ bindingId: binding.id, issueId: i1.id }),
-      dispatcher.dispatchIssue({ bindingId: binding.id, issueId: i2.id }),
-    ]);
+    try {
+      await Promise.all([
+        dispatcher.dispatchIssue({ bindingId: binding.id, issueId: i1.id }),
+        dispatcher.dispatchIssue({ bindingId: binding.id, issueId: i2.id }),
+      ]);
+    } finally {
+      clearTimeout(safetyTimer);
+    }
 
     expect(peakActive).toBe(2);
     expect(seenAnchors).toHaveLength(2);

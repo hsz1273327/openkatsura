@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsContent } from '../SettingsContent';
@@ -56,15 +56,11 @@ describe('SettingsContent tab heading', () => {
     vi.clearAllMocks();
   });
 
-  it('renders experiment copy as a tab-level description', async () => {
+  it('redirects retired experiments tab to security in window mode', () => {
     render(React.createElement(SettingsContent, { variant: 'window' }));
 
-    const description = screen.getByText('settings.experiments.description');
-    expect(description.tagName).toBe('P');
-
-    await waitFor(() => {
-      expect(screen.getByText('settings.experiments.empty')).toBeTruthy();
-    });
+    expect(screen.getAllByText('settings.tabs.security').length).toBeGreaterThan(0);
+    expect(screen.queryByText('settings.experiments.description')).toBeNull();
   });
 
   it('renders the built-in browser settings tab', async () => {

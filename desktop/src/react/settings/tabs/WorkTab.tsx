@@ -10,6 +10,7 @@ import { SettingsSection } from '../components/SettingsSection';
 import { SettingsRow } from '../components/SettingsRow';
 import { NumberInput } from '../components/NumberInput';
 import { EngineeringWorkbenchSection } from './EngineeringWorkbenchSection';
+import { SubagentRolesSection } from './SubagentRolesSection';
 import { readConfigBoolean } from '../resource-state';
 import styles from '../Settings.module.css';
 import { DEFAULT_HEARTBEAT_INTERVAL_MINUTES } from '../../../../../shared/default-workspace-constants.ts';
@@ -385,6 +386,7 @@ export function WorkTab() {
       </SettingsSection>
 
       <EngineeringWorkbenchSection />
+      <SubagentRolesSection />
     </div>
   );
 }

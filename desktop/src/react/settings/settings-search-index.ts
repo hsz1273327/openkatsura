@@ -174,18 +174,11 @@ const BUILT_IN_SETTINGS_SEARCH_ENTRIES: SettingsSearchEntry[] = [
     aliases: ['plugin', 'plugins', 'marketplace', 'dev tools', 'full access', '插件', '插件市场', '开发工具', '完全访问'],
   },
   {
-    id: 'experiments-flags',
-    tabId: 'experiments',
-    titleKey: 'settings.tabs.experiments',
-    pathKeys: ['settings.tabs.experiments'],
-    aliases: ['experiment', 'beta', 'preview', 'computer use', '实验', '预览', '测试', '电脑使用'],
-  },
-  {
     id: 'security-sandbox',
     tabId: 'security',
     titleKey: 'settings.security.sandbox',
     pathKeys: ['settings.tabs.security'],
-    aliases: ['sandbox', 'network sandbox', 'file backup', 'archived chats', 'proxy', 'security', '沙盒', '联网', '文件备份', '归档对话', '代理', '安全'],
+    aliases: ['sandbox', 'network sandbox', 'file backup', 'archived chats', 'proxy', 'security', 'computer use', '沙盒', '联网', '文件备份', '归档对话', '代理', '安全', '电脑使用'],
   },
   {
     id: 'security-proxy',

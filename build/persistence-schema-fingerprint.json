@@ -657,7 +657,7 @@
     ],
     "version": 3
   },
-  "payloadFingerprint": "sha256:58a1a8312cac915411c04e4edaffb2d9dc1de9bfba4989263f36ffbb97d278ca",
+  "payloadFingerprint": "sha256:ceb487fa491bf49f1aea308bc619705e3b44d722bf33393c6ce4363d6068fda3",
   "registry": [
     {
       "affectedByEpochMigration": true,
@@ -3150,8 +3150,8 @@
   ],
   "review": {
     "classification": "compatible",
-    "compatibilityReason": "Removed obsolete Beautify markdown-cover upload staging store and markdown-cover-service exemption (#98)",
-    "payloadFingerprint": "sha256:58a1a8312cac915411c04e4edaffb2d9dc1de9bfba4989263f36ffbb97d278ca"
+    "compatibilityReason": "Removed retired interactive card tools from bridge deny-list (#99); no persisted format changed.",
+    "payloadFingerprint": "sha256:ceb487fa491bf49f1aea308bc619705e3b44d722bf33393c6ce4363d6068fda3"
   },
   "schemas": [
     {
@@ -3663,7 +3663,7 @@
       "contract": "bridge index, legacy session metadata, title, and vision sidecar readers",
       "kind": "runtime-contract",
       "module": "core/bridge-session-manager.ts",
-      "sourceHash": "sha256:c841246dcc293373e23f59e0181bee4efa59a96186a07548d67188408c0e83e0",
+      "sourceHash": "sha256:5e6836a89ba6f327ab362ac2a60a60216a26d884c79d0276c075e1f8219b0b15",
       "storeId": "session-sidecars"
     },
     {

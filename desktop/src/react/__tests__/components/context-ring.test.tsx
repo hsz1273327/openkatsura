@@ -133,14 +133,17 @@ describe('ContextRing', () => {
     expect(sendMock).not.toHaveBeenCalled();
   });
 
-  it('shows and runs instant simple compaction only when its experiment is enabled', async () => {
-    hanaFetchMock.mockResolvedValueOnce(new Response(JSON.stringify({
-      experiments: [{ id: 'session.instant_simple_compaction', value: true }],
-    })));
+  it('shows and runs instant simple compaction when enabled via settings broadcast', async () => {
     useStore.setState({ compactingSessions: [] } as never);
 
     const { container } = render(<ContextRing />);
-    await waitFor(() => expect(hanaFetchMock).toHaveBeenCalledWith('/api/experiments'));
+    window.dispatchEvent(new CustomEvent('hana-settings', {
+      detail: {
+        type: 'experiment-changed',
+        id: 'session.instant_simple_compaction',
+        value: true,
+      },
+    }));
     fireEvent.click(container.querySelector('button') as HTMLButtonElement);
     const actions = await screen.findAllByRole('menuitem');
     expect(actions.map(item => item.textContent)).toEqual([
@@ -161,7 +164,6 @@ describe('ContextRing', () => {
   it('updates the one-shot menu entry when the settings window broadcasts the toggle', async () => {
     useStore.setState({ compactingSessions: [] } as never);
     const { container } = render(<ContextRing />);
-    await waitFor(() => expect(hanaFetchMock).toHaveBeenCalledWith('/api/experiments'));
 
     window.dispatchEvent(new CustomEvent('hana-settings', {
       detail: {
