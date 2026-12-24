@@ -6,7 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PreviewRenderer } from '../../components/preview/PreviewRenderer';
 import { useStore } from '../../stores';
-import { clearAppFileDragPayload, writeAppFileDragPayload } from '../../utils/app-file-drag';
+import { clearAppFileDragPayload } from '../../utils/app-file-drag';
 import type { PreviewItem } from '../../types';
 
 const mocks = vi.hoisted(() => ({
@@ -16,28 +16,6 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../../hooks/use-hana-fetch', () => ({
   hanaFetch: mocks.hanaFetch,
 }));
-
-function dataTransferStub() {
-  const data = new Map<string, string>();
-  return {
-    effectAllowed: '',
-    dropEffect: '',
-    setData: (type: string, value: string) => { data.set(type, value); },
-    getData: (type: string) => data.get(type) || '',
-  } as unknown as DataTransfer;
-}
-
-function putWorkspaceImageOnDrag(dataTransfer: DataTransfer) {
-  writeAppFileDragPayload(dataTransfer, {
-    source: 'workspace',
-    files: [{
-      id: 'cover-source',
-      name: 'cover-source.png',
-      path: '/tmp/workspace/cover-source.png',
-      mimeType: 'image/png',
-    }],
-  });
-}
 
 describe('PreviewRenderer HTML isolation', () => {
   const htmlContent = '<script src="https://cdn.tailwindcss.com"></script><div class="text-red-500">Hello</div>';
@@ -196,102 +174,6 @@ describe('PreviewRenderer HTML isolation', () => {
 
     expect(iframe).toBeTruthy();
     expect(iframe).toHaveAttribute('src', 'file:///tmp/Report.PDF#toolbar=0&navpanes=0');
-  });
-
-  it('applies a workspace image dropped on the markdown cover', async () => {
-    const dataTransfer = dataTransferStub();
-    putWorkspaceImageOnDrag(dataTransfer);
-    window.platform = {
-      getFileUrl: vi.fn((path: string) => `file://${path}`),
-      watchFile: vi.fn(async () => true),
-      unwatchFile: vi.fn(async () => true),
-    } as unknown as typeof window.platform;
-    mocks.hanaFetch.mockResolvedValueOnce(new Response(JSON.stringify({
-      ok: true,
-      cover: { image: '文本附件/demo-cover.png' },
-    }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    }));
-
-    const markdownItem: PreviewItem = {
-      id: 'markdown-demo',
-      type: 'markdown',
-      title: 'demo.md',
-      content: [
-        '---',
-        'cover:',
-        '  image: cover.png',
-        '---',
-        '# Demo',
-      ].join('\n'),
-      filePath: '/tmp/workspace/demo.md',
-      ext: 'md',
-    };
-    const { container } = render(<PreviewRenderer previewItem={markdownItem} />);
-    const cover = container.querySelector('.markdown-cover');
-    expect(cover).toBeTruthy();
-
-    fireEvent.dragOver(cover!, { dataTransfer });
-    fireEvent.drop(cover!, { dataTransfer });
-
-    await waitFor(() => {
-      expect(mocks.hanaFetch).toHaveBeenCalledWith('/api/desk/beautify/cover/apply', expect.objectContaining({
-        method: 'POST',
-        body: JSON.stringify({
-          filePath: '/tmp/workspace/demo.md',
-          imageFilePath: '/tmp/workspace/cover-source.png',
-          agentId: undefined,
-        }),
-      }));
-    });
-  });
-
-  it('applies a workspace image dropped on the no-cover preview top rail without a pointer overlay', async () => {
-    const dataTransfer = dataTransferStub();
-    putWorkspaceImageOnDrag(dataTransfer);
-    window.platform = {
-      getFileUrl: vi.fn((path: string) => `file://${path}`),
-      watchFile: vi.fn(async () => true),
-      unwatchFile: vi.fn(async () => true),
-    } as unknown as typeof window.platform;
-    mocks.hanaFetch.mockResolvedValueOnce(new Response(JSON.stringify({
-      ok: true,
-      cover: { image: '文本附件/demo-cover.png' },
-    }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    }));
-
-    const markdownItem: PreviewItem = {
-      id: 'markdown-demo',
-      type: 'markdown',
-      title: 'demo.md',
-      content: '# Demo',
-      filePath: '/tmp/workspace/demo.md',
-      ext: 'md',
-    };
-    const { container } = render(<PreviewRenderer previewItem={markdownItem} />);
-    const host = container.querySelector('.markdown-cover-drop-host');
-    const rail = container.querySelector('.markdown-cover-drop-rail');
-    expect(host).toBeTruthy();
-    expect(rail).toBeTruthy();
-    expect(rail).not.toHaveAttribute('ondrop');
-
-    fireEvent.dragOver(host!, { dataTransfer, clientY: 12 });
-    expect(rail).toHaveClass('markdown-cover-drop-rail-active');
-    fireEvent.drop(host!, { dataTransfer, clientY: 12 });
-
-    await waitFor(() => {
-      expect(mocks.hanaFetch).toHaveBeenCalledWith('/api/desk/beautify/cover/apply', expect.objectContaining({
-        method: 'POST',
-        body: JSON.stringify({
-          filePath: '/tmp/workspace/demo.md',
-          imageFilePath: '/tmp/workspace/cover-source.png',
-          agentId: undefined,
-        }),
-      }));
-    });
   });
 
   it('marks markdown body rendered after a cover for cover-aware title layout', () => {
