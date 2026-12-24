@@ -604,6 +604,23 @@ export function createHeartbeat({
   onBeat, onJianBeat,
   intervalMinutes, emitDevLog,
   overwatchPath, locale,
+  maxRunsPerWindow = 6,
+  budgetWindowMs = 60 * 60 * 1000,
+  now = () => Date.now(),
+}: {
+  getDeskFiles?: any;
+  getWorkspacePath?: any;
+  getAgentName?: any;
+  registryPath?: any;
+  onBeat?: any;
+  onJianBeat?: any;
+  intervalMinutes?: number;
+  emitDevLog?: any;
+  overwatchPath?: any;
+  locale?: string;
+  maxRunsPerWindow?: number;
+  budgetWindowMs?: number;
+  now?: () => number;
 }) {
   const isZh = !locale || String(locale).startsWith("zh");
   const devlog = (text, level = "heartbeat") => {
@@ -612,13 +629,49 @@ export function createHeartbeat({
   const INTERVAL = (intervalMinutes || 31) * 60 * 1000;
   const COOLDOWN = 2 * 60 * 1000;
   const BEAT_TIMEOUT = 5 * 60 * 1000;
+  const MAX_RUNS_PER_WINDOW = Math.max(1, Number(maxRunsPerWindow) || 6);
+  const BUDGET_WINDOW_MS = Math.max(1_000, Number(budgetWindowMs) || 60 * 60 * 1000);
 
   let _timer = null;
   let _running = false;
   let _beatPromise = null;
   let _lastTrigger = 0;
+  let _runTimestamps: number[] = [];
   /** @type {Map<string, number>} name → mtime */
   let _lastDeskSnapshot = new Map();
+
+  function _pruneBudgetWindow(currentMs = now()) {
+    const cutoff = currentMs - BUDGET_WINDOW_MS;
+    _runTimestamps = _runTimestamps.filter((ts) => ts > cutoff);
+  }
+
+  function _consumeSentinelBudget(): boolean {
+    const currentMs = now();
+    _pruneBudgetWindow(currentMs);
+    if (_runTimestamps.length >= MAX_RUNS_PER_WINDOW) {
+      log.warn(`sentinel budget reached (${_runTimestamps.length}/${MAX_RUNS_PER_WINDOW}), skipping background run`);
+      devlog(
+        isZh
+          ? `看门人预算已达上限（${_runTimestamps.length}/${MAX_RUNS_PER_WINDOW}），跳过本次后台执行`
+          : `Sentinel run budget reached (${_runTimestamps.length}/${MAX_RUNS_PER_WINDOW}); skipping run`,
+        "warn",
+      );
+      return false;
+    }
+    _runTimestamps.push(currentMs);
+    return true;
+  }
+
+  function getSentinelStats() {
+    _pruneBudgetWindow();
+    return {
+      running: _running,
+      runsInWindow: _runTimestamps.length,
+      maxRunsPerWindow: MAX_RUNS_PER_WINDOW,
+      budgetWindowMs: BUDGET_WINDOW_MS,
+      budgetExhausted: _runTimestamps.length >= MAX_RUNS_PER_WINDOW,
+    };
+  }
 
   // ── 指纹注册表 ──
 
@@ -699,8 +752,8 @@ export function createHeartbeat({
       log.log(summary);
       devlog(summary);
 
-      // ── Phase 1: 工作台巡检（始终执行，让 agent 结合记忆判断） ──
-      {
+      // ── Phase 1: 工作台看门人（仅在有文件变化或 overwatch 关注项，且未超预算时执行） ──
+      if ((deskChanged || Boolean(overwatch)) && _consumeSentinelBudget()) {
         // 读取巡检日志（截断）
         const patrolLogPath = wsPath
           ? path.join(resolveAgentWorkspaceOutputDirs(wsPath, agentName, locale).patrolDir, "patrol-log.md")
@@ -769,8 +822,10 @@ export function createHeartbeat({
       const jianChanged = !prev || prev.jianHash !== jianHash;
       const filesChanged = !prev || prev.filesHash !== filesHash;
 
-      // 有内容就触发，agent 自己决定要不要行动
-      result.push({ ...dir, jianHash, filesHash, jianChanged, filesChanged });
+      // 仅当 jian.md 或目录文件确实发生变动时才触发，避免无变化时反复空跑烧额度
+      if (jianChanged || filesChanged) {
+        result.push({ ...dir, jianHash, filesHash, jianChanged, filesChanged });
+      }
     }
 
     return result;
@@ -783,6 +838,7 @@ export function createHeartbeat({
     const registry = loadRegistry();
 
     for (const dir of changes) {
+      if (!_consumeSentinelBudget()) break;
       const label = dir.name === "." ? (isZh ? "根目录" : "root") : dir.name;
       log.log(`Phase 2: 笺 [${label}] 有变化，执行中...`);
       devlog(`笺 [${label}] 有变化，执行中...`);
@@ -873,16 +929,16 @@ export function createHeartbeat({
   }
 
   function triggerNow() {
-    const now = Date.now();
-    if (now - _lastTrigger < COOLDOWN) {
+    const currentMs = now();
+    if (currentMs - _lastTrigger < COOLDOWN) {
       devlog("手动触发冷却中，跳过");
       return false;
     }
-    _lastTrigger = now;
+    _lastTrigger = currentMs;
     devlog("手动触发心跳");
     beat();
     return true;
   }
 
-  return { start, stop, beat, triggerNow };
+  return { start, stop, beat, triggerNow, getSentinelStats };
 }

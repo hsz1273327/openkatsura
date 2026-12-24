@@ -106,6 +106,8 @@ export function RightWorkspacePanel({ compact = false }: { compact?: boolean }) 
   const setRightWorkspaceTab = useStore(s => s.setRightWorkspaceTab);
   const jianView = useStore(s => s.jianView);
   const jianDrawerOpen = useStore(s => s.jianDrawerOpen);
+  const patrolEnabled = useStore(s => s.patrolEnabled);
+  const showJian = patrolEnabled || jianDrawerOpen;
   const t = window.t ?? ((p: string) => p);
 
   if (jianView.startsWith('widget:')) {
@@ -134,7 +136,8 @@ export function RightWorkspacePanel({ compact = false }: { compact?: boolean }) 
       <div
         className={`universal-card ${styles.workspaceCard}`}
         data-right-workspace-card=""
-        data-jian-open={jianDrawerOpen ? 'true' : 'false'}
+        data-jian-open={showJian && jianDrawerOpen ? 'true' : 'false'}
+        data-jian-visible={showJian ? 'true' : 'false'}
       >
         <WorkspaceHeader />
         <div className={styles.tabs} role="tablist" aria-label={t('rightWorkspace.tabs.label')} style={tabsStyle}>
@@ -158,8 +161,8 @@ export function RightWorkspacePanel({ compact = false }: { compact?: boolean }) 
         <div className={styles.content} role="tabpanel">
           <TabContent activeTab={activeTab} />
         </div>
-        <JianDrawer />
-        <JianFloatingToggle />
+        {showJian && <JianDrawer />}
+        {showJian && <JianFloatingToggle />}
       </div>
       {!compact && (
         <>

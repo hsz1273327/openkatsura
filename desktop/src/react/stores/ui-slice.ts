@@ -23,6 +23,8 @@ export interface UiSlice {
   activePanel: ActivePanel;
   rightWorkspaceTab: RightWorkspaceTab;
   jianDrawerOpen: boolean;
+  /** Whether local Patrol/Sentinel heartbeat is enabled; Jian drawer stays hidden when false. */
+  patrolEnabled: boolean;
   locale: string;
   /** Skill 预览 overlay 数据（null = 关闭） */
   skillViewerData: { name: string; baseDir: string; filePath?: string; installed?: boolean } | null;
@@ -46,6 +48,7 @@ export interface UiSlice {
   setActivePanel: (panel: ActivePanel) => void;
   setRightWorkspaceTab: (tab: RightWorkspaceTab) => void;
   setJianDrawerOpen: (open: boolean) => void;
+  setPatrolEnabled: (enabled: boolean) => void;
   setChannelCreateOverlayVisible: (visible: boolean) => void;
   setMediaViewer: (state: MediaViewerState | null) => void;
   setSettingsModal: (state: SettingsModalState) => void;
@@ -68,6 +71,7 @@ export const createUiSlice = (
   activePanel: null,
   rightWorkspaceTab: 'workspace',
   jianDrawerOpen: false,
+  patrolEnabled: false,
   // Keep locale empty until i18n.load() finishes so the first successful
   // locale sync always triggers a rerender, even for the default zh locale.
   locale: '',
@@ -87,6 +91,7 @@ export const createUiSlice = (
   setActivePanel: (panel) => set({ activePanel: panel }),
   setRightWorkspaceTab: (tab) => set({ rightWorkspaceTab: tab }),
   setJianDrawerOpen: (open) => set({ jianDrawerOpen: open }),
+  setPatrolEnabled: (enabled) => set({ patrolEnabled: !!enabled }),
   setChannelCreateOverlayVisible: (visible) => set({ channelCreateOverlayVisible: visible }),
   setMediaViewer: (state) => set({ mediaViewer: state }),
   setSettingsModal: (state) => set({ settingsModal: state }),

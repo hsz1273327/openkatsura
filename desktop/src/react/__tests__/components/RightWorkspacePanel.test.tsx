@@ -103,6 +103,7 @@ function resetStore(items: ChatListItem[] = []) {
     serverToken: 'local-token',
     rightWorkspaceTab: 'workspace',
     jianDrawerOpen: true,
+    patrolEnabled: true,
     deskBasePath: '/tmp/hana-work',
     deskCurrentPath: '',
     deskFiles: [],
@@ -877,6 +878,15 @@ describe('RightWorkspacePanel', () => {
     expect(screen.queryByRole('button', { name: `打开 ${name}` })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: `定位 ${name}` })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: `复制路径 ${name}` })).not.toBeInTheDocument();
+  });
+
+  it('hides the Jian drawer and toggle when patrolEnabled is false and drawer is closed', () => {
+    useStore.setState({ patrolEnabled: false, jianDrawerOpen: false } as never);
+    render(<RightWorkspacePanel />);
+
+    expect(screen.queryByRole('region', { name: '笺' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '展开笺' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '收起笺' })).not.toBeInTheDocument();
   });
 
   it('collapses and expands the Jian drawer without unmounting its editor state', () => {

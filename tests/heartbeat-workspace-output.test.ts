@@ -20,7 +20,7 @@ describe("heartbeat workspace output directories", () => {
   it("tells the agent to use visible OH-Works patrol and activity folders", async () => {
     const onBeat = vi.fn().mockResolvedValue(undefined);
     const heartbeat = createHeartbeat({
-      getDeskFiles: async () => [],
+      getDeskFiles: async () => [{ name: "note.md", isDir: false, size: 12, mtime: 1000 }],
       getWorkspacePath: () => tempRoot,
       getAgentName: () => "小/花:*?",
       registryPath: path.join(tempRoot, ".registry", "jian-registry.json"),
@@ -47,7 +47,7 @@ describe("heartbeat workspace output directories", () => {
       });
     });
     const heartbeat = createHeartbeat({
-      getDeskFiles: async () => [],
+      getDeskFiles: async () => [{ name: "note.md", isDir: false, size: 12, mtime: 1000 }],
       getWorkspacePath: () => tempRoot,
       getAgentName: () => "Hana",
       registryPath: path.join(tempRoot, ".registry", "jian-registry.json"),
@@ -99,7 +99,7 @@ describe("heartbeat workspace output directories", () => {
       });
     });
     const heartbeat = createHeartbeat({
-      getDeskFiles: async () => [],
+      getDeskFiles: async () => [{ name: "note.md", isDir: false, size: 12, mtime: 1000 }],
       getWorkspacePath: () => tempRoot,
       getAgentName: () => "Hana",
       registryPath: path.join(tempRoot, ".registry", "jian-registry.json"),
@@ -132,7 +132,7 @@ describe("heartbeat workspace output directories", () => {
       });
     });
     const heartbeat = createHeartbeat({
-      getDeskFiles: async () => [],
+      getDeskFiles: async () => [{ name: "note.md", isDir: false, size: 12, mtime: 1000 }],
       getWorkspacePath: () => tempRoot,
       getAgentName: () => "Hana",
       registryPath: path.join(tempRoot, ".registry", "jian-registry.json"),
