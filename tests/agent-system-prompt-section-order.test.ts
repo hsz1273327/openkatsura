@@ -30,7 +30,8 @@ function makeAgent(locale: string) {
   fs.mkdirSync(path.join(agentDir, "avatars"), { recursive: true });
   fs.mkdirSync(path.join(productDir, "yuan"), { recursive: true });
   fs.mkdirSync(userDir, { recursive: true });
-  fs.writeFileSync(path.join(productDir, "yuan", "hanako.md"), "AGENTSMD-TEMPLATE-MARKER", "utf-8");
+  fs.writeFileSync(path.join(productDir, "yuan", "hanako.md"), "YUAN-TEMPLATE-MARKER", "utf-8");
+  fs.writeFileSync(path.join(agentDir, "AGENTS.md"), "AGENTSMD-TEMPLATE-MARKER\n", "utf-8");
   fs.writeFileSync(path.join(userDir, "user.md"), "PROFILE-MARKER\n", "utf-8");
   fs.writeFileSync(path.join(agentDir, "pinned.md"), "PINNED-MARKER\n", "utf-8");
   fs.writeFileSync(path.join(agentDir, "memory", "memory.md"), "MEMORY-MARKER\n", "utf-8");

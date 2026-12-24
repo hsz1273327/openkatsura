@@ -206,8 +206,8 @@ describe("settings snapshot route", () => {
     await fs.rm(path.join(agentDir, "identity.md"));
     await fs.rm(path.join(agentDir, "AGENTS.md"));
     const productDir = path.join(tmpRoot!, "product");
-    await writeFile(path.join(productDir, "identity-templates", "hanako.md"), "Template identity content");
-    await writeFile(path.join(productDir, "agents-templates", "hanako.md"), "Template persona content");
+    await writeFile(path.join(productDir, "identity-templates", "katsura.md"), "Template identity content");
+    await writeFile(path.join(productDir, "agents-templates", "katsura.md"), "Template persona content");
     (engine as any).productDir = productDir;
 
     const app = new Hono();
