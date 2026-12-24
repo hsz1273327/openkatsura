@@ -45,13 +45,12 @@ describe("AgentToolsSection", () => {
   it("renders registered optional toggles while ignoring global tools", () => {
     const { container } = render(
       <AgentToolsSection
-        availableTools={["automation", "beautify", "browser", "computer", "cron", "dm", "install_skill", "office", "update_settings", "workflow", "read"]}
+        availableTools={["automation", "browser", "computer", "cron", "dm", "install_skill", "office", "update_settings", "workflow", "read"]}
         disabled={[]}
       />
     );
-    expect(container.querySelectorAll("[data-tool-name]")).toHaveLength(7);
+    expect(container.querySelectorAll("[data-tool-name]")).toHaveLength(6);
     expect(getRow(container, "automation")).toBeTruthy();
-    expect(getRow(container, "beautify")).toBeTruthy();
     expect(getRow(container, "browser")).toBeTruthy();
     expect(getRow(container, "computer")).toBeNull();
     expect(getRow(container, "cron")).toBeNull();
@@ -70,9 +69,8 @@ describe("AgentToolsSection", () => {
         disabled={["update_settings", "dm"]}
       />
     );
-    expect(container.querySelectorAll("[data-tool-name]")).toHaveLength(8);
+    expect(container.querySelectorAll("[data-tool-name]")).toHaveLength(7);
     expect(getRow(container, "automation")).toBeTruthy();
-    expect(getRow(container, "beautify")).toBeTruthy();
     expect(getRow(container, "browser")).toBeTruthy();
     expect(getRow(container, "computer")).toBeNull();
     expect(getRow(container, "office")).toBeTruthy();
@@ -83,13 +81,12 @@ describe("AgentToolsSection", () => {
   it("never renders the retired dm row", () => {
     const { container } = render(
       <AgentToolsSection
-        availableTools={["beautify", "browser", "computer", "cron", "install_skill", "office", "update_settings", "read"]}
+        availableTools={["browser", "computer", "cron", "install_skill", "office", "update_settings", "read"]}
         disabled={[]}
       />
     );
-    expect(container.querySelectorAll("[data-tool-name]")).toHaveLength(5);
+    expect(container.querySelectorAll("[data-tool-name]")).toHaveLength(4);
     expect(getRow(container, "dm")).toBeNull();
-    expect(getRow(container, "beautify")).toBeTruthy();
     expect(getRow(container, "browser")).toBeTruthy();
     expect(getRow(container, "computer")).toBeNull();
     expect(getRow(container, "office")).toBeTruthy();

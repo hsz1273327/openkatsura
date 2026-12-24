@@ -10,12 +10,11 @@ import {
   type MarkdownCover,
   type MarkdownCoverLayoutPatch,
 } from '../utils/markdown-cover';
-import {
-  isExternalCoverImagePath,
-  regenerateMarkdownCoverWithPrompt,
-  saveMarkdownCoverImage,
-} from '../utils/markdown-cover-actions';
 import { markdownImageContextFacet } from './md-decorations';
+
+function isExternalCoverImagePath(imagePath: string): boolean {
+  return /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(imagePath);
+}
 
 function clamp(value: number | undefined, min: number, max: number, fallback: number): number {
   if (!Number.isFinite(value)) return fallback;
@@ -155,12 +154,6 @@ class MarkdownCoverWidget extends WidgetType {
       menu.style.left = `${event.clientX}px`;
       menu.style.top = `${event.clientY}px`;
       menu.addEventListener('pointerdown', (pointerEvent) => pointerEvent.stopPropagation());
-      menu.appendChild(makeMenuButton('保存图片', () => {
-        void saveMarkdownCoverImage(imagePath);
-      }));
-      menu.appendChild(makeMenuButton('自定义提示词生成图片', () => {
-        void regenerateMarkdownCoverWithPrompt(this.markdownFilePath);
-      }));
       const deleteButton = makeMenuButton('删除封面', () => deleteCover(view));
       deleteButton.className = 'markdown-cover-menu-danger';
       menu.appendChild(deleteButton);

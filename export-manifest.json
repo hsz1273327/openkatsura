@@ -681,7 +681,6 @@
     "shared/config-scope.ts",
     "shared/contract-versions.cjs",
     "shared/contract-versions.json",
-    "shared/cover-gallery-presets.ts",
     "shared/data-epoch.cjs",
     "shared/default-workspace-constants.ts",
     "shared/default-workspace.ts",

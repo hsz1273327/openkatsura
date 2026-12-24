@@ -5,7 +5,7 @@
  * 每种 previewItem 类型对应一个 JSX 分支或子组件。
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { renderMarkdownPreview } from '../../utils/markdown';
 import {
   parseMarkdownCover,
@@ -16,19 +16,6 @@ import {
   type MarkdownCover,
   type MarkdownCoverLayoutPatch,
 } from '../../utils/markdown-cover';
-import {
-  dispatchCoverNotice,
-  type MarkdownCoverTargetInput,
-} from '../../utils/markdown-cover-generation';
-import {
-  isExternalCoverImagePath,
-  regenerateMarkdownCoverWithPrompt,
-  saveMarkdownCoverImage,
-} from '../../utils/markdown-cover-actions';
-import {
-  applyMarkdownCoverImageDrop,
-  hasMarkdownCoverDropImage,
-} from '../../utils/markdown-cover-drop';
 import { parseCSV, injectCopyButtons } from '../../utils/format';
 import { observeMarkdownRhythmSnap } from '../../utils/markdown-rhythm';
 import { fileIconSvg } from '../../utils/icons';
@@ -181,6 +168,14 @@ function coverLayout(cover: MarkdownCover): Required<MarkdownCoverLayoutPatch> {
   };
 }
 
+function isExternalCoverImagePath(imagePath: string): boolean {
+  return /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(imagePath);
+}
+
+function dispatchCoverNotice(message: string, level: 'success' | 'error' = 'success'): void {
+  window.dispatchEvent(new CustomEvent('hana-inline-notice', { detail: { message, level } }));
+}
+
 function remoteWorkbenchCoverImageUrl(previewItem: PreviewItem, image: string | null | undefined): string | null {
   if (!image || !isRemoteWorkbenchContentRef(previewItem.remoteContentRef)) return null;
   if (isExternalCoverImagePath(image)) return image;
@@ -196,21 +191,6 @@ function remoteWorkbenchCoverImageUrl(previewItem: PreviewItem, image: string | 
   return `/api/workbench/content?${params.toString()}`;
 }
 
-function markdownCoverTargetForPreviewItem(previewItem: PreviewItem): MarkdownCoverTargetInput | null {
-  if (previewItem.filePath) return { filePath: previewItem.filePath };
-  if (!isRemoteWorkbenchContentRef(previewItem.remoteContentRef)) return null;
-  const normalized = normalizeWorkbenchContentRef(previewItem.remoteContentRef);
-  return {
-    target: {
-      kind: 'workbench-file',
-      mountId: normalized.mountId || normalized.rootId || 'default',
-      rootId: normalized.rootId || normalized.mountId || 'default',
-      subdir: normalized.subdir || '',
-      name: normalized.name,
-    },
-  };
-}
-
 async function writeMarkdownPreviewContent(previewItem: PreviewItem, content: string) {
   if (isRemoteWorkbenchContentRef(previewItem.remoteContentRef)) {
     const result = await saveRemoteWorkbenchContent(previewItem.remoteContentRef, content, previewItem.fileVersion ?? null);
@@ -224,7 +204,6 @@ async function writeMarkdownPreviewContent(previewItem: PreviewItem, content: st
 function MarkdownCoverView({ previewItem, cover }: { previewItem: PreviewItem; cover: MarkdownCover }) {
   const [layout, setLayout] = useState(() => coverLayout(cover));
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
-  const [coverDropActive, setCoverDropActive] = useState(false);
   const layoutRef = useRef(layout);
   const dragRef = useRef<null | {
     kind: 'position' | 'height';
@@ -252,7 +231,6 @@ function MarkdownCoverView({ previewItem, cover }: { previewItem: PreviewItem; c
   const imageUrl = remoteImageUrl || (imagePath && isExternalCoverImagePath(imagePath)
     ? imagePath
     : imagePath ? window.platform?.getFileUrl?.(imagePath) || imagePath : null);
-  const coverTarget = useMemo(() => markdownCoverTargetForPreviewItem(previewItem), [previewItem]);
 
   const persistLayout = useCallback(async (nextLayout: Required<MarkdownCoverLayoutPatch>) => {
     const writeNext = async (content: string, version: PreviewItem['fileVersion']) => {
@@ -351,45 +329,11 @@ function MarkdownCoverView({ previewItem, cover }: { previewItem: PreviewItem; c
     };
   }, [layout]);
 
-  const saveImage = useCallback(async () => {
-    setMenu(null);
-    await saveMarkdownCoverImage(imagePath);
-  }, [imagePath]);
-
-  const regenerateWithPrompt = useCallback(async () => {
-    setMenu(null);
-    await regenerateMarkdownCoverWithPrompt(coverTarget);
-  }, [coverTarget]);
-
-  const handleCoverDragOver = useCallback((event: DragEvent<HTMLDivElement>) => {
-    if (!coverTarget || !hasMarkdownCoverDropImage(event.dataTransfer)) return;
-    event.preventDefault();
-    event.stopPropagation();
-    event.dataTransfer.dropEffect = 'copy';
-    setCoverDropActive(true);
-  }, [coverTarget]);
-
-  const handleCoverDragLeave = useCallback((event: DragEvent<HTMLDivElement>) => {
-    if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
-    setCoverDropActive(false);
-  }, []);
-
-  const handleCoverDrop = useCallback((event: DragEvent<HTMLDivElement>) => {
-    if (!coverTarget || !hasMarkdownCoverDropImage(event.dataTransfer)) return;
-    event.preventDefault();
-    event.stopPropagation();
-    setCoverDropActive(false);
-    void applyMarkdownCoverImageDrop({
-      ...coverTarget,
-      dataTransfer: event.dataTransfer,
-    });
-  }, [coverTarget]);
-
   if (!imageUrl) return null;
 
   return (
     <div
-      className={`markdown-cover${coverDropActive ? ' markdown-cover-drop-active' : ''}`}
+      className="markdown-cover"
       style={{
         width: `${layout.displayWidth}%`,
         height: `${layout.displayHeight}px`,
@@ -401,9 +345,6 @@ function MarkdownCoverView({ previewItem, cover }: { previewItem: PreviewItem; c
         event.stopPropagation();
         setMenu({ x: event.clientX, y: event.clientY });
       }}
-      onDragOver={handleCoverDragOver}
-      onDragLeave={handleCoverDragLeave}
-      onDrop={handleCoverDrop}
     >
       <img
         src={imageUrl}
@@ -424,70 +365,9 @@ function MarkdownCoverView({ previewItem, cover }: { previewItem: PreviewItem; c
           style={{ left: `${menu.x}px`, top: `${menu.y}px` }}
           onPointerDown={(event) => event.stopPropagation()}
         >
-          <button type="button" onClick={saveImage}>{t('preview.cover.saveImage')}</button>
-          <button type="button" onClick={regenerateWithPrompt}>{t('preview.cover.regenerateWithPrompt')}</button>
           <button type="button" className="markdown-cover-menu-danger" onClick={deleteCover}>{t('preview.cover.deleteCover')}</button>
         </div>
       )}
-    </div>
-  );
-}
-
-function isMarkdownTopCoverDrop(event: DragEvent<HTMLElement>): boolean {
-  const rect = event.currentTarget.getBoundingClientRect();
-  const y = Number.isFinite(event.clientY) ? event.clientY : rect.top;
-  return y >= rect.top && y <= rect.top + 40;
-}
-
-function MarkdownCoverDropRail({ active }: { active: boolean }) {
-  return (
-    <div
-      aria-hidden="true"
-      className={`markdown-cover-drop-rail${active ? ' markdown-cover-drop-rail-active' : ''}`}
-    />
-  );
-}
-
-function MarkdownNoCoverDropHost({ coverTarget, children }: { coverTarget: MarkdownCoverTargetInput | null; children: ReactNode }) {
-  const [active, setActive] = useState(false);
-
-  const handleDragOver = useCallback((event: DragEvent<HTMLDivElement>) => {
-    if (!coverTarget || !hasMarkdownCoverDropImage(event.dataTransfer) || !isMarkdownTopCoverDrop(event)) {
-      setActive(false);
-      return;
-    }
-    event.preventDefault();
-    event.stopPropagation();
-    event.dataTransfer.dropEffect = 'copy';
-    setActive(true);
-  }, [coverTarget]);
-
-  const handleDragLeave = useCallback((event: DragEvent<HTMLDivElement>) => {
-    if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
-    setActive(false);
-  }, []);
-
-  const handleDrop = useCallback((event: DragEvent<HTMLDivElement>) => {
-    if (!coverTarget || !hasMarkdownCoverDropImage(event.dataTransfer) || !isMarkdownTopCoverDrop(event)) return;
-    event.preventDefault();
-    event.stopPropagation();
-    setActive(false);
-    void applyMarkdownCoverImageDrop({
-      ...coverTarget,
-      dataTransfer: event.dataTransfer,
-    });
-  }, [coverTarget]);
-
-  if (!coverTarget) return <>{children}</>;
-  return (
-    <div
-      className="markdown-cover-drop-host"
-      onDragOver={handleDragOver}
-      onDragLeave={handleDragLeave}
-      onDrop={handleDrop}
-    >
-      <MarkdownCoverDropRail active={active} />
-      {children}
     </div>
   );
 }
@@ -496,7 +376,6 @@ function MarkdownPreview({ previewItem }: { previewItem: PreviewItem }) {
   const divRef = useRef<HTMLDivElement>(null);
   const [linkMenu, setLinkMenu] = useState<LinkContextMenuState | null>(null);
   const cover = useMemo(() => parseMarkdownCover(previewItem.content), [previewItem.content]);
-  const coverTarget = useMemo(() => markdownCoverTargetForPreviewItem(previewItem), [previewItem]);
   const body = useMemo(() => stripMarkdownFrontMatterForPreview(previewItem.content), [previewItem.content]);
   const linkContext = useMemo<LinkOpenContext>(() => ({
     origin: 'desk',
@@ -563,41 +442,20 @@ function MarkdownPreview({ previewItem }: { previewItem: PreviewItem }) {
     <>
       <div className={previewStyles.markdownPreviewDocument}>
         {cover && <MarkdownCoverView previewItem={previewItem} cover={cover} />}
-        {cover ? (
-          <>
-            <MarkdownPropertiesBlock content={previewItem.content} />
-            <div
-              ref={divRef}
-              className="preview-markdown md-content markdown-has-cover"
-              onClick={handleLinkClick}
-              onContextMenu={handleLinkContextMenu}
-              dangerouslySetInnerHTML={{
-                __html: renderMarkdownPreview(body, {
-                  filePath: previewItem.filePath,
-                  getFileUrl: window.platform?.getFileUrl,
-                }),
-              }}
-            />
-            <DocumentReferencesBlock previewItem={previewItem} />
-          </>
-        ) : (
-          <MarkdownNoCoverDropHost coverTarget={coverTarget}>
-            <MarkdownPropertiesBlock content={previewItem.content} />
-            <div
-              ref={divRef}
-              className="preview-markdown md-content"
-              onClick={handleLinkClick}
-              onContextMenu={handleLinkContextMenu}
-              dangerouslySetInnerHTML={{
-                __html: renderMarkdownPreview(body, {
-                  filePath: previewItem.filePath,
-                  getFileUrl: window.platform?.getFileUrl,
-                }),
-              }}
-            />
-            <DocumentReferencesBlock previewItem={previewItem} />
-          </MarkdownNoCoverDropHost>
-        )}
+        <MarkdownPropertiesBlock content={previewItem.content} />
+        <div
+          ref={divRef}
+          className={`preview-markdown md-content${cover ? ' markdown-has-cover' : ''}`}
+          onClick={handleLinkClick}
+          onContextMenu={handleLinkContextMenu}
+          dangerouslySetInnerHTML={{
+            __html: renderMarkdownPreview(body, {
+              filePath: previewItem.filePath,
+              getFileUrl: window.platform?.getFileUrl,
+            }),
+          }}
+        />
+        <DocumentReferencesBlock previewItem={previewItem} />
       </div>
       {linkMenu && (
         <LinkContextMenu

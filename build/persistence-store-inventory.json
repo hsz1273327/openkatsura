@@ -619,42 +619,6 @@
       "exemption": null
     },
     {
-      "id": "desk-cover-upload-staging",
-      "ownerModule": "server/routes/desk.ts",
-      "pathPattern": "tmp/markdown-cover-uploads/{token}",
-      "pathPatterns": [
-        "tmp/markdown-cover-uploads/{token}"
-      ],
-      "pathExclusions": [],
-      "pathKind": "tree",
-      "format": "directory-tree",
-      "schemaSource": {
-        "kind": "directory-contract",
-        "module": "server/routes/desk.ts",
-        "contract": "bounded base64 cover upload temporary-directory lifecycle"
-      },
-      "schemaContract": {
-        "kind": "protocol",
-        "source": "server/routes/desk.ts",
-        "compatibility": "The named runtime reader is canonical; this inventory does not imply stricter validation than runtime currently performs."
-      },
-      "openEntry": [
-        "writeUploadedCoverImage"
-      ],
-      "migrationEntry": [],
-      "protocolModules": [],
-      "firstPossibleOpenPhase": "runtime_ready",
-      "firstPossibleWritePhase": "runtime_ready",
-      "epochPolicy": "regenerable",
-      "checkpointPolicy": "Excluded; each cover upload is request-scoped temporary input.",
-      "restorePolicy": "Delete the temporary directory and upload the cover again.",
-      "affectedByEpochMigration": false,
-      "bootstrapSafety": null,
-      "preCoordinatorReadProjection": null,
-      "identityContract": "Temporary directory token owns the upload bytes; the final Markdown attachment has separate workspace ownership.",
-      "exemption": null
-    },
-    {
       "id": "desktop-diagnostics",
       "ownerModule": "desktop/src/shared/desktop-launch-diagnostics.cjs",
       "pathPattern": "diagnostics/desktop-launch",
@@ -6641,33 +6605,6 @@
       "ordinal": 0
     },
     {
-      "sourceFile": "lib/desk/markdown-cover-service.ts",
-      "kind": "atomic-write",
-      "excerpt": "atomicWriteSync(markdownFilePath, nextMarkdown)",
-      "reason": "Copies a generated cover beside an explicitly selected workspace Markdown file and atomically updates that external file.",
-      "storeId": null,
-      "exemptionId": "external-beautify-markdown-output",
-      "ordinal": 0
-    },
-    {
-      "sourceFile": "lib/desk/markdown-cover-service.ts",
-      "kind": "copy-file",
-      "excerpt": "fs.copyFileSync(generatedFilePath, target.absolutePath)",
-      "reason": "Copies a generated cover beside an explicitly selected workspace Markdown file and atomically updates that external file.",
-      "storeId": null,
-      "exemptionId": "external-beautify-markdown-output",
-      "ordinal": 0
-    },
-    {
-      "sourceFile": "lib/desk/markdown-cover-service.ts",
-      "kind": "mkdir",
-      "excerpt": "fs.mkdirSync(target.attachmentDir, { recursive: true })",
-      "reason": "Copies a generated cover beside an explicitly selected workspace Markdown file and atomically updates that external file.",
-      "storeId": null,
-      "exemptionId": "external-beautify-markdown-output",
-      "ordinal": 0
-    },
-    {
       "sourceFile": "lib/diary/diary-writer.ts",
       "kind": "mkdir",
       "excerpt": "fs.mkdirSync(diaryDir, { recursive: true })",
@@ -8730,38 +8667,11 @@
     },
     {
       "sourceFile": "server/routes/desk.ts",
-      "kind": "mkdir",
-      "excerpt": "fs.mkdirSync(uploadRoot, { recursive: true })",
-      "reason": "Writes or removes a bounded temporary cover upload.",
-      "storeId": "desk-cover-upload-staging",
-      "exemptionId": null,
-      "ordinal": 0
-    },
-    {
-      "sourceFile": "server/routes/desk.ts",
       "kind": "remove-path",
       "excerpt": "fs.rmSync(skillDir, { recursive: true, force: true })",
       "reason": "Deletes a skill directory only after the route proves it belongs to the explicitly mounted workspace skill catalog, outside Hana-owned persistence.",
       "storeId": null,
       "exemptionId": "workspace-skill-delete",
-      "ordinal": 0
-    },
-    {
-      "sourceFile": "server/routes/desk.ts",
-      "kind": "remove-path",
-      "excerpt": "fs.rmSync(tempDir, { recursive: true, force: true })",
-      "reason": "Writes or removes a bounded temporary cover upload.",
-      "storeId": "desk-cover-upload-staging",
-      "exemptionId": null,
-      "ordinal": 0
-    },
-    {
-      "sourceFile": "server/routes/desk.ts",
-      "kind": "write-file",
-      "excerpt": "fs.writeFileSync(filePath, buffer)",
-      "reason": "Writes or removes a bounded temporary cover upload.",
-      "storeId": "desk-cover-upload-staging",
-      "exemptionId": null,
       "ordinal": 0
     },
     {
@@ -9993,26 +9903,6 @@
         "mkdir"
       ],
       "linePattern": "tmpDir"
-    },
-    {
-      "id": "external-beautify-markdown-output",
-      "ownerModule": "lib/desk/markdown-cover-service.ts",
-      "sourceFile": "lib/desk/markdown-cover-service.ts",
-      "reason": "Copies a generated cover beside an explicitly selected workspace Markdown file and atomically updates that external file.",
-      "expiresOn": "2027-06-30",
-      "kinds": [
-        "database-open",
-        "write-file",
-        "append-file",
-        "rename",
-        "copy-file",
-        "mkdir",
-        "remove-path",
-        "truncate-file",
-        "atomic-write",
-        "secret-write",
-        "persistent-store-constructor"
-      ]
     },
     {
       "id": "external-default-workspace",

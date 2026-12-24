@@ -92,7 +92,6 @@ describe("persistent store registry", () => {
       "plugin-runtime-data",
       "legacy-upload-cache",
       "character-card-staging",
-      "desk-cover-upload-staging",
       "plugin-download-cache",
       "skill-state",
       "usage-ledger",

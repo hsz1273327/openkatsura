@@ -608,7 +608,6 @@ describe("HTTP route security policy", () => {
       ["GET", "/api/workbench/search"],
       ["GET", "/api/workbench/content"],
       ["HEAD", "/api/workbench/content"],
-      ["GET", "/api/desk/beautify/status"],
       ["GET", "/api/desk/path"],
       ["GET", "/api/desk/files"],
       ["GET", "/api/desk/search-files"],
@@ -627,11 +626,6 @@ describe("HTTP route security policy", () => {
     expect(authorizeHttpRoute({
       method: "POST",
       path: "/api/workbench/actions",
-      principal: reader,
-    })).toMatchObject({ allowed: false, error: "insufficient_scope" });
-    expect(authorizeHttpRoute({
-      method: "POST",
-      path: "/api/desk/beautify/cover/apply",
       principal: reader,
     })).toMatchObject({ allowed: false, error: "insufficient_scope" });
     expect(authorizeHttpRoute({
@@ -654,14 +648,6 @@ describe("HTTP route security policy", () => {
       path: "/api/workbench/upload",
       principal: writer,
     })).toMatchObject({ allowed: true });
-    for (const path of [
-      "/api/desk/beautify/cover",
-      "/api/desk/beautify/cover/apply",
-      "/api/desk/beautify/cover/preset/apply",
-    ]) {
-      expect(authorizeHttpRoute({ method: "POST", path, principal: writer }))
-        .toMatchObject({ allowed: true });
-    }
     expect(authorizeHttpRoute({
       method: "POST",
       path: "/api/desk/files",
