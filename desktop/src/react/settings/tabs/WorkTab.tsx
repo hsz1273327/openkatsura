@@ -67,7 +67,7 @@ export function WorkTab() {
   const showToast = useSettingsStore(s => s.showToast);
 
   // ── Global toggles：直接从 store 派生，单一数据源，避免挂载时 flicker ──
-  const heartbeatMaster = readConfigBoolean(settingsConfig, cfg => cfg.desk?.heartbeat_master, true);
+  const heartbeatMaster = readConfigBoolean(settingsConfig, cfg => cfg.desk?.heartbeat_master, false);
   const automationPermissionMode = settingsConfig
     ? normalizeAutomationPermissionMode(settingsConfig.automation?.permissionMode)
     : undefined;

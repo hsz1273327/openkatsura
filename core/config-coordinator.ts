@@ -580,7 +580,7 @@ export class ConfigCoordinator {
   // ── Heartbeat Master ──
 
   getHeartbeatMaster() {
-    return this._prefs().heartbeat_master !== false;
+    return this._prefs().heartbeat_master === true;
   }
 
   setHeartbeatMaster(enabled) {

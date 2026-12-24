@@ -133,7 +133,11 @@ export function ActivityPanel() {
       .then(data => setActivities(data.activities || []))
       .catch(err => console.warn('[activity] fetch activities failed:', err));
     fetchConfig()
-      .then(data => setHbEnabled(data.desk?.heartbeat_master !== false))
+      .then(data => {
+        const enabled = data.desk?.heartbeat_master === true;
+        setHbEnabled(enabled);
+        useStore.getState().setPatrolEnabled(enabled);
+      })
       .catch(err => console.warn('[activity] fetch config failed:', err));
   }, [setActivities]);
 
@@ -143,6 +147,7 @@ export function ActivityPanel() {
   const toggleHeartbeat = useCallback(async () => {
     const next = !hbEnabled;
     setHbEnabled(next);
+    useStore.getState().setPatrolEnabled(next);
     try {
       await hanaFetch('/api/config', {
         method: 'PUT',
@@ -152,6 +157,7 @@ export function ActivityPanel() {
       invalidateConfigCache();
     } catch {
       setHbEnabled(!next); // rollback
+      useStore.getState().setPatrolEnabled(!next);
     }
   }, [hbEnabled]);
 

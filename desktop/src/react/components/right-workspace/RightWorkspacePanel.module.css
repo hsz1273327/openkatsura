@@ -27,6 +27,10 @@
     overflow: hidden;
 }
 
+.workspaceCard[data-jian-visible="false"] {
+    --right-workspace-jian-reserved: 0px;
+}
+
 .workspaceHeader {
     position: relative;
     flex: 0 0 auto;
