@@ -161,16 +161,6 @@
       "breakingMigrationRequiresAccessMove": false
     },
     {
-      "id": "desk-cover-upload-staging",
-      "firstPossibleOpenPhase": "runtime_ready",
-      "firstPossibleWritePhase": "runtime_ready",
-      "opensBeforeFutureCoordinator": false,
-      "writesBeforeFutureCoordinator": false,
-      "bootstrapSafety": null,
-      "preCoordinatorReadProjection": null,
-      "breakingMigrationRequiresAccessMove": false
-    },
-    {
       "id": "desktop-diagnostics",
       "firstPossibleOpenPhase": "desktop_bootstrap",
       "firstPossibleWritePhase": "desktop_bootstrap",

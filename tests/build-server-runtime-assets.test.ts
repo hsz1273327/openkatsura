@@ -79,14 +79,9 @@ describe("server runtime assets", () => {
       path.join(outDir, "desktop", "src", "assets", "character-cards", "yuan-hanako-emblem.png"),
       "utf-8",
     )).toBe("emblem\n");
-    expect(fs.readFileSync(
-      path.join(outDir, "desktop", "src", "assets", "cover-gallery", "cover-gallery-fixture.txt"),
-      "utf-8",
-    )).toBe("cover-gallery\n");
     expect(copied).toEqual(expect.arrayContaining([
       path.join("desktop", "src", "assets", "Hanako.png"),
       path.join("desktop", "src", "assets", "character-cards") + path.sep,
-      path.join("desktop", "src", "assets", "cover-gallery") + path.sep,
     ]));
   });
 
@@ -103,7 +98,6 @@ describe("server runtime assets", () => {
     expect(copied).toEqual(expect.arrayContaining([
       path.join("desktop", "src", "assets", "Hanako.png"),
       path.join("desktop", "src", "assets", "character-cards") + path.sep,
-      path.join("desktop", "src", "assets", "cover-gallery") + path.sep,
     ]));
   });
 

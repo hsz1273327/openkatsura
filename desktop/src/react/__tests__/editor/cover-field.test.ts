@@ -164,8 +164,6 @@ describe('markdown cover editor field', () => {
     expect(menu?.style.left).toBe('18px');
     expect(menu?.style.top).toBe('24px');
     expect([...menu!.querySelectorAll('button')].map(button => button.textContent)).toEqual([
-      '保存图片',
-      '自定义提示词生成图片',
       '删除封面',
     ]);
 

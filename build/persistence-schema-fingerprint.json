@@ -231,26 +231,6 @@
       "sourceFile": "desktop/main.cjs"
     },
     {
-      "expiresOn": "2027-06-30",
-      "id": "external-beautify-markdown-output",
-      "kinds": [
-        "database-open",
-        "write-file",
-        "append-file",
-        "rename",
-        "copy-file",
-        "mkdir",
-        "remove-path",
-        "truncate-file",
-        "atomic-write",
-        "secret-write",
-        "persistent-store-constructor"
-      ],
-      "ownerModule": "lib/desk/markdown-cover-service.ts",
-      "reason": "Copies a generated cover beside an explicitly selected workspace Markdown file and atomically updates that external file.",
-      "sourceFile": "lib/desk/markdown-cover-service.ts"
-    },
-    {
       "expiresOn": "2027-01-31",
       "id": "external-default-workspace",
       "kinds": [
@@ -677,7 +657,7 @@
     ],
     "version": 3
   },
-  "payloadFingerprint": "sha256:2b8ec4fd8e8bd3f8225ece4159df75c9bfb12f39ac99edc5bb5075c282bc1959",
+  "payloadFingerprint": "sha256:58a1a8312cac915411c04e4edaffb2d9dc1de9bfba4989263f36ffbb97d278ca",
   "registry": [
     {
       "affectedByEpochMigration": true,
@@ -1249,42 +1229,6 @@
         "contract": "activity index and activity-session JSONL lifecycle",
         "kind": "directory-contract",
         "module": "lib/desk/activity-store.ts"
-      }
-    },
-    {
-      "affectedByEpochMigration": false,
-      "bootstrapSafety": null,
-      "checkpointPolicy": "Excluded; each cover upload is request-scoped temporary input.",
-      "epochPolicy": "regenerable",
-      "exemption": null,
-      "firstPossibleOpenPhase": "runtime_ready",
-      "firstPossibleWritePhase": "runtime_ready",
-      "format": "directory-tree",
-      "id": "desk-cover-upload-staging",
-      "identityContract": "Temporary directory token owns the upload bytes; the final Markdown attachment has separate workspace ownership.",
-      "migrationEntry": [],
-      "openEntry": [
-        "writeUploadedCoverImage"
-      ],
-      "ownerModule": "server/routes/desk.ts",
-      "pathExclusions": [],
-      "pathKind": "tree",
-      "pathPattern": "tmp/markdown-cover-uploads/{token}",
-      "pathPatterns": [
-        "tmp/markdown-cover-uploads/{token}"
-      ],
-      "preCoordinatorReadProjection": null,
-      "protocolModules": [],
-      "restorePolicy": "Delete the temporary directory and upload the cover again.",
-      "schemaContract": {
-        "compatibility": "The named runtime reader is canonical; this inventory does not imply stricter validation than runtime currently performs.",
-        "kind": "protocol",
-        "source": "server/routes/desk.ts"
-      },
-      "schemaSource": {
-        "contract": "bounded base64 cover upload temporary-directory lifecycle",
-        "kind": "directory-contract",
-        "module": "server/routes/desk.ts"
       }
     },
     {
@@ -3206,8 +3150,8 @@
   ],
   "review": {
     "classification": "compatible",
-    "compatibilityReason": "Add additive swarm-state persistence store for SwarmBoard JSONL logs and SwarmRoster snapshots (#52)",
-    "payloadFingerprint": "sha256:2b8ec4fd8e8bd3f8225ece4159df75c9bfb12f39ac99edc5bb5075c282bc1959"
+    "compatibilityReason": "Removed obsolete Beautify markdown-cover upload staging store and markdown-cover-service exemption (#98)",
+    "payloadFingerprint": "sha256:58a1a8312cac915411c04e4edaffb2d9dc1de9bfba4989263f36ffbb97d278ca"
   },
   "schemas": [
     {
@@ -3364,13 +3308,6 @@
       "module": "lib/desk/activity-store.ts",
       "sourceHash": "sha256:0bf7d6125868836dfd253e5b0d3599eef0f0340df6e78edbf688ae28b32d18e2",
       "storeId": "desk-activity"
-    },
-    {
-      "contract": "bounded base64 cover upload temporary-directory lifecycle",
-      "kind": "directory-contract",
-      "module": "server/routes/desk.ts",
-      "sourceHash": "sha256:bdb2390122fb03ade4542f713ccf1707ad229514502f5602e9a011820ba69e89",
-      "storeId": "desk-cover-upload-staging"
     },
     {
       "contract": "desktop launch, renderer, server-crash, and browser-command diagnostic logs",
@@ -7446,30 +7383,6 @@
       "storeId": null
     },
     {
-      "exemptionId": "external-beautify-markdown-output",
-      "kind": "atomic-write",
-      "ordinal": 0,
-      "reason": "Copies a generated cover beside an explicitly selected workspace Markdown file and atomically updates that external file.",
-      "sourceFile": "lib/desk/markdown-cover-service.ts",
-      "storeId": null
-    },
-    {
-      "exemptionId": "external-beautify-markdown-output",
-      "kind": "copy-file",
-      "ordinal": 0,
-      "reason": "Copies a generated cover beside an explicitly selected workspace Markdown file and atomically updates that external file.",
-      "sourceFile": "lib/desk/markdown-cover-service.ts",
-      "storeId": null
-    },
-    {
-      "exemptionId": "external-beautify-markdown-output",
-      "kind": "mkdir",
-      "ordinal": 0,
-      "reason": "Copies a generated cover beside an explicitly selected workspace Markdown file and atomically updates that external file.",
-      "sourceFile": "lib/desk/markdown-cover-service.ts",
-      "storeId": null
-    },
-    {
       "exemptionId": null,
       "kind": "mkdir",
       "ordinal": 0,
@@ -9302,36 +9215,12 @@
       "storeId": null
     },
     {
-      "exemptionId": null,
-      "kind": "mkdir",
-      "ordinal": 0,
-      "reason": "Writes or removes a bounded temporary cover upload.",
-      "sourceFile": "server/routes/desk.ts",
-      "storeId": "desk-cover-upload-staging"
-    },
-    {
       "exemptionId": "workspace-skill-delete",
       "kind": "remove-path",
       "ordinal": 0,
       "reason": "Deletes a skill directory only after the route proves it belongs to the explicitly mounted workspace skill catalog, outside Hana-owned persistence.",
       "sourceFile": "server/routes/desk.ts",
       "storeId": null
-    },
-    {
-      "exemptionId": null,
-      "kind": "remove-path",
-      "ordinal": 0,
-      "reason": "Writes or removes a bounded temporary cover upload.",
-      "sourceFile": "server/routes/desk.ts",
-      "storeId": "desk-cover-upload-staging"
-    },
-    {
-      "exemptionId": null,
-      "kind": "write-file",
-      "ordinal": 0,
-      "reason": "Writes or removes a bounded temporary cover upload.",
-      "sourceFile": "server/routes/desk.ts",
-      "storeId": "desk-cover-upload-staging"
     },
     {
       "exemptionId": null,

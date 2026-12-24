@@ -30,7 +30,6 @@ import { PluginsTab } from './tabs/PluginsTab';
 import { PluginMarketplaceTab } from './tabs/PluginMarketplaceTab';
 import { ExperimentsTab } from './tabs/ExperimentsTab';
 import { SecurityTab } from './tabs/SecurityTab';
-import { SharingTab } from './tabs/SharingTab';
 import { CropOverlay } from './overlays/CropOverlay';
 import { AgentCreateOverlay } from './overlays/AgentCreateOverlay';
 import { AgentDeleteOverlay } from './overlays/AgentDeleteOverlay';
@@ -55,7 +54,6 @@ const TAB_COMPONENTS: Record<string, React.ComponentType> = {
   bridge: BridgeTab,
   providers: ProvidersTab,
   media: MediaTab,
-  sharing: SharingTab,
   plugins: PluginsTab,
   experiments: ExperimentsTab,
   'plugin-marketplace': PluginMarketplaceTab,
@@ -93,7 +91,6 @@ const TAB_TITLE_KEYS: Record<string, string> = {
   bridge: 'settings.tabs.bridge',
   providers: 'settings.tabs.providers',
   media: 'settings.tabs.media',
-  sharing: 'settings.tabs.sharing',
   access: 'settings.tabs.access',
   plugins: 'settings.tabs.plugins',
   experiments: 'settings.tabs.experiments',

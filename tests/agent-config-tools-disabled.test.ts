@@ -97,7 +97,7 @@ describe("agents route: tools.disabled", () => {
     const res = await app.request(`/api/agents/${agentId}/config`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ tools: { disabled: ["browser", "automation", "beautify", "office"] } }),
+      body: JSON.stringify({ tools: { disabled: ["browser", "automation", "office"] } }),
     });
     expect(res.status).toBe(200);
   });
@@ -198,7 +198,6 @@ describe("agents route: tools.disabled", () => {
     expect(body.availableTools).toContain("write_stdin");
     expect(body.availableTools).not.toContain("bash");
     expect(body.availableTools).toContain("browser");
-    expect(body.availableTools).toContain("beautify");
     expect(body.availableTools).toContain("office");
     expect(body.availableTools).not.toContain("computer");
     expect(body.availableTools).not.toContain("cron");
@@ -231,7 +230,6 @@ describe("agents route: tools.disabled", () => {
       "browser",
       "install_skill",
       "update_settings",
-      "beautify",
       "office",
     ]));
   });

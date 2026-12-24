@@ -167,13 +167,6 @@ const BUILT_IN_SETTINGS_SEARCH_ENTRIES: SettingsSearchEntry[] = [
     aliases: ['image generation', 'video generation', 'speech recognition', 'voice', '图片生成', '视频生成', '语音识别', '转录'],
   },
   {
-    id: 'sharing-screenshot',
-    tabId: 'sharing',
-    titleKey: 'settings.tabs.sharing',
-    pathKeys: ['settings.tabs.sharing'],
-    aliases: ['share', 'screenshot', 'card', 'watermark', '分享', '截图', '卡片', '水印'],
-  },
-  {
     id: 'plugins-management',
     tabId: 'plugins',
     titleKey: 'settings.plugins.manageTitle',

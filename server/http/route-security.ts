@@ -437,17 +437,13 @@ function isDeskFileReadRoute(verb, routePath) {
   return routePath === "/api/desk/path"
     || routePath === "/api/desk/files"
     || routePath === "/api/desk/search-files"
-    || routePath === "/api/desk/jian"
-    || routePath === "/api/desk/beautify/status";
+    || routePath === "/api/desk/jian";
 }
 
 function isDeskFileWriteRoute(verb, routePath) {
   if (verb !== "POST") return false;
   return routePath === "/api/desk/files"
-    || routePath === "/api/desk/jian"
-    || routePath === "/api/desk/beautify/cover"
-    || routePath === "/api/desk/beautify/cover/apply"
-    || routePath === "/api/desk/beautify/cover/preset/apply";
+    || routePath === "/api/desk/jian";
 }
 
 function isSettingsWriteRoute(verb, routePath) {

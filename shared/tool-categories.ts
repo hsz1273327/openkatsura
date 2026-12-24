@@ -61,7 +61,6 @@ export const LEGACY_INTERNAL_TOOL_NAMES = [
 
 export const OPTIONAL_TOOL_NAMES = [
   "automation",
-  "beautify",
   "browser",
   "install_skill",
   "office",
@@ -71,7 +70,6 @@ export const OPTIONAL_TOOL_NAMES = [
 ];
 
 export const PLUGIN_BACKED_OPTIONAL_TOOL_IDS = {
-  beautify: "beautify",
   office: "office",
 };
 
