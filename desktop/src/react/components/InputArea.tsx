@@ -67,7 +67,7 @@ import { calculateInputCardBottomInset, parseCssPixels } from '../utils/input-ca
 import { buildWaveformFromBlob, buildWaveformFromPcmChunks } from '../utils/audio-waveform';
 import { prepareChatImageUpload } from '../utils/chat-image-upload-compression';
 import {
-  XING_PROMPT, executeDiary, executeCompact, executeSlashViaWs, buildSlashCommands, getSlashMatches,
+  XING_PROMPT, executeCompact, executeSlashViaWs, buildSlashCommands, getSlashMatches,
   resolveSlashSubmitSelection, applySlashCompletion,
   type SlashItem,
 } from './input/slash-commands';
@@ -464,7 +464,6 @@ function InputAreaInner({ surface }: Required<InputAreaProps>) {
   const thinkingLevel = useStore(s => s.thinkingLevel);
   const setThinkingLevel = useStore(s => s.setThinkingLevel);
   const addToast = useStore(s => s.addToast);
-  const removeToast = useStore(s => s.removeToast);
 
   const globalModelInfo = useMemo(() => models.find(m => m.isCurrent), [models]);
   const sessionModel = useStore(s => s.currentSessionPath ? sessionScopedValue(s, s.sessionModelsByPath, s.currentSessionPath) : undefined);
@@ -835,9 +834,6 @@ function InputAreaInner({ surface }: Required<InputAreaProps>) {
 
   // ── 斜杠命令 ──
 
-  const diaryFn = useCallback(() => {
-    executeDiary(t, addToast, removeToast, () => { editor?.commands.clearContent(); }, setSlashMenuOpen)();
-  }, [t, addToast, removeToast, editor]);
   const xingFn = useCallback(async () => {
     editor?.commands.clearContent();
     setSlashMenuOpen(false);
@@ -859,8 +855,8 @@ function InputAreaInner({ surface }: Required<InputAreaProps>) {
   // 注：/stop /new /reset 仅走 bridge 平台（TG/Feishu/...）；桌面端有 GUI，菜单不暴露这些命令。
   // serverCommandItems 只展示非 core 的服务端命令（插件 / 扩展），避免把桌面已有 GUI 的 core 命令重复暴露。
   const slashCommands = useMemo(
-    () => [...buildSlashCommands(t, diaryFn, xingFn, compactFn), ...serverCommandItems, ...skillItems],
-    [diaryFn, xingFn, compactFn, t, serverCommandItems, skillItems],
+    () => [...buildSlashCommands(t, xingFn, compactFn), ...serverCommandItems, ...skillItems],
+    [xingFn, compactFn, t, serverCommandItems, skillItems],
   );
 
   const filteredCommands = useMemo(() => {

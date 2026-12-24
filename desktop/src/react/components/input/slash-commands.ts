@@ -4,7 +4,6 @@
  * 从 InputArea.tsx 提取，减少主组件体量。
  */
 
-import { hanaFetch } from '../../hooks/use-hana-fetch';
 import { getWebSocket } from '../../services/websocket';
 import { useStore } from '../../stores';
 
@@ -102,59 +101,6 @@ export function resolveSlashSubmitSelection({
 
 // ── Command Executors ──
 
-type ToastType = 'success' | 'error' | 'info' | 'warning';
-type AddToast = (
-  text: string,
-  type?: ToastType,
-  duration?: number,
-  opts?: { persistent?: boolean; dedupeKey?: string },
-) => number | null;
-type RemoveToast = (id: number) => void;
-
-const DIARY_WRITE_TIMEOUT_MS = 150_000;
-
-export function executeDiary(
-  t: (key: string) => string,
-  addToast: AddToast,
-  removeToast: RemoveToast,
-  setInput: (text: string) => void,
-  setMenuOpen: (open: boolean) => void,
-): () => void {
-  return () => {
-    setInput('');
-    setMenuOpen(false);
-    const progressToastId = addToast(t('slash.diaryBusy'), 'info', 0, {
-      persistent: true,
-      dedupeKey: 'slash-diary-progress',
-    });
-
-    void (async () => {
-      try {
-        const res = await hanaFetch('/api/diary/write', {
-          method: 'POST',
-          timeout: DIARY_WRITE_TIMEOUT_MS,
-          throwOnHttpError: false,
-        });
-        let data: { error?: string } = {};
-        try {
-          data = await res.json();
-        } catch {
-          data = {};
-        }
-        if (progressToastId !== null) removeToast(progressToastId);
-        if (!res.ok || data.error) {
-          addToast(data.error || t('slash.diaryFailed'), 'error', 6000);
-          return;
-        }
-        addToast(t('slash.diaryDone'), 'success', 5000);
-      } catch {
-        if (progressToastId !== null) removeToast(progressToastId);
-        addToast(t('slash.diaryFailed'), 'error', 6000);
-      }
-    })();
-  };
-}
-
 export function executeCompact(
   t: (key: string) => string,
   setBusy: (name: string | null) => void,
@@ -231,20 +177,10 @@ export function executeSlashViaWs(
 
 export function buildSlashCommands(
   t: (key: string) => string,
-  executeDiaryFn: () => Promise<void> | void,
   executeXingFn: () => Promise<void>,
   executeCompactFn: () => Promise<void>,
 ): SlashItem[] {
   const list: SlashItem[] = [
-    {
-      name: 'diary',
-      label: '/diary',
-      description: t('slash.diary'),
-      busyLabel: t('slash.diaryBusy'),
-      icon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>',
-      type: 'builtin',
-      execute: executeDiaryFn,
-    },
     {
       name: 'xing',
       label: '/xing',

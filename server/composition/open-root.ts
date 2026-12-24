@@ -51,7 +51,6 @@ import { createWebSocketAuthRoute } from "../routes/ws-auth.ts";
 import { createStudioWorkspacesRoute } from "../routes/studio-workspaces.ts";
 import { createHtmlPreviewRoute } from "../routes/html-preview.ts";
 import { createSpeechRecognitionRoute } from "../routes/speech-recognition.ts";
-import { createMemoryDreamRoute } from "../routes/memory-dream.ts";
 
 export function registerOpenRoutes(app: Hono, ctx: CompositionContext): void {
   const {
@@ -84,7 +83,6 @@ export function registerOpenRoutes(app: Hono, ctx: CompositionContext): void {
   app.route("/api", createJudgeRoute(engine));
   app.route("/api", createWorkTrackersRoute(engine));
   app.route("/api", createConfigRoute(engine));
-  app.route("/api", createMemoryDreamRoute(engine));
   app.route("/api", createUploadRoute(engine));
   app.route("/api", createProvidersRoute(engine));
   app.route("/api", createAgentsRoute(engine));

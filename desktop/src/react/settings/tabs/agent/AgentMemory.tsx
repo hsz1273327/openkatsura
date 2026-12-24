@@ -5,7 +5,6 @@ import { hanaFetch } from '../../api';
 import { PinItem } from './AgentPins';
 import { SettingsSection } from '../../components/SettingsSection';
 import { Toggle } from '@/ui';
-import { AgentMemoryDream } from './AgentMemoryDream';
 import styles from '../../Settings.module.css';
 
 type MemoryHealthStatus = 'healthy' | 'degraded' | 'unhealthy' | 'disabled' | 'unavailable';
@@ -105,7 +104,7 @@ function MemoryHealthNotice({ health, error }: {
   );
 }
 
-export function MemorySection({ agentId, hasUtilityModel, memoryEnabled, autoDreamEnabled = false, currentPins }: {
+export function MemorySection({ agentId, hasUtilityModel, memoryEnabled, currentPins }: {
   agentId: string | null;
   hasUtilityModel: boolean | undefined;
   memoryEnabled: boolean | undefined;
@@ -228,10 +227,6 @@ export function MemorySection({ agentId, hasUtilityModel, memoryEnabled, autoDre
               {t('settings.memory.compiledView')}
             </button>
           </div>
-
-          {agentId && (
-            <AgentMemoryDream agentId={agentId} autoEnabled={autoDreamEnabled} />
-          )}
 
           <div className={styles['settings-subsection']}>
             <h3 className={styles['settings-subsection-title']}>{t('settings.memory.allMemories')}</h3>

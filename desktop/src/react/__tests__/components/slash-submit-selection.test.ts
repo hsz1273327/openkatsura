@@ -16,7 +16,6 @@ function makeCommands() {
     t,
     async () => {},
     async () => {},
-    async () => {},
   );
 }
 

@@ -53,7 +53,6 @@ const PRE_REFACTOR_MOUNT_CALLS = Object.freeze([
   '"/api" :: createConfigRoute',
   '"/api" :: createConfirmRoute',
   '"/api" :: createDeskRoute',
-  '"/api" :: createDiaryRoute',
   // 工作区文件历史的查询与还原面（挂载点 open-root，与 resource-io 同域）
   '"/api" :: createFileHistoryRoute',
   '"/api" :: createFsRoute',
@@ -63,7 +62,6 @@ const PRE_REFACTOR_MOUNT_CALLS = Object.freeze([
   // generic plugin route proxy, so it had no factory of its own here.
   '"/api" :: createMcpRoute',
   '"/api" :: createMediaRoute',
-  '"/api" :: createMemoryDreamRoute',
   '"/api" :: createModelsRoute',
   '"/api" :: createPluginsRoute',
   '"/api" :: createPreferencesRoute',
@@ -309,15 +307,15 @@ describe("composition boundary behavior lock: real request smoke against the ful
       const agentsBody = await agentsAuth.json();
       expect(Array.isArray(agentsBody.agents)).toBe(true);
 
-      // Closed-product route mounted via composition/full-root.ts (createDiaryRoute) —
+      // Closed-product route mounted via composition/full-root.ts (createDeskRoute) —
       // only reachable at all because server/main-full.ts supplied
       // registerClosedRoutes to startServer().
-      const diaryNoAuth = await fetch(`${base}/api/diary/list`);
-      expect(diaryNoAuth.status).toBe(403);
-      const diaryAuth = await fetch(`${base}/api/diary/list`, { headers: authHeaders });
-      expect(diaryAuth.status).toBe(200);
-      const diaryBody = await diaryAuth.json();
-      expect(Array.isArray(diaryBody.files)).toBe(true);
+      const deskNoAuth = await fetch(`${base}/api/desk/path`);
+      expect(deskNoAuth.status).toBe(403);
+      const deskAuth = await fetch(`${base}/api/desk/path`, { headers: authHeaders });
+      expect(deskAuth.status).toBe(200);
+      const deskBody = await deskAuth.json();
+      expect(typeof deskBody.path).toBe("string");
     } finally {
       child.kill("SIGKILL");
       await waitForExit(child);
