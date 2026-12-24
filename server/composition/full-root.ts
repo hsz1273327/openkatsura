@@ -19,7 +19,6 @@ import { createAvatarRoute } from "../routes/avatar.ts";
 import { createCharacterCardsRoute } from "../routes/character-cards.ts";
 import { createCardsRoute } from "../routes/cards.ts";
 import { createDeskRoute } from "../routes/desk.ts";
-import { createDiaryRoute } from "../routes/diary.ts";
 import { builtinImageGenAdapters } from "../../core/media-adapters/builtin-adapters.ts";
 
 export function registerClosedRoutes(app: Hono, ctx: CompositionContext): void {
@@ -28,7 +27,6 @@ export function registerClosedRoutes(app: Hono, ctx: CompositionContext): void {
   app.route("/api", createCharacterCardsRoute(engine));
   app.route("/api", createCardsRoute(engine));
   app.route("/api", createDeskRoute(engine, hub));
-  app.route("/api", createDiaryRoute(engine));
 }
 
 export const builtinMediaAdapters = builtinImageGenAdapters;

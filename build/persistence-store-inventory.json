@@ -54,8 +54,7 @@
         "user/user.md",
         "agents/{agentId}/dm/{peerId}.md",
         "agents/{agentId}/experience.md",
-        "agents/{agentId}/experience/{category}.md",
-        "agents/{agentId}/diary/{date}.md"
+        "agents/{agentId}/experience/{category}.md"
       ],
       "pathExclusions": [],
       "pathKind": "file",
@@ -141,9 +140,6 @@
         "agents/{agentId}/memory/pinned-memory.json",
         "agents/{agentId}/memory/summaries/{sessionId}.json",
         "agents/{agentId}/memory/daily/{date}.md",
-        "agents/{agentId}/memory/dream/state.json",
-        "agents/{agentId}/memory/dream/pending-apply.json",
-        "agents/{agentId}/memory/dream/revisions/{revisionId}.json",
         "agents/{agentId}/memory/memories.db",
         "agents/{agentId}/memory/.v2-migrated"
       ],
@@ -6605,24 +6601,6 @@
       "ordinal": 0
     },
     {
-      "sourceFile": "lib/diary/diary-writer.ts",
-      "kind": "mkdir",
-      "excerpt": "fs.mkdirSync(diaryDir, { recursive: true })",
-      "reason": "Writes a user- or agent-authored Markdown record.",
-      "storeId": "agent-authored-records",
-      "exemptionId": null,
-      "ordinal": 0
-    },
-    {
-      "sourceFile": "lib/diary/diary-writer.ts",
-      "kind": "write-file",
-      "excerpt": "fs.writeFileSync(filePath, finalContent + \"\\n\", \"utf-8\")",
-      "reason": "Writes a user- or agent-authored Markdown record.",
-      "storeId": "agent-authored-records",
-      "exemptionId": null,
-      "ordinal": 0
-    },
-    {
       "sourceFile": "lib/exec-command/runner.ts",
       "kind": "write-file",
       "excerpt": "createWriteStream(this.tempFilePath)",
@@ -6968,150 +6946,6 @@
       "sourceFile": "lib/memory/config-loader.ts",
       "kind": "secret-write",
       "excerpt": "writeSecretFileSync(configPath, yamlStr)",
-      "reason": "Writes a named per-agent memory or Dream revision protocol file.",
-      "storeId": "agent-memory",
-      "exemptionId": null,
-      "ordinal": 0
-    },
-    {
-      "sourceFile": "lib/memory/dream/revision-store.ts",
-      "kind": "atomic-write",
-      "excerpt": "atomicWriteSync(filePath, body ? `${body}\\n` : \"\")",
-      "reason": "Writes a named per-agent memory or Dream revision protocol file.",
-      "storeId": "agent-memory",
-      "exemptionId": null,
-      "ordinal": 0
-    },
-    {
-      "sourceFile": "lib/memory/dream/revision-store.ts",
-      "kind": "atomic-write",
-      "excerpt": "atomicWriteSync(pendingPath(memoryDir), `${JSON.stringify({ schemaVersion: 1, revisionId: options.revision.revisionId, startedAt: new Date().toISOString(), operation: \"dream\", }, null, 2)}\\n`)",
-      "reason": "Writes a named per-agent memory or Dream revision protocol file.",
-      "storeId": "agent-memory",
-      "exemptionId": null,
-      "ordinal": 0
-    },
-    {
-      "sourceFile": "lib/memory/dream/revision-store.ts",
-      "kind": "atomic-write",
-      "excerpt": "atomicWriteSync(pendingPath(memoryDir), `${JSON.stringify({ schemaVersion: 1, revisionId: safetyRevision.revisionId, targetRevisionId: revision.revisionId, startedAt: new Date().toISOString(), operation: \"restore\", }, null, 2)}\\n`)",
-      "reason": "Writes a named per-agent memory or Dream revision protocol file.",
-      "storeId": "agent-memory",
-      "exemptionId": null,
-      "ordinal": 0
-    },
-    {
-      "sourceFile": "lib/memory/dream/revision-store.ts",
-      "kind": "atomic-write",
-      "excerpt": "atomicWriteSync(revisionPath(memoryDir, revisionId), `${JSON.stringify(revision, null, 2)}\\n`)",
-      "reason": "Writes a named per-agent memory or Dream revision protocol file.",
-      "storeId": "agent-memory",
-      "exemptionId": null,
-      "ordinal": 0
-    },
-    {
-      "sourceFile": "lib/memory/dream/revision-store.ts",
-      "kind": "mkdir",
-      "excerpt": "fs.mkdirSync(dailyDir, { recursive: true })",
-      "reason": "Writes a named per-agent memory or Dream revision protocol file.",
-      "storeId": "agent-memory",
-      "exemptionId": null,
-      "ordinal": 0
-    },
-    {
-      "sourceFile": "lib/memory/dream/revision-store.ts",
-      "kind": "mkdir",
-      "excerpt": "fs.mkdirSync(dreamDir(memoryDir), { recursive: true })",
-      "reason": "Writes a named per-agent memory or Dream revision protocol file.",
-      "storeId": "agent-memory",
-      "exemptionId": null,
-      "ordinal": 0
-    },
-    {
-      "sourceFile": "lib/memory/dream/revision-store.ts",
-      "kind": "mkdir",
-      "excerpt": "fs.mkdirSync(dreamDir(memoryDir), { recursive: true })",
-      "reason": "Writes a named per-agent memory or Dream revision protocol file.",
-      "storeId": "agent-memory",
-      "exemptionId": null,
-      "ordinal": 1
-    },
-    {
-      "sourceFile": "lib/memory/dream/revision-store.ts",
-      "kind": "mkdir",
-      "excerpt": "fs.mkdirSync(revisionsDir(memoryDir), { recursive: true })",
-      "reason": "Writes a named per-agent memory or Dream revision protocol file.",
-      "storeId": "agent-memory",
-      "exemptionId": null,
-      "ordinal": 0
-    },
-    {
-      "sourceFile": "lib/memory/dream/revision-store.ts",
-      "kind": "remove-path",
-      "excerpt": "fs.rmSync(path.join(dir, file.name), { force: true })",
-      "reason": "Writes a named per-agent memory or Dream revision protocol file.",
-      "storeId": "agent-memory",
-      "exemptionId": null,
-      "ordinal": 0
-    },
-    {
-      "sourceFile": "lib/memory/dream/revision-store.ts",
-      "kind": "remove-path",
-      "excerpt": "fs.rmSync(pendingPath(memoryDir), { force: true })",
-      "reason": "Writes a named per-agent memory or Dream revision protocol file.",
-      "storeId": "agent-memory",
-      "exemptionId": null,
-      "ordinal": 0
-    },
-    {
-      "sourceFile": "lib/memory/dream/revision-store.ts",
-      "kind": "remove-path",
-      "excerpt": "fs.rmSync(pendingPath(memoryDir), { force: true })",
-      "reason": "Writes a named per-agent memory or Dream revision protocol file.",
-      "storeId": "agent-memory",
-      "exemptionId": null,
-      "ordinal": 1
-    },
-    {
-      "sourceFile": "lib/memory/dream/revision-store.ts",
-      "kind": "remove-path",
-      "excerpt": "fs.rmSync(pendingPath(memoryDir), { force: true })",
-      "reason": "Writes a named per-agent memory or Dream revision protocol file.",
-      "storeId": "agent-memory",
-      "exemptionId": null,
-      "ordinal": 2
-    },
-    {
-      "sourceFile": "lib/memory/dream/revision-store.ts",
-      "kind": "remove-path",
-      "excerpt": "fs.rmSync(pendingPath(memoryDir), { force: true })",
-      "reason": "Writes a named per-agent memory or Dream revision protocol file.",
-      "storeId": "agent-memory",
-      "exemptionId": null,
-      "ordinal": 3
-    },
-    {
-      "sourceFile": "lib/memory/dream/revision-store.ts",
-      "kind": "remove-path",
-      "excerpt": "fs.rmSync(pendingPath(memoryDir), { force: true })",
-      "reason": "Writes a named per-agent memory or Dream revision protocol file.",
-      "storeId": "agent-memory",
-      "exemptionId": null,
-      "ordinal": 4
-    },
-    {
-      "sourceFile": "lib/memory/dream/state-store.ts",
-      "kind": "atomic-write",
-      "excerpt": "atomicWriteSync(dreamStatePath(memoryDir), `${JSON.stringify(next, null, 2)}\\n`)",
-      "reason": "Writes a named per-agent memory or Dream revision protocol file.",
-      "storeId": "agent-memory",
-      "exemptionId": null,
-      "ordinal": 0
-    },
-    {
-      "sourceFile": "lib/memory/dream/state-store.ts",
-      "kind": "mkdir",
-      "excerpt": "fs.mkdirSync(dreamDir(memoryDir), { recursive: true })",
       "reason": "Writes a named per-agent memory or Dream revision protocol file.",
       "storeId": "agent-memory",
       "exemptionId": null,

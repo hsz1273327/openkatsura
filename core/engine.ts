@@ -3808,43 +3808,8 @@ export class HanaEngine {
   }
 
   // ════════════════════════════
-  //  日记 / 工具调用
+  //  工具调用
   // ════════════════════════════
-
-  async writeDiary(opts: any = {}) {
-    const currentPath = this.currentSessionPath;
-    if (currentPath && this.agent.memoryTicker) {
-      await this.agent.memoryTicker.flushSession(currentPath);
-    }
-    const { writeDiary } = await import("../lib/diary/diary-writer.ts");
-    const diaryModelId = this.agent.config.models?.chat || this.agent.memoryModel;
-    const resolvedModel = await this._models.resolveModelWithCredentialsFresh(diaryModelId);
-    // 写日记是用户主动触发的「读历史」功能，必须参考记忆，
-    // 跟「在对话中潜移默化带入记忆」的 master 开关无关。所以不查 memoryMasterEnabled。
-    // per-session 开关只决定缺摘要时是否写回 summaries；关闭时仍可为本次日记临时压缩。
-    const agent = this.agent;
-    return writeDiary({
-      summaryManager: agent.summaryManager,
-      resolvedModel,
-      agentPersonality: agent.personality,
-      memory: (() => {
-        try { return fs.readFileSync(agent.memoryMdPath, "utf-8"); } catch { return ""; }
-      })(),
-      userName: agent.userName,
-      agentName: agent.agentName,
-      cwd: this.homeCwd || process.cwd(),
-      targetDate: opts.targetDate,
-      activityStore: this.activityStore,
-      sessionDir: agent.sessionDir,
-      isSessionMemoryEnabledForPath: (sessionPath) => {
-        return agent.isSessionMemoryEnabledFor(sessionPath);
-      },
-      getSessionIdForPath: (sessionPath) => this.getSessionIdForPath(sessionPath),
-      readSessionBranchForPath: (sessionPath, options) => (
-        this.getSessionBranchProjection(sessionPath, options)
-      ),
-    });
-  }
 
   _utilityOptionsForContext( opts: any = {}) {
     if (opts?.agentId) return { agentId: opts.agentId, sessionPath: opts.sessionPath || null };

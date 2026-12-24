@@ -657,7 +657,7 @@
     ],
     "version": 3
   },
-  "payloadFingerprint": "sha256:850df0128a47ae6424a9d456d23808aa1a2bc390dd6505b8ba40870654ee56b6",
+  "payloadFingerprint": "sha256:ca8ac15550bcd7cd8a2584189532b3ac2a4ce04abd36b56a50789d248fff7ca6",
   "registry": [
     {
       "affectedByEpochMigration": true,
@@ -682,8 +682,7 @@
         "user/user.md",
         "agents/{agentId}/dm/{peerId}.md",
         "agents/{agentId}/experience.md",
-        "agents/{agentId}/experience/{category}.md",
-        "agents/{agentId}/diary/{date}.md"
+        "agents/{agentId}/experience/{category}.md"
       ],
       "preCoordinatorReadProjection": null,
       "protocolModules": [],
@@ -773,9 +772,6 @@
         "agents/{agentId}/memory/pinned-memory.json",
         "agents/{agentId}/memory/summaries/{sessionId}.json",
         "agents/{agentId}/memory/daily/{date}.md",
-        "agents/{agentId}/memory/dream/state.json",
-        "agents/{agentId}/memory/dream/pending-apply.json",
-        "agents/{agentId}/memory/dream/revisions/{revisionId}.json",
         "agents/{agentId}/memory/memories.db",
         "agents/{agentId}/memory/.v2-migrated"
       ],
@@ -3150,8 +3146,8 @@
   ],
   "review": {
     "classification": "compatible",
-    "compatibilityReason": "Removed retired Channels and DM routes/tools (#97); no persisted format changed.",
-    "payloadFingerprint": "sha256:850df0128a47ae6424a9d456d23808aa1a2bc390dd6505b8ba40870654ee56b6"
+    "compatibilityReason": "Removed retired Diary writer and local Memory Dream modules/routes (#101); core session memory and facts stores remain unchanged.",
+    "payloadFingerprint": "sha256:ca8ac15550bcd7cd8a2584189532b3ac2a4ce04abd36b56a50789d248fff7ca6"
   },
   "schemas": [
     {
@@ -7383,22 +7379,6 @@
       "storeId": null
     },
     {
-      "exemptionId": null,
-      "kind": "mkdir",
-      "ordinal": 0,
-      "reason": "Writes a user- or agent-authored Markdown record.",
-      "sourceFile": "lib/diary/diary-writer.ts",
-      "storeId": "agent-authored-records"
-    },
-    {
-      "exemptionId": null,
-      "kind": "write-file",
-      "ordinal": 0,
-      "reason": "Writes a user- or agent-authored Markdown record.",
-      "sourceFile": "lib/diary/diary-writer.ts",
-      "storeId": "agent-authored-records"
-    },
-    {
       "exemptionId": "sandbox-command-output",
       "kind": "write-file",
       "ordinal": 0,
@@ -7708,134 +7688,6 @@
       "ordinal": 0,
       "reason": "Writes a named per-agent memory or Dream revision protocol file.",
       "sourceFile": "lib/memory/config-loader.ts",
-      "storeId": "agent-memory"
-    },
-    {
-      "exemptionId": null,
-      "kind": "atomic-write",
-      "ordinal": 0,
-      "reason": "Writes a named per-agent memory or Dream revision protocol file.",
-      "sourceFile": "lib/memory/dream/revision-store.ts",
-      "storeId": "agent-memory"
-    },
-    {
-      "exemptionId": null,
-      "kind": "atomic-write",
-      "ordinal": 0,
-      "reason": "Writes a named per-agent memory or Dream revision protocol file.",
-      "sourceFile": "lib/memory/dream/revision-store.ts",
-      "storeId": "agent-memory"
-    },
-    {
-      "exemptionId": null,
-      "kind": "atomic-write",
-      "ordinal": 0,
-      "reason": "Writes a named per-agent memory or Dream revision protocol file.",
-      "sourceFile": "lib/memory/dream/revision-store.ts",
-      "storeId": "agent-memory"
-    },
-    {
-      "exemptionId": null,
-      "kind": "atomic-write",
-      "ordinal": 0,
-      "reason": "Writes a named per-agent memory or Dream revision protocol file.",
-      "sourceFile": "lib/memory/dream/revision-store.ts",
-      "storeId": "agent-memory"
-    },
-    {
-      "exemptionId": null,
-      "kind": "mkdir",
-      "ordinal": 0,
-      "reason": "Writes a named per-agent memory or Dream revision protocol file.",
-      "sourceFile": "lib/memory/dream/revision-store.ts",
-      "storeId": "agent-memory"
-    },
-    {
-      "exemptionId": null,
-      "kind": "mkdir",
-      "ordinal": 0,
-      "reason": "Writes a named per-agent memory or Dream revision protocol file.",
-      "sourceFile": "lib/memory/dream/revision-store.ts",
-      "storeId": "agent-memory"
-    },
-    {
-      "exemptionId": null,
-      "kind": "mkdir",
-      "ordinal": 0,
-      "reason": "Writes a named per-agent memory or Dream revision protocol file.",
-      "sourceFile": "lib/memory/dream/revision-store.ts",
-      "storeId": "agent-memory"
-    },
-    {
-      "exemptionId": null,
-      "kind": "mkdir",
-      "ordinal": 1,
-      "reason": "Writes a named per-agent memory or Dream revision protocol file.",
-      "sourceFile": "lib/memory/dream/revision-store.ts",
-      "storeId": "agent-memory"
-    },
-    {
-      "exemptionId": null,
-      "kind": "remove-path",
-      "ordinal": 0,
-      "reason": "Writes a named per-agent memory or Dream revision protocol file.",
-      "sourceFile": "lib/memory/dream/revision-store.ts",
-      "storeId": "agent-memory"
-    },
-    {
-      "exemptionId": null,
-      "kind": "remove-path",
-      "ordinal": 0,
-      "reason": "Writes a named per-agent memory or Dream revision protocol file.",
-      "sourceFile": "lib/memory/dream/revision-store.ts",
-      "storeId": "agent-memory"
-    },
-    {
-      "exemptionId": null,
-      "kind": "remove-path",
-      "ordinal": 1,
-      "reason": "Writes a named per-agent memory or Dream revision protocol file.",
-      "sourceFile": "lib/memory/dream/revision-store.ts",
-      "storeId": "agent-memory"
-    },
-    {
-      "exemptionId": null,
-      "kind": "remove-path",
-      "ordinal": 2,
-      "reason": "Writes a named per-agent memory or Dream revision protocol file.",
-      "sourceFile": "lib/memory/dream/revision-store.ts",
-      "storeId": "agent-memory"
-    },
-    {
-      "exemptionId": null,
-      "kind": "remove-path",
-      "ordinal": 3,
-      "reason": "Writes a named per-agent memory or Dream revision protocol file.",
-      "sourceFile": "lib/memory/dream/revision-store.ts",
-      "storeId": "agent-memory"
-    },
-    {
-      "exemptionId": null,
-      "kind": "remove-path",
-      "ordinal": 4,
-      "reason": "Writes a named per-agent memory or Dream revision protocol file.",
-      "sourceFile": "lib/memory/dream/revision-store.ts",
-      "storeId": "agent-memory"
-    },
-    {
-      "exemptionId": null,
-      "kind": "atomic-write",
-      "ordinal": 0,
-      "reason": "Writes a named per-agent memory or Dream revision protocol file.",
-      "sourceFile": "lib/memory/dream/state-store.ts",
-      "storeId": "agent-memory"
-    },
-    {
-      "exemptionId": null,
-      "kind": "mkdir",
-      "ordinal": 0,
-      "reason": "Writes a named per-agent memory or Dream revision protocol file.",
-      "sourceFile": "lib/memory/dream/state-store.ts",
       "storeId": "agent-memory"
     },
     {
