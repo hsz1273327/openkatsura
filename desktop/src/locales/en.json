@@ -1367,6 +1367,8 @@
       "lastAgent": "Must keep at least one agent",
       "yuan": "Yuan",
       "yuanHint": "\"Yuan\" is the agent's subconscious. Build your unique companion from this foundation.",
+      "moodToggleLabel": "Inner Monologue (<mood>)",
+      "moodToggleHint": "Output a structured <mood> reflection block before each reply. Independent of persona; off by default to save tokens and avoid overlapping with native reasoning models.",
       "tools": {
         "title": "Tools",
         "description": "Tool switches take effect after restarting or starting a conversation. Active conversations keep using the tool set they started with.",

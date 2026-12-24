@@ -61,7 +61,7 @@ export function AgentTab() {
     }
   }, [settingsConfig]);
 
-  const currentYuan = settingsConfig?.agent?.yuan || 'hanako';
+  const currentYuan = settingsConfig?.agent?.yuan || 'katsura';
 
   // 用 "provider/id" 复合键作为 SelectWidget 的 value，区分多 provider 下同名模型。
   // 展示层可仍用 id/name；value/onChange payload 必须带 provider。
@@ -101,6 +101,7 @@ export function AgentTab() {
   const memoryEnabled = readConfigBoolean(settingsConfig, cfg => cfg.memory?.enabled, true);
   const autoDreamEnabled = readConfigBoolean(settingsConfig, cfg => cfg.memory?.dream?.auto_enabled, false);
   const experienceEnabled = readConfigBoolean(settingsConfig, cfg => cfg.experience?.enabled, false);
+  const moodEnabled = readConfigBoolean(settingsConfig, cfg => cfg.agent?.mood_enabled, false);
   const hasAvailableToolsField = !!settingsConfig && Object.prototype.hasOwnProperty.call(settingsConfig, 'availableTools');
   const availableTools = hasAvailableToolsField ? settingsConfig?.availableTools : undefined;
 
@@ -374,6 +375,19 @@ export function AgentTab() {
             }}
           />
         </div>
+        <SettingsRow
+          label={t('settings.agent.moodToggleLabel')}
+          hint={t('settings.agent.moodToggleHint')}
+          control={
+            <Toggle
+              on={moodEnabled}
+              onChange={async (on) => {
+                const saved = await autoSaveConfig({ agent: { mood_enabled: on } }, { silent: true });
+                if (saved) await loadSettingsConfig();
+              }}
+            />
+          }
+        />
         <div className={styles['settings-form-field']}>
           <label className={styles['settings-form-label']}>{t('settings.agent.identity')}</label>
           <textarea
