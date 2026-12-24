@@ -47,7 +47,6 @@ const PRE_REFACTOR_MOUNT_CALLS = Object.freeze([
   '"/api" :: createAvatarRoute',
   '"/api" :: createBridgeRoute',
   '"/api" :: createCardsRoute',
-  '"/api" :: createChannelsRoute',
   '"/api" :: createCharacterCardsRoute',
   '"/api" :: createCheckpointsRoute',
   '"/api" :: createCommandsRoute',
@@ -55,7 +54,6 @@ const PRE_REFACTOR_MOUNT_CALLS = Object.freeze([
   '"/api" :: createConfirmRoute',
   '"/api" :: createDeskRoute',
   '"/api" :: createDiaryRoute',
-  '"/api" :: createDmRoute',
   // 工作区文件历史的查询与还原面（挂载点 open-root，与 resource-io 同域）
   '"/api" :: createFileHistoryRoute',
   '"/api" :: createFsRoute',

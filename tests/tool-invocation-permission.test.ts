@@ -4,7 +4,6 @@ import {
   resolveToolInvocationPermission,
   snapshotToolInvocationInput,
 } from "../lib/permission/tool-invocation-permission.ts";
-import { createDmTool } from "../lib/tools/dm-tool.ts";
 import { createNotifyTool } from "../lib/tools/notify-tool.ts";
 import { createPinnedMemoryTools } from "../lib/tools/pinned-memory.ts";
 import { createExperienceTools } from "../lib/tools/experience.ts";
@@ -348,38 +347,6 @@ describe("tool invocation permission contract", () => {
 });
 
 describe("action-level tool descriptors", () => {
-  it("canonicalizes DM recipients to one stable reviewer target", () => {
-    const tool = createDmTool({
-      agentId: "hana",
-      agentsDir: "/tmp/agents",
-      listAgents: () => [
-        { id: "hana", name: "Hana" },
-        { id: "yui", name: "Yui" },
-      ],
-      onDmSent: undefined,
-      isEnabled: undefined,
-    });
-
-    const result = resolveDescriptor(tool, { to: "Yui", message: "hello" });
-
-    expect(result.descriptor).toMatchObject({
-      action: "send",
-      kind: "review",
-      capability: "dm.send",
-      target: { type: "agent", id: "yui", label: "Yui" },
-    });
-
-    const unnamedTool = createDmTool({
-      agentId: "hana",
-      agentsDir: "/tmp/agents",
-      listAgents: () => [{ id: "hana" }, { id: "yui" }],
-      onDmSent: undefined,
-      isEnabled: undefined,
-    });
-    expect(resolveDescriptor(unnamedTool, { to: "yui", message: "hello" }).descriptor)
-      .toMatchObject({ target: { id: "yui", label: "yui" } });
-  });
-
   it("builds a stable notification route independent of array order", () => {
     const tool = createNotifyTool({ onNotify: async () => ({ ok: true }) });
     const first = resolveDescriptor(tool, {

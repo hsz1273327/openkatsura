@@ -657,7 +657,7 @@
     ],
     "version": 3
   },
-  "payloadFingerprint": "sha256:ceb487fa491bf49f1aea308bc619705e3b44d722bf33393c6ce4363d6068fda3",
+  "payloadFingerprint": "sha256:850df0128a47ae6424a9d456d23808aa1a2bc390dd6505b8ba40870654ee56b6",
   "registry": [
     {
       "affectedByEpochMigration": true,
@@ -3150,8 +3150,8 @@
   ],
   "review": {
     "classification": "compatible",
-    "compatibilityReason": "Removed retired interactive card tools from bridge deny-list (#99); no persisted format changed.",
-    "payloadFingerprint": "sha256:ceb487fa491bf49f1aea308bc619705e3b44d722bf33393c6ce4363d6068fda3"
+    "compatibilityReason": "Removed retired Channels and DM routes/tools (#97); no persisted format changed.",
+    "payloadFingerprint": "sha256:850df0128a47ae6424a9d456d23808aa1a2bc390dd6505b8ba40870654ee56b6"
   },
   "schemas": [
     {
@@ -8837,22 +8837,6 @@
       "reason": "Writes terminal metadata or appends ordered transcript chunks.",
       "sourceFile": "lib/terminal/terminal-session-manager.ts",
       "storeId": "terminal-session-state"
-    },
-    {
-      "exemptionId": null,
-      "kind": "mkdir",
-      "ordinal": 0,
-      "reason": "Writes a user- or agent-authored Markdown record.",
-      "sourceFile": "lib/tools/dm-tool.ts",
-      "storeId": "agent-authored-records"
-    },
-    {
-      "exemptionId": null,
-      "kind": "write-file",
-      "ordinal": 0,
-      "reason": "Writes a user- or agent-authored Markdown record.",
-      "sourceFile": "lib/tools/dm-tool.ts",
-      "storeId": "agent-authored-records"
     },
     {
       "exemptionId": null,

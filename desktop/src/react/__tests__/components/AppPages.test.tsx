@@ -35,20 +35,6 @@ vi.mock('../../components/WelcomeScreen', () => ({
   WelcomeScreen: () => <section data-testid="welcome-screen" />,
 }));
 
-vi.mock('../../components/ChannelsPanel', () => ({
-  ChannelMessages: () => <section data-testid="channel-messages" />,
-  ChannelMembers: () => <section data-testid="channel-members" />,
-  ChannelInput: () => <section data-testid="channel-input" />,
-  ChannelReadonly: () => <section data-testid="channel-readonly" />,
-  ChannelAgentActivityPanel: () => <section data-testid="channel-agent-activity" />,
-  ChannelAgentSettingsPanel: () => <section data-testid="channel-agent-settings" />,
-  ChannelExportPanel: () => <section data-testid="channel-export" />,
-}));
-
-vi.mock('../../components/channels/ChannelHeader', () => ({
-  ChannelHeader: () => <section data-testid="channel-header" />,
-}));
-
 vi.mock('../../components/ActivityPanel', () => ({
   ActivityPanel: () => <section data-testid="activity-panel" />,
 }));
@@ -103,30 +89,12 @@ describe('AppPages page ownership', () => {
     expect(screen.getByTestId('right-workspace-panel')).toBeInTheDocument();
   });
 
-  it('keeps channel inspector and workspace companion as separate right-side panels', () => {
-    useStore.setState({
-      currentTab: 'channels',
-      currentChannel: 'ch_crew',
-      channelMembers: ['hanako', 'butter'],
-      channelInfoName: 'Crew',
-    } as never);
+  it('falls back to chat view when currentTab holds retired channels value', () => {
+    useStore.setState({ currentTab: 'channels' } as never);
 
     render(<AppPages />);
 
-    expect(screen.getByTestId('channel-messages')).toBeInTheDocument();
-    expect(screen.getByTestId('channel-members')).toBeInTheDocument();
-    expect(screen.getByTestId('channel-agent-activity')).toBeInTheDocument();
-    expect(screen.getByTestId('channel-agent-settings')).toBeInTheDocument();
-    expect(screen.getByTestId('channel-export')).toBeInTheDocument();
-    expect(
-      screen.getByTestId('channel-agent-settings').compareDocumentPosition(screen.getByTestId('channel-agent-activity'))
-        & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      screen.getByTestId('channel-agent-activity').compareDocumentPosition(screen.getByTestId('channel-export'))
-        & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(screen.queryByTestId('preview-panel')).not.toBeInTheDocument();
+    expect(screen.getByTestId('chat-area')).toBeInTheDocument();
     expect(screen.getByTestId('right-workspace-panel')).toBeInTheDocument();
   });
 });

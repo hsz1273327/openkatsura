@@ -27,8 +27,6 @@ import { createUploadRoute } from "../routes/upload.ts";
 import { createProvidersRoute } from "../routes/providers.ts";
 import { createAgentsRoute } from "../routes/agents.ts";
 import { createSkillsRoute } from "../routes/skills.ts";
-import { createChannelsRoute } from "../routes/channels.ts";
-import { createDmRoute } from "../routes/dm.ts";
 import { createFsRoute } from "../routes/fs.ts";
 import { createPreferencesRoute } from "../routes/preferences.ts";
 import { createSubagentRolesRoute } from "../routes/subagent-roles.ts";
@@ -92,8 +90,6 @@ export function registerOpenRoutes(app: Hono, ctx: CompositionContext): void {
   app.route("/api", createAgentsRoute(engine));
   app.route("/api", createStudioWorkspacesRoute(engine));
   app.route("/api", createSkillsRoute(engine));
-  app.route("/api", createChannelsRoute(engine, hub));
-  app.route("/api", createDmRoute(engine, hub));
   app.route("/api", createFsRoute(engine));
   app.route("/api", createPreferencesRoute(engine));
   app.route("/api", createSubagentRolesRoute(engine));

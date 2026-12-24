@@ -186,13 +186,7 @@ export function classifyHttpRoute({ method = "GET", path = "" } = {}) {
   if (routePath === "/api/chat" || routePath.startsWith("/api/chat/")) {
     return scoped("chat");
   }
-  if (
-    routePath === "/api/channels"
-    || routePath.startsWith("/api/channels/")
-    || routePath.startsWith("/api/conversations/")
-    || routePath === "/api/dm"
-    || routePath.startsWith("/api/dm/")
-  ) {
+  if (routePath.startsWith("/api/conversations/")) {
     return scoped("chat");
   }
 
