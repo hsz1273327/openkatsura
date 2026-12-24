@@ -728,7 +728,6 @@ export const PERSISTENT_STORES: readonly StoreDescriptor[] = Object.freeze([
     openEntry: ["user profile and agent tools"],
     identityContract: "Files are owned by userId or agentId; peer/category/date names define stable logical records.",
     siteRules: rules([
-      "lib/tools/dm-tool.ts",
       "lib/tools/experience.ts",
       "lib/user-profile-store.ts",
       "lib/diary/diary-writer.ts",

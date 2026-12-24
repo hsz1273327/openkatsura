@@ -1,6 +1,5 @@
 import type { ActivePanel } from '../../types';
 import { useStore } from '../../stores';
-import { ChannelListSidebar } from '../channels/ChannelList';
 import { RegionalErrorBoundary } from '../RegionalErrorBoundary';
 import { SessionList } from '../SessionList';
 import { SidebarNoticeSlot } from '../notices/SidebarNoticeSlot';
@@ -114,23 +113,17 @@ export function ChatSidebarContent({
 
 export function ChatSidebar({
   open,
-  includeChannels = true,
   ...contentProps
 }: ChatSidebarProps) {
   const currentTab = useStore(s => s.currentTab);
+  const isPluginTab = typeof currentTab === 'string' && currentTab.startsWith('plugin:');
 
   return (
     <aside className={`sidebar${open ? '' : ' collapsed'}`} id="sidebar">
       <div className="sidebar-inner">
-        <div className={`sidebar-chat-content${currentTab === 'chat' ? '' : ' hidden'}`}>
+        <div className={`sidebar-chat-content${isPluginTab ? ' hidden' : ''}`}>
           <ChatSidebarContent {...contentProps} />
         </div>
-
-        {includeChannels && (
-          <div className={`sidebar-channel-content${currentTab === 'channels' ? '' : ' hidden'}`}>
-            <ChannelListSidebar />
-          </div>
-        )}
       </div>
       <div className="resize-handle resize-handle-right" id="sidebarResizeHandle"></div>
     </aside>

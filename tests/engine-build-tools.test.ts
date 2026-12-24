@@ -210,7 +210,7 @@ describe("HanaEngine.buildTools", () => {
     };
 
     const { customTools } = engine.buildTools(tmpDir, [
-      permissionTool("channel", execute, "review"),
+      permissionTool("notify", execute, "review"),
     ], {
       agentDir,
       workspace: tmpDir,
@@ -227,7 +227,7 @@ describe("HanaEngine.buildTools", () => {
     );
 
     expect(approvalGateway.review).toHaveBeenCalledWith(
-      expect.objectContaining({ toolName: "channel", sessionPath, agentId: "focus" }),
+      expect.objectContaining({ toolName: "notify", sessionPath, agentId: "focus" }),
       expect.objectContaining({
         sessionPath,
         agentId: "focus",
@@ -389,7 +389,6 @@ describe("HanaEngine.buildTools", () => {
 
     const { customTools } = engine.buildTools(tmpDir, [
       permissionTool("browser"),
-      permissionTool("channel"),
       permissionTool("automation"),
     ], {
       agentDir,

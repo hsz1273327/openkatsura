@@ -38,7 +38,6 @@ export const STANDARD_TOOL_NAMES = [
   "subagent_reply",
   "subagent_close",
   "swarm",
-  "channel",
   "record_experience",
   "recall_experience",
   "check_pending_tasks",

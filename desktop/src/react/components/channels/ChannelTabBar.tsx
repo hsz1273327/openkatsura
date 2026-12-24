@@ -11,7 +11,6 @@ import type { TabType, PluginPageInfo } from '../../types';
 import { toggleSidebar } from '../SidebarLayout';
 import { resolvePluginTitle } from '../../utils/resolve-plugin-title';
 import { reorderTabs, hidePluginTab, showPluginTab } from '../../stores/plugin-ui-actions';
-import { hydrateCurrentChannelIfNeeded } from '../../stores/channel-actions';
 import { PluginTabOverflow } from '../plugin/PluginTabOverflow';
 import { ContextMenu, type ContextMenuItem } from '../../ui';
 import styles from './Channels.module.css';
@@ -23,34 +22,26 @@ const MAX_VISIBLE_DRAGGABLE = 5;
 // ── Tab switching logic ──
 
 export function switchTab(tab: TabType) {
+  const normalizedTab: TabType = tab === 'channels' ? 'chat' : tab;
   const s = useStore.getState();
-  if (tab === s.currentTab) return;
+  if (normalizedTab === s.currentTab) return;
 
-  if (tab === 'channels') {
-    s.setActivePanel(null);
-  }
+  s.setCurrentTab(normalizedTab);
+  localStorage.setItem('hana-tab', normalizedTab);
 
-  s.setCurrentTab(tab);
-  if (tab === 'channels') {
-    hydrateCurrentChannelIfNeeded().catch((err: unknown) =>
-      console.warn('[channels] hydrate current channel failed', err));
-  }
-  localStorage.setItem('hana-tab', tab);
-
-  const isPluginTab = typeof tab === 'string' && tab.startsWith('plugin:');
+  const isPluginTab = typeof normalizedTab === 'string' && normalizedTab.startsWith('plugin:');
   if (!isPluginTab) {
-    const savedLeft = localStorage.getItem(`hana-sidebar-${tab}`);
+    const savedLeft = localStorage.getItem(`hana-sidebar-${normalizedTab}`);
     const wantLeftOpen = savedLeft !== 'closed';
     if (s.sidebarOpen !== wantLeftOpen) toggleSidebar(wantLeftOpen);
   }
-
 }
 
 // ── Build ordered tab list ──
 
 function buildTabList(pluginPages: PluginPageInfo[], tabOrder: string[]): TabType[] {
   const pluginTabs: TabType[] = pluginPages.map(p => `plugin:${p.pluginId}` as TabType);
-  const draggable: TabType[] = ['channels' as TabType, ...pluginTabs];
+  const draggable: TabType[] = [...pluginTabs];
 
   // Order by user preference, with unordered at end
   const ordered: TabType[] = [];
@@ -82,7 +73,6 @@ interface MenuState { items: ContextMenuItem[]; position: { x: number; y: number
 
 export function ChannelTabBar() {
   const currentTab = useStore(s => s.currentTab);
-  const channelTotalUnread = useStore(s => s.channelTotalUnread);
   const locale = useStore(s => s.locale);
   const pluginPages = useStore(s => s.pluginPages);
   const tabOrder = useStore(s => s.tabOrder);
@@ -140,10 +130,14 @@ export function ChannelTabBar() {
     requestAnimationFrame(() => moveSlider(useStore.getState().currentTab || 'chat', false));
   }, [moveSlider, pluginPages, tabOrder]);
 
-  // Restore saved tab on mount
+  // Restore saved tab on mount (ignore retired 'channels' tab)
   useEffect(() => {
     const savedTab = localStorage.getItem('hana-tab');
-    if (savedTab && savedTab !== 'chat') switchTab(savedTab as TabType);
+    if (savedTab && savedTab !== 'chat' && savedTab !== 'channels') {
+      switchTab(savedTab as TabType);
+    } else if (savedTab === 'channels') {
+      localStorage.setItem('hana-tab', 'chat');
+    }
   }, []);
 
   const handleTabClick = useCallback((tab: TabType) => {
@@ -224,6 +218,10 @@ export function ChannelTabBar() {
     })),
   ];
 
+  if (visiblePages.length === 0 && hiddenPages.length === 0) {
+    return null;
+  }
+
   return (
     <div className={styles.tbTabs} ref={tabsRef}>
       <div className={styles.tbTabsSlider} ref={sliderRef}></div>
@@ -252,7 +250,6 @@ export function ChannelTabBar() {
             onDragEnd={onDragEnd}
           >
             {getTabLabel(tab, pluginPages, locale)}
-            {tab === 'channels' && channelTotalUnread > 0 && <span className={styles.tbTabBadge} />}
           </button>
         );
       })}

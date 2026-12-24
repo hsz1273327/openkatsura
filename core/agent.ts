@@ -25,7 +25,6 @@ import { createAutomationTool } from "../lib/tools/automation-tool.ts";
 import { createWebFetchTool } from "../lib/tools/web-fetch.ts";
 import { createStageFilesTool } from "../lib/tools/output-file-tool.ts";
 import { createFileTool } from "../lib/tools/file-tool.ts";
-import { createChannelTool } from "../lib/tools/channel-tool.ts";
 import { createBrowserTool } from "../lib/tools/browser-tool.ts";
 import { createComputerUseTool } from "../lib/tools/computer-use-tool.ts";
 import { createPinnedMemoryTools } from "../lib/tools/pinned-memory.ts";
@@ -95,7 +94,6 @@ export class Agent {
   declare _browserTool: any;
   declare _cb: any;
   declare _channelPostHandler: any;
-  declare _channelTool: any;
   declare _checkDeferredTool: any;
   declare _loopControlTool: any;
   declare _computerUseTool: any;
@@ -226,7 +224,6 @@ export class Agent {
     this._automationTool = null;
     this._stageFilesTool = null;
     this._fileTool = null;
-    this._channelTool = null;
     this._browserTool = null;
     this._computerUseTool = null;
     this._notifyTool = null;
@@ -605,26 +602,6 @@ export class Agent {
     });
 
     // 9. 频道工具（需要 channelsDir 和 agentsDir）
-    if (this.channelsDir && this.agentsDir) {
-      const agentId = this.id;
-      // 花名册来自构造期装配的 active-agent provider（见 constructor），
-      // 这里只取引用传给各工具，不在 Agent 内部扫盘。
-      const listAgents = this._listAgents;
-
-      this._channelTool = createChannelTool({
-        channelsDir: this.channelsDir,
-        agentsDir: this.agentsDir,
-        agentId,
-        listAgents,
-        isEnabled: () => this._cb?.isChannelsEnabled?.() ?? false,
-        createChannelEntry: (input) => this._cb?.createChannelEntry?.(input),
-        onPost: (channelName, senderId, message) => {
-          this._channelPostHandler?.(channelName, senderId, message);
-        },
-      });
-
-    }
-
     // 10. install_skill 工具（需要 agentDir + config + engine.resolveUtilityConfig）
     this._installSkillTool = createInstallSkillTool({
       agentDir: this.agentDir,
@@ -938,9 +915,6 @@ export class Agent {
     const computerUseTools = this._isComputerUseCandidateForThisAgent()
       ? [this._getComputerUseTool()]
       : [];
-    const channelTools = (this._cb?.isChannelsEnabled?.() ?? false)
-      ? [this._channelTool]
-      : [];
     const learnCfg = this._cb?.getLearnSkills?.() || this._config?.capabilities?.learn_skills || {};
     const installSkillTools = learnCfg.enabled === true
       ? [this._installSkillTool]
@@ -954,7 +928,6 @@ export class Agent {
       this._automationTool,
       this._stageFilesTool,
       this._fileTool,
-      ...channelTools,
       this._browserTool,
       ...computerUseTools,
       ...installSkillTools,

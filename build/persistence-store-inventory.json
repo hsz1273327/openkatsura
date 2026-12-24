@@ -8243,24 +8243,6 @@
       "ordinal": 1
     },
     {
-      "sourceFile": "lib/tools/dm-tool.ts",
-      "kind": "mkdir",
-      "excerpt": "fs.mkdirSync(dmDir, { recursive: true })",
-      "reason": "Writes a user- or agent-authored Markdown record.",
-      "storeId": "agent-authored-records",
-      "exemptionId": null,
-      "ordinal": 0
-    },
-    {
-      "sourceFile": "lib/tools/dm-tool.ts",
-      "kind": "write-file",
-      "excerpt": "fs.writeFileSync(filePath, `---\\npeer: ${peerId}\\n---\\n`, \"utf-8\")",
-      "reason": "Writes a user- or agent-authored Markdown record.",
-      "storeId": "agent-authored-records",
-      "exemptionId": null,
-      "ordinal": 0
-    },
-    {
       "sourceFile": "lib/tools/experience.ts",
       "kind": "mkdir",
       "excerpt": "fs.mkdirSync(experienceDir, { recursive: true })",
