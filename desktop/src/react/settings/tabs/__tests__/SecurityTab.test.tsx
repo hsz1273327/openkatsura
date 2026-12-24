@@ -121,8 +121,8 @@ describe('SecurityTab Windows sandbox network control', () => {
     render(React.createElement(SecurityTab));
 
     const switches = screen.getAllByRole('switch') as HTMLButtonElement[];
-    expect(switches).toHaveLength(3);
-    for (const item of switches) {
+    expect(switches).toHaveLength(4);
+    for (const item of switches.slice(0, 3)) {
       expect(item.getAttribute('aria-checked')).toBe('mixed');
       expect(item.getAttribute('aria-busy')).toBe('true');
       expect(item.disabled).toBe(true);
