@@ -9,6 +9,7 @@ import { SettingsSection } from '../components/SettingsSection';
 import { SettingsRow } from '../components/SettingsRow';
 import { ExpandableRow } from '../components/ExpandableRow';
 import { ArchivedSessionsModal } from '../../components/ArchivedSessionsModal';
+import { ComputerUseSection } from './ComputerUseSection';
 import styles from '../Settings.module.css';
 
 interface Checkpoint {
@@ -350,6 +351,7 @@ export function SecurityTab() {
           </button>
         </SettingsSection.Footer>
       </SettingsSection>
+      <ComputerUseSection />
       <ArchivedSessionsModal
         open={archivedOpen}
         onClose={() => setArchivedOpen(false)}

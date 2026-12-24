@@ -4,7 +4,6 @@ import { getSessionCompactionMode, isSessionCompacting } from '../../stores/cont
 import { sessionScopedListIncludes, sessionScopedValue } from '../../stores/session-slice';
 import { useI18n } from '../../hooks/use-i18n';
 import { getWebSocket } from '../../services/websocket';
-import { hanaFetch } from '../../hooks/use-hana-fetch';
 import { refreshSessionCapabilities } from '../../stores/session-actions';
 import { AnchoredPortal, Tooltip } from '../../ui';
 import { shouldShowContextRingTokenLabel } from './context-ring-visibility';
@@ -55,36 +54,18 @@ export function ContextRing() {
   }, [currentSessionPath]);
 
   useEffect(() => {
-    let disposed = false;
-    const applyExperimentValue = (value: unknown) => {
-      if (!disposed) setInstantSimpleEnabled(value === true);
-    };
     const onSettings = (event: Event) => {
       const detail = (event as CustomEvent).detail;
       if (
         detail?.type === 'experiment-changed'
         && detail.id === INSTANT_SIMPLE_COMPACTION_EXPERIMENT_ID
       ) {
-        applyExperimentValue(detail.value);
+        setInstantSimpleEnabled(detail.value === true);
       }
     };
 
     window.addEventListener('hana-settings', onSettings);
-    void hanaFetch('/api/experiments')
-      .then((res) => res.json())
-      .then((data) => {
-        if (data?.error) throw new Error(data.error);
-        const experiment = Array.isArray(data?.experiments)
-          ? data.experiments.find((item: any) => item?.id === INSTANT_SIMPLE_COMPACTION_EXPERIMENT_ID)
-          : null;
-        applyExperimentValue(experiment?.value);
-      })
-      .catch((error) => {
-        console.warn('[context-ring] failed to load instant compaction experiment:', error);
-      });
-
     return () => {
-      disposed = true;
       window.removeEventListener('hana-settings', onSettings);
     };
   }, []);

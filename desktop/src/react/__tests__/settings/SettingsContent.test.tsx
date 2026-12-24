@@ -75,9 +75,7 @@ vi.mock('../../settings/tabs/MediaTab', () => ({ MediaTab: () => <div data-testi
 vi.mock('../../settings/tabs/AboutTab', () => ({ AboutTab: () => <div data-testid="active-tab">about tab</div> }));
 vi.mock('../../settings/tabs/PluginsTab', () => ({ PluginsTab: () => <div data-testid="active-tab">plugins tab</div> }));
 vi.mock('../../settings/tabs/SecurityTab', () => ({ SecurityTab: () => <div data-testid="active-tab">security tab</div> }));
-vi.mock('../../settings/tabs/SharingTab', () => ({ SharingTab: () => <div data-testid="active-tab">sharing tab</div> }));
 vi.mock('../../settings/tabs/AccessTab', () => ({ AccessTab: () => <div data-testid="active-tab">access tab</div> }));
-vi.mock('../../settings/tabs/ExperimentsTab', () => ({ ExperimentsTab: () => <div data-testid="active-tab">experiments tab</div> }));
 
 function resetState() {
   Object.keys(mockState).forEach(key => delete mockState[key]);
@@ -140,10 +138,10 @@ describe('SettingsContent title placement', () => {
     const { SettingsContent } = await import('../../settings/SettingsContent');
     render(<SettingsContent variant="modal" onClose={() => {}} onActiveTabChange={onActiveTabChange} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'settings.tabs.experiments' }));
+    fireEvent.click(screen.getByRole('button', { name: 'settings.tabs.security' }));
 
     expect(onActiveTabChange).toHaveBeenCalledTimes(1);
-    expect(onActiveTabChange).toHaveBeenCalledWith('experiments');
+    expect(onActiveTabChange).toHaveBeenCalledWith('security');
   });
 
   it('does not echo the initially rendered tab back to the modal shell', async () => {
@@ -184,13 +182,13 @@ describe('SettingsContent title placement', () => {
     });
   });
 
-  it('does not render a Computer Use tab and redirects stale computer tabs to experiments', async () => {
+  it('does not render a Computer Use tab and redirects stale computer tabs to security', async () => {
     mockState.activeTab = 'computer';
     const { SettingsContent } = await import('../../settings/SettingsContent');
     render(<SettingsContent variant="modal" onClose={() => {}} />);
 
     expect(screen.queryByRole('button', { name: 'settings.tabs.computer' })).not.toBeInTheDocument();
-    expect(mockState.set).toHaveBeenCalledWith({ activeTab: 'experiments' });
+    expect(mockState.set).toHaveBeenCalledWith({ activeTab: 'security' });
   });
 
   it('keeps activeServerConnection in sync when the settings window hears server restart', async () => {

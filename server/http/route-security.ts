@@ -448,9 +448,7 @@ function isDeskFileWriteRoute(verb, routePath) {
 
 function isSettingsWriteRoute(verb, routePath) {
   if (verb === "POST" && routePath === "/api/preferences/setup-complete") return true;
-  if (verb === "PATCH" && /^\/api\/experiments\/[^/]+$/.test(routePath)) return true;
   if (verb === "PATCH" && /^\/api\/work-trackers\/bindings\/[^/]+$/.test(routePath)) return true;
-  if (verb === "DELETE" && routePath === "/api/experiments/memory/cache-snapshot-reflection/observation") return true;
   return (verb === "PUT" && (
     routePath === "/api/config"
     || routePath === "/api/user-profile"

@@ -1,7 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createCardGuideTool } from "../lib/tools/card-guide-tool.ts";
 import { createCheckDeferredTool } from "../lib/tools/check-deferred-tool.ts";
-import { createShowCardTool } from "../lib/tools/show-card-tool.ts";
 import {
   createSubagentCloseTool,
   createSubagentReplyTool,
@@ -23,12 +21,10 @@ describe("built-in permission catalog", () => {
   it("classifies built-in actions at their declared permission boundaries", () => {
     const subagentDeps = { agentDir: "/agents/hana" };
     const toolsAndInputs: Array<[Record<string, any>, Record<string, any>]> = [
-      [createCardGuideTool(), {}],
       [createCheckDeferredTool({
         getDeferredStore: () => null,
         getSessionPath: () => null,
       }), {}],
-      [createShowCardTool(), { title: "chart", code: "<svg></svg>" }],
       [createTodoTool(), { todos: [] }],
       [createSubagentTool(subagentDeps), { task: "research" }],
       [createSubagentReplyTool(subagentDeps), { threadId: "th_1", task: "continue" }],
@@ -44,17 +40,13 @@ describe("built-in permission catalog", () => {
 
     expect(descriptors.map((descriptor) => descriptor?.kind)).toEqual([
       "read",
-      "read",
-      "review",
       "routine",
       "routine",
       "routine",
       "routine",
     ]);
     expect(descriptors.map((descriptor) => descriptor?.capability)).toEqual([
-      "hana_card_guide.read",
       "check_pending_tasks.read",
-      "show_card.render",
       "todo_write.replace",
       "subagent.launch",
       "subagent_reply.continue",

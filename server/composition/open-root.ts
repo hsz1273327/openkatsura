@@ -35,7 +35,6 @@ import { createSubagentRolesRoute } from "../routes/subagent-roles.ts";
 import { createSwarmsRoute } from "../routes/swarms.ts";
 import { createInputDraftsRoute } from "../routes/input-drafts.ts";
 import { createSettingsSnapshotRoute } from "../routes/settings-snapshot.ts";
-import { createExperimentsRoute } from "../routes/experiments.ts";
 import { createBridgeRoute } from "../routes/bridge.ts";
 import { createAuthRoute } from "../routes/auth.ts";
 import { createConfirmRoute } from "../routes/confirm.ts";
@@ -104,7 +103,6 @@ export function registerOpenRoutes(app: Hono, ctx: CompositionContext): void {
     bridgeManagerRef,
     runtimeState: serverRuntimeState,
   }));
-  app.route("/api", createExperimentsRoute(engine));
   app.route("/api", createBridgeRoute(engine, bridgeManagerRef));
   app.route("/api", createAuthRoute(engine));
   app.route("/api", createConfirmRoute(confirmStore, engine));

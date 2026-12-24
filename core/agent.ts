@@ -45,9 +45,7 @@ import { createStopTaskTool } from "../lib/tools/stop-task-tool.ts";
 import { createCurrentStatusTool } from "../lib/tools/current-status-tool.ts";
 import { createWorkflowTool } from "../lib/tools/workflow-tool.ts";
 import { createSwarmTool } from "../lib/tools/swarm-tool.ts";
-import { createCardGuideTool } from "../lib/tools/card-guide-tool.ts";
 import { createSessionTool } from "../lib/tools/session-tool.ts";
-import { createShowCardTool } from "../lib/tools/show-card-tool.ts";
 import { runCompatChecks } from "../lib/compat/index.ts";
 import { getPlatformPromptNote } from "./platform-prompt.ts";
 import { assertAgentConfigPatchYuan, getAgentConfigRepairState } from "./yuan-registry.ts";
@@ -145,8 +143,6 @@ export class Agent {
   declare _utilityModel: any;
   declare _webFetchTool: any;
   declare _webSearchTool: any;
-  declare _cardGuideTool: any;
-  declare _showCardTool: any;
   declare _workflowTool: any;
   declare agentDir: any;
   declare agentName: any;
@@ -239,8 +235,6 @@ export class Agent {
     this._swarmTool = null;
     this._subagentReplyTool = null;
     this._subagentCloseTool = null;
-    this._cardGuideTool = null;
-    this._showCardTool = null;
     this._sessionTool = null;
     this._workflowTool = null;
     this._currentStatusTool = null;
@@ -741,11 +735,7 @@ export class Agent {
       getWorkflowSessionDir: () => path.join(this.agentDir, "workflow-sessions"),
     });
 
-    // 14. Interactive Card 工具（设计手册 + 渲染工具）
-    this._cardGuideTool = createCardGuideTool();
-    this._showCardTool = createShowCardTool();
-
-    // 15. session 工具（跨 session 协作：list/read/send/create）。desktop-only，
+    // 14. session 工具（跨 session 协作：list/read/send/create）。desktop-only，
     // 见 getToolsSnapshot 的 surface 裁剪；subagent 上下文由 SUBAGENT_BLOCKED_TOOLS 拦截。
     this._sessionTool = createSessionTool({
       getEngine: () => this._cb?.getEngine?.() || null,
@@ -981,8 +971,6 @@ export class Agent {
       this._loopControlTool,
       this._currentStatusTool,
       ...(surface === "desktop" ? [this._sessionTool] : []),
-      this._cardGuideTool,
-      this._showCardTool,
     ].filter(Boolean);
   }
   get tools() {
