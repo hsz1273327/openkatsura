@@ -87,9 +87,9 @@ describe("Agent.getToolsSnapshot conditional injection (A4)", () => {
     return agent;
   }
 
-  // ── channel 工具：由 _cb.isChannelsEnabled() 门控 ──
+  // ── channel 工具已下线：无论回调如何均不再注入 ──
 
-  it("includes channel tool when _cb.isChannelsEnabled() returns true", async () => {
+  it("excludes retired channel tool even when _cb.isChannelsEnabled() returns true", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "hana-tools-cond-"));
     roots.push(root);
     const agent = await buildAgent(root, {
@@ -97,7 +97,7 @@ describe("Agent.getToolsSnapshot conditional injection (A4)", () => {
       getLearnSkills: () => ({}),
     });
     const toolNames = agent.getToolsSnapshot({ forceMemoryEnabled: false }).map((t) => t.name);
-    expect(toolNames).toContain("channel");
+    expect(toolNames).not.toContain("channel");
     await agent.dispose();
   });
 
